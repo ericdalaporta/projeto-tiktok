@@ -145,3 +145,56 @@
 .oh-hub-form { margin-top: 12px; }
 .oh-hub-form .oh-row { margin-top: 10px; }
 .oh-error-text { color: var(--oh-err); min-height: 1em; margin: 6px 0 0; }
+
+/* ── TikTok Shop Studio (/studio/tiktok-shop) ── */
+.oh-shop-sec { margin-top: 16px; }
+.oh-shop-sec h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; margin: 0 0 12px; }
+.oh-shop-n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--oh-accent-soft); color: var(--oh-accent-text); font-size: 16px; }
+.oh-shop-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px 16px; }
+.oh-shop-wide { grid-column: 1 / -1; }
+.oh-shop-cost { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 28px; }
+.oh-shop-photos { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.oh-shop-photo { margin: 0; width: 104px; }
+.oh-shop-photo img { width: 104px; height: 104px; object-fit: cover; border-radius: var(--oh-radius-sm); border: 1px solid var(--oh-line); display: block; }
+.oh-shop-photo figcaption { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.oh-shop-add { width: 104px; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
+  border: 2px dashed var(--oh-line-strong); border-radius: var(--oh-radius-sm); cursor: pointer; font-size: 14px; color: var(--oh-text-2); }
+.oh-shop-add:focus-within { outline: 3px solid var(--oh-focus); }
+.oh-shop-strats { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.oh-shop-strats legend { margin-bottom: 8px; }
+.oh-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--oh-line-strong); cursor: pointer; }
+.oh-chip:has(input:checked) { background: var(--oh-accent-soft); border-color: var(--oh-accent); }
+.oh-chip input { width: 18px; height: 18px; }
+.oh-chip:focus-within { outline: 3px solid var(--oh-focus); }
+.oh-shop-var { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 24px; align-items: start; }
+.oh-shop-left { position: sticky; top: 80px; }
+.oh-shop-video { width: 100%; aspect-ratio: 9 / 16; max-height: 72vh; background: #000; border-radius: var(--oh-radius); display: block; }
+.oh-shop-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #b8b8c0; background: var(--oh-surface-2); }
+.oh-shop-scenes { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 12px; }
+.oh-shop-scene { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 12px; border: 1px solid var(--oh-line); border-radius: var(--oh-radius); background: var(--oh-surface); }
+.oh-shop-thumb { position: relative; width: 96px; aspect-ratio: 9 / 16; border-radius: var(--oh-radius-sm); overflow: hidden; background: var(--oh-surface-2); display: grid; place-items: center; text-align: center; }
+.oh-shop-thumb img, .oh-shop-thumb video { width: 100%; height: 100%; object-fit: cover; }
+.oh-shop-num { position: absolute; left: 4px; top: 4px; min-width: 24px; height: 24px; border-radius: 12px; background: rgba(0,0,0,.7); color: #fff; font-size: 13px; display: grid; place-items: center; }
+.oh-shop-scene-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.oh-shop-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.oh-shop-more summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 15px; color: var(--oh-text-2); }
+.oh-shop-scene audio { width: 100%; height: 36px; }
+.oh-shop-acts { gap: 6px; }
+.oh-shop-plan { max-height: 46vh; overflow: auto; }
+.oh-shop-plan table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.oh-shop-plan th, .oh-shop-plan td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--oh-line); vertical-align: top; }
+@media (max-width: 860px) {
+  .oh-shop-var { grid-template-columns: 1fr; }
+  .oh-shop-left { position: static; max-width: 360px; }
+  .oh-shop-two { grid-template-columns: 1fr; }
+  .oh-shop-scene { grid-template-columns: 72px 1fr; }
+  .oh-shop-thumb { width: 72px; }
+}
+
+/* destaque da página inicial: TikTok Shop Studio */
+.oh-feature { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin: 0 0 20px; padding: 20px 24px; border-radius: var(--oh-radius-lg);
+  border: 1px solid var(--oh-accent); background: var(--oh-accent-soft); }
+.oh-feature-icon svg { width: 40px; height: 40px; color: var(--oh-accent-text); }
+.oh-feature-text { flex: 1 1 320px; }
+.oh-feature-text h2 { margin: 0 0 4px; font-size: 22px; }
+.oh-feature-text p { margin: 0; }

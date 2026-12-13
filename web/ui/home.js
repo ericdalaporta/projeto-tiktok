@@ -33,6 +33,13 @@
     "<p>" + L("Escolha uma tarefa. Ao criar imagens e vídeos, o app mostra antes onde o trabalho será feito e quanto custa, e pede sua confirmação antes de qualquer cobrança.",
               "Pick a task. When you create pictures and videos, the app first shows where the work runs and what it costs, and asks you to confirm before any charge.") + "</p>" +
     "</section>" +
+    '<section class="oh-feature" aria-labelledby="h-shop">' +
+    '<span class="oh-feature-icon">' + OH.icon("bag") + "</span>" +
+    '<div class="oh-feature-text"><h2 id="h-shop">TikTok Shop Studio</h2>' +
+    "<p>" + L("Do produto ao vídeo de venda pronto: roteiros com estratégias diferentes, cenas, narração, legendas e montagem vertical 9:16 em MP4. Várias variações do mesmo produto, com o custo mostrado antes.",
+              "From product to a finished sales video: scripts with different strategies, scenes, narration, captions and a vertical 9:16 MP4. Several variations of the same product, with the cost shown first.") + "</p></div>" +
+    '<a class="oh-btn oh-btn--primary oh-feature-go" href="/studio/tiktok-shop">' + OH.icon("arrow") + L("Criar vídeos de venda", "Create sales videos") + "</a>" +
+    "</section>" +
     '<div class="oh-grid oh-grid--4">' +
     task({ icon: "image", rec: true, href: "/studio/create/image", title: L("Criar uma imagem", "Create a picture"),
       desc: L("Descreva o que quer ver. Pode ser feito neste computador, sem cobrança.", "Describe what you want to see. It can run on this computer, at no charge."),

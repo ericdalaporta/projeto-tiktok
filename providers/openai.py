@@ -55,8 +55,9 @@ class OpenAI(Provider):
                 {"id": "gpt-4o-mini", "label": "GPT-4o mini", "price": "$0.15/1M input tokens"}]
 
     def audio(self) -> dict:
-        return {"speech_voices": [{"id": f"openai-{v}", "label": f"{v.title()} (OpenAI)", "model": "gpt-4o-mini-tts", "voice": v}
-                                  for v in VOICES]}
+        # openai.com/api/pricing: gpt-4o-mini-tts is about $0.015 per minute of speech
+        return {"speech_voices": [{"id": f"openai-{v}", "label": f"{v.title()} (OpenAI)", "model": "gpt-4o-mini-tts", "voice": v,
+                                   "price": "about $0.015/min", "usd_per_minute": 0.015} for v in VOICES]}
 
     def _headers(self, key: str) -> dict:
         return {"Authorization": f"Bearer {key}"}

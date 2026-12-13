@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 import audio_routes
 import hub
 import hub_routes
+import tiktok_shop
 import clipping
 import vibe
 import hosted
@@ -599,6 +600,7 @@ async def files(name: str):
 
 app.include_router(audio_routes.router)
 app.include_router(hub_routes.router)
+app.include_router(tiktok_shop.router)
 app.include_router(clipping.router)
 app.include_router(vibe.router)
 app.include_router(studios_app.router)
@@ -670,6 +672,11 @@ async def create_image_page():
 @app.get("/studio/library")
 async def library_page():
     return page("pages/library.html")
+
+
+@app.get("/studio/tiktok-shop")
+async def tiktok_shop_page():
+    return page("pages/tiktok-shop.html")
 
 
 @app.get("/studio/integrations")

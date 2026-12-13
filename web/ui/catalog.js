@@ -127,6 +127,9 @@
     { id: "apps", g: "fluxos", where: "cloud", icon: "grid", href: "/studio/apps",
       n: ["Galeria de fluxos prontos", "Ready-made flow gallery"], d: ["Os dez fluxos prontos, com as etapas de cada um.", "The ten ready-made flows, with their steps."],
       k: "apps explorar galeria modelos prontos" },
+    { id: "tiktok-shop", g: "video", rec: true, where: "both", icon: "bag", href: "/studio/tiktok-shop",
+      n: ["TikTok Shop Studio", "TikTok Shop Studio"], d: ["Vídeos verticais de venda do seu produto, com roteiro, narração e legendas.", "Vertical sales videos for your product, with script, narration and captions."],
+      k: "tiktok shop loja vender venda produto anúncio comercial roteiro narração legenda vertical 9:16 reels shorts ugc" },
     // ── mais ──
     { id: "agent", g: "mais", rec: true, where: "cloud", icon: "chat", href: "/studio/agent",
       n: ["Pedir ao assistente", "Ask the assistant"], d: ["Descreva o que quer; ele planeja e pede confirmação antes de criar.", "Describe what you want; it plans and asks before creating."],

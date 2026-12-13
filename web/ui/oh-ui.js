@@ -10,7 +10,7 @@
   var T = {
     brand: ["Open Higgsfield", "Open Higgsfield"],
     skip: ["Pular para o conteúdo", "Skip to content"],
-    navHome: ["Início", "Home"], navImage: ["Imagem", "Image"], navVideo: ["Vídeo", "Video"], navAudio: ["Áudio", "Audio"],
+    navHome: ["Início", "Home"], navShop: ["TikTok Shop", "TikTok Shop"], navImage: ["Imagem", "Image"], navVideo: ["Vídeo", "Video"], navAudio: ["Áudio", "Audio"],
     navEdit: ["Editar", "Edit"], navTools: ["Ferramentas", "Tools"], navMine: ["Minhas criações", "My creations"],
     navSettings: ["Configurações", "Settings"], navAgent: ["Assistente", "Assistant"],
     themeToDark: ["Tema escuro", "Dark theme"], themeToLight: ["Tema claro", "Light theme"],
@@ -165,6 +165,7 @@
   // ── ícones (traço único, 24 px) ──────────────────────────────────────────────────────
   var P = {
     home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9.5 13.5 11 15l3.5-3.5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',
     video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
     edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
@@ -267,6 +268,7 @@
   // `active`: home | image | video | audio | edit | tools | mine | settings | agent
   OH.NAV = [
     ["home", "/studio", "home", "navHome"],
+    ["shop", "/studio/tiktok-shop", "bag", "navShop"],
     ["image", "/studio/create/image", "image", "navImage"],
     ["video", "/studio?kind=video", "video", "navVideo"],
     ["edit", "/studio/tools#editar", "edit", "navEdit"],
