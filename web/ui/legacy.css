@@ -70,3 +70,5 @@ main p a, .oh-settings p a, #keyGet { text-decoration: underline; text-underline
 .oh-thumb-open:focus-visible { outline: 3px solid var(--oh-focus) !important; outline-offset: -3px !important; }
 .studio-item .thumb .dl, .studio-item .thumb .badge, .studio-item .thumb .refresh { z-index: 2; }
 .studio-item .thumb .dl:focus-visible { opacity: 1 !important; }
+/* o "Como funciona" da aba Traduzir descrevia passos de algo que não existe: fica só o título */
+#vstTrPane .st-how-steps { display: none !important; }

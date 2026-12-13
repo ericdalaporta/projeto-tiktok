@@ -58,7 +58,7 @@
   }
   window.ohT = translate;
 
-  var ATTRS = ["placeholder", "title", "aria-label", "alt"];
+  var ATTRS = ["placeholder", "title", "aria-label", "alt", "data-label"];  // data-label: rótulo mostrado via CSS (content: attr(data-label))
   var SKIP = /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/;
   function skipped(node) {
     for (var n = node.parentNode; n && n.nodeType === 1; n = n.parentNode)

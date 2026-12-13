@@ -1264,5 +1264,18 @@
 "Get one at {0} →": "Obter uma no {0} →",
 "API Key Required": "Chave de API necessária",
 "Connect & Start Creating": "Conectar e começar a criar",
-"Reuse": "Reutilizar"
+"Reuse": "Reutilizar",
+"You already submitted this exact generation {0}s ago and it may still be rendering (see Your Creations). Generate another copy and be charged again?": "Você já enviou esta mesma criação há {0} s, e ela pode ainda estar em andamento (veja em Minhas criações). Criar outra cópia e pagar de novo?",
+"Delete this style?": "Excluir este estilo?",
+"Delete this product?": "Excluir este produto?",
+"Delete this avatar?": "Excluir este avatar?",
+"Delete this channel? Its episodes will no longer be listed.": "Excluir este canal? Os episódios dele deixam de aparecer na lista.",
+"Remove this from your content?": "Remover isto do seu conteúdo?",
+"Run {0} steps? Estimated cost: about {1} plus 1 step with no estimate ({2}). Each step is billed to your API key like the same generation on the Image or Video page.": "Executar {0} etapas? Custo estimado: cerca de {1}, mais 1 etapa sem estimativa ({2}). Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo.",
+"Run {0} steps? Estimated cost: about {1} plus {2} steps with no estimate ({3}). Each step is billed to your API key like the same generation on the Image or Video page.": "Executar {0} etapas? Custo estimado: cerca de {1}, mais {2} etapas sem estimativa ({3}). Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo.",
+"Run {0} steps? Estimated cost: about {1} ({2}). Each step is billed to your API key like the same generation on the Image or Video page.": "Executar {0} etapas? Custo estimado: cerca de {1} ({2}). Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo.",
+"Run 1 step? Estimated cost: about {0} ({1}). Each step is billed to your API key like the same generation on the Image or Video page.": "Executar 1 etapa? Custo estimado: cerca de {0} ({1}). Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo.",
+"Run {0} steps? Each step is billed to your API key like the same generation on the Image or Video page.": "Executar {0} etapas? Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo. Não há estimativa de custo para elas.",
+"Run 1 step? Each step is billed to your API key like the same generation on the Image or Video page.": "Executar 1 etapa? Cada etapa é cobrada na sua chave de API, como a mesma criação nas telas de Imagem ou Vídeo. Não há estimativa de custo para ela.",
+"Run 1 step?": "Executar 1 etapa?"
 };

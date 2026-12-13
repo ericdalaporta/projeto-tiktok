@@ -30,8 +30,8 @@
   main.innerHTML =
     '<section class="oh-hero" aria-labelledby="h-hero">' +
     '<h1 id="h-hero">' + L("O que você quer criar?", "What do you want to create?") + "</h1>" +
-    "<p>" + L("Escolha uma tarefa. Antes de criar, o app mostra onde o trabalho será feito e quanto custa. Nada é cobrado sem você confirmar.",
-              "Pick a task. Before creating, the app shows where the work runs and what it costs. Nothing is charged without your confirmation.") + "</p>" +
+    "<p>" + L("Escolha uma tarefa. Ao criar imagens e vídeos, o app mostra antes onde o trabalho será feito e quanto custa, e pede sua confirmação antes de qualquer cobrança.",
+              "Pick a task. When you create pictures and videos, the app first shows where the work runs and what it costs, and asks you to confirm before any charge.") + "</p>" +
     "</section>" +
     '<div class="oh-grid oh-grid--4">' +
     task({ icon: "image", rec: true, href: "/studio/create/image", title: L("Criar uma imagem", "Create a picture"),

@@ -11,7 +11,8 @@ const ESTADO = process.env.ESTADO || "download";
   const out = process.argv[2] || ".";
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1536, height: 960 }, locale: "pt-BR" });
-  await ctx.addInitScript(() => { localStorage.setItem("oh_lang", "pt"); localStorage.removeItem("oh_img_choice"); });
+  // a escolha salva é apagada só na primeira carga da sessão de teste, para que recarregar teste a persistência
+  await ctx.addInitScript(() => { localStorage.setItem("oh_lang", "pt"); if (!sessionStorage.getItem("teste_ini")) { sessionStorage.setItem("teste_ini", "1"); localStorage.removeItem("oh_img_choice"); } });
   const page = await ctx.newPage();
   const errors = [], results = [], posts = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -106,11 +107,26 @@ const ESTADO = process.env.ESTADO || "download";
     await page.getByRole("button", { name: "Voltar sem criar" }).click();
     assert.equal(posts.filter((u) => /generate/.test(u)).length, 0);
   });
+  await step("Depois de recarregar, a escolha da nuvem continua e criar volta a pedir confirmação com valor", async () => {
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() => /Na nuvem/.test(document.getElementById("summary").innerText));
+    await page.locator("#go").click();
+    await page.waitForSelector("#confirm[open]");
+    assert.match(await page.locator("#confirm").innerText(), /Esta criação é paga/);
+    await page.getByRole("button", { name: "Voltar sem criar" }).click();
+    assert.equal(posts.filter((u) => /generate/.test(u)).length, 0);
+  });
   await step("Restaurar padrões volta ao local e mantém o texto", async () => {
     const before = await page.locator("#prompt").inputValue();
+    if (!(await page.locator("#more").evaluate((e) => e.open))) await page.locator("#more summary").click();
     await page.getByRole("button", { name: /Restaurar padrões/ }).click();
     assert.match(await page.locator("#summary").innerText(), /Neste computador/);
     assert.equal(await page.locator("#prompt").inputValue(), before);
+  });
+  await step("O destino local fica salvo: depois de recarregar continua neste computador", async () => {
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector("#where .oh-tag");
+    assert.match(await page.locator("#summary").innerText(), /Neste computador/);
   });
   if (errors.length) results.push(["falhou", "Erros de JavaScript: " + errors.join(" | ")]);
   console.log(JSON.stringify({ estado: ESTADO, resultados: results }, null, 1));

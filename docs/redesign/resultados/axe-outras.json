@@ -1,0 +1,82 @@
+[
+ {
+  "theme": "dark",
+  "page": "/studio/assets",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/tools/upscale",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/ads-studio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/marketing-studio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/faceless-studio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/mcp-cli",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/vibe-motion",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/clipping",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/assets",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/tools/upscale",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/ads-studio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/marketing-studio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/faceless-studio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/mcp-cli",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/vibe-motion",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/clipping",
+  "violations": []
+ }
+]

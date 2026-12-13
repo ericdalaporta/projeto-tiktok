@@ -11,10 +11,10 @@
   --oh-surface: #ffffff;
   --oh-surface-2: #efede8;
   --oh-line: #d9d6cf;          /* divisórias e contornos decorativos */
-  --oh-line-strong: #8a857b;   /* contorno de campos e controles: 3,6:1 sobre a superfície */
+  --oh-line-strong: #8a857b;   /* contorno de campos e controles: 3,7:1 sobre a superfície */
   --oh-text: #1c1b19;
-  --oh-text-2: #55514a;        /* 7,4:1 sobre --oh-bg */
-  --oh-accent: #4338ca;        /* a cor principal: 8,6:1 com branco */
+  --oh-text-2: #55514a;        /* 7,2:1 sobre --oh-bg */
+  --oh-accent: #4338ca;        /* a cor principal: 7,9:1 com branco */
   --oh-accent-hover: #3730a3;
   --oh-accent-press: #312e81;
   --oh-accent-fg: #ffffff;
@@ -38,10 +38,10 @@ html[data-theme="dark"] {
   --oh-surface: #1b1b1d;
   --oh-surface-2: #252528;
   --oh-line: #34343a;
-  --oh-line-strong: #85858f;   /* 4,4:1 sobre a superfície */
+  --oh-line-strong: #85858f;   /* 4,7:1 sobre a superfície */
   --oh-text: #f2f1ee;
-  --oh-text-2: #bab6ae;        /* 9:1 sobre --oh-bg */
-  --oh-accent: #a9abff;        /* 8,9:1 sobre o fundo; texto do botão é escuro */
+  --oh-text-2: #bab6ae;        /* 9,3:1 sobre --oh-bg */
+  --oh-accent: #a9abff;        /* 8,9:1 sobre o fundo; texto do botão (escuro) 8,5:1 */
   --oh-accent-hover: #c0c2ff;
   --oh-accent-press: #9092f0;
   --oh-accent-fg: #14142b;

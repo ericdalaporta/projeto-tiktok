@@ -1,0 +1,1206 @@
+[
+ {
+  "theme": "dark",
+  "page": "/studio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 16,
+    "nodes": [
+     {
+      "t": "#stManualOutput > .section-title > span:nth-child(1)",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 9.0pt (12px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=image",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 16,
+    "nodes": [
+     {
+      "t": "#stManualOutput > .section-title > span:nth-child(1)",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=video",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 16,
+    "nodes": [
+     {
+      "t": "#stManualOutput > .section-title > span:nth-child(1)",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 9.0pt (12px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=audio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/assets",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 15,
+    "nodes": [
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(3) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(4) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: normal). Expected "
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/agent",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 3,
+    "nodes": [
+     {
+      "t": ".ag-side-label",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 8.3pt (11px), font weight: bold). Expected co"
+     },
+     {
+      "t": ".ag-side-empty",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 9.0pt (12px), font weight: normal). Expected "
+     },
+     {
+      "t": ".ag-section-title",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 9.0pt (12px), font weight: normal). Expected"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 10,
+    "nodes": [
+     {
+      "t": "div[data-id=\"edit-image\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"image-to-video\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"image-upscale\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"lip-sync\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/workflows",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 4,
+    "nodes": [
+     {
+      "t": ".wf-side > h3:nth-child(2)",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".empty",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 9.8pt (13px), font weight: normal). Expected"
+     },
+     {
+      "t": "h3:nth-child(4)",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".wf-note",
+      "s": "  Element has insufficient color contrast of 3.8 (foreground color: #71717a, background color: #141417, font size: 9.0pt (12px), font weight: normal). Expected "
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/apps",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 19,
+    "nodes": [
+     {
+      "t": ".ap-card:nth-child(1) > small",
+      "s": "  Element has insufficient color contrast of 3.58 (foreground color: #71717a, background color: #1a1a1f, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ap-card:nth-child(1) > .ap-flow > .ap-video",
+      "s": "  Element has insufficient color contrast of 2.79 (foreground color: #71717a, background color: #2e2b47, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ap-card:nth-child(2) > small",
+      "s": "  Element has insufficient color contrast of 3.58 (foreground color: #71717a, background color: #1a1a1f, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ap-card:nth-child(2) > .ap-flow > .ap-video",
+      "s": "  Element has insufficient color contrast of 2.79 (foreground color: #71717a, background color: #2e2b47, font size: 9.0pt (12px), font weight: normal). Expected"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/shorts-studio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 2,
+    "nodes": [
+     {
+      "t": "button[data-t=\"history\"]",
+      "s": "  Element has insufficient color contrast of 4.09 (foreground color: #71717a, background color: #0a0a0c, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "#shsStart",
+      "s": "  Element has insufficient color contrast of 3.26 (foreground color: #ffffff, background color: #8b7cff, font size: 10.5pt (14px), font weight: normal). Expecte"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "dark",
+  "page": "/settings",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "link-in-text-block",
+    "impact": "serious",
+    "help": "Links must be distinguishable without relying on color",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#keyGet",
+      "s": "  The link has insufficient color contrast of 1.28:1 with the surrounding text. (Minimum contrast is 3:1, link text: #a5b4fc, surrounding text: #a1a1aa)"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 20,
+    "nodes": [
+     {
+      "t": "a[href=\"/studio?kind=video\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "#stVTabs > .on[type=\"button\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 9.4pt (12.5px), font weight: normal). Expect"
+     },
+     {
+      "t": "#stAudio > .on",
+      "s": "  Element has insufficient color contrast of 3.72 (foreground color: #6d5efc, background color: #e9e8f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "button[onclick=\"stSetRTab('history')\"]",
+      "s": "  Element has insufficient color contrast of 3.69 (foreground color: #6d5efc, background color: #e8e7f8, font size: 10.1pt (13.5px), font weight: normal). Expec"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=image",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 17,
+    "nodes": [
+     {
+      "t": "a[href=\"/studio?kind=image\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "#stManualOutput > .section-title > span:nth-child(1)",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=video",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 20,
+    "nodes": [
+     {
+      "t": "a[href=\"/studio?kind=video\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "#stVTabs > .on[type=\"button\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 9.4pt (12.5px), font weight: normal). Expect"
+     },
+     {
+      "t": "#stAudio > .on",
+      "s": "  Element has insufficient color contrast of 3.72 (foreground color: #6d5efc, background color: #e9e8f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "button[onclick=\"stSetRTab('history')\"]",
+      "s": "  Element has insufficient color contrast of 3.69 (foreground color: #6d5efc, background color: #e8e7f8, font size: 10.1pt (13.5px), font weight: normal). Expec"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": ".studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   },
+   {
+    "id": "select-name",
+    "impact": "critical",
+    "help": "Select element must have an accessible name",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stN",
+      "s": "  Element does not have an implicit (wrapped) <label>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=audio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 4,
+    "nodes": [
+     {
+      "t": "a[href=\"/studio?kind=audio\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "button[data-t=\"voicechange\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": "#vcModeFile",
+      "s": "  Element has insufficient color contrast of 3.97 (foreground color: #6d5efc, background color: #f0efff, font size: 9.4pt (12.5px), font weight: normal). Expect"
+     },
+     {
+      "t": "#vstVcPane > .vst-right > .st-rtabs > button[onclick=\"vstRT(this,'how')\"][data-t=\"how\"][type=\"button\"]",
+      "s": "  Element has insufficient color contrast of 3.69 (foreground color: #6d5efc, background color: #e8e7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio/assets",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "button-name",
+    "impact": "critical",
+    "help": "Buttons must have discernible text",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#stNameOkBtn",
+      "s": "  Element does not have inner text that is visible to screen readers"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 16,
+    "nodes": [
+     {
+      "t": "#ohAssets > span",
+      "s": "  Element has insufficient color contrast of 3.92 (foreground color: #6d5efc, background color: #efeff1, font size: 7.9pt (10.5px), font weight: normal). Expect"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(1) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(2) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(3) > .meta > .ts",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 15,
+    "nodes": [
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(1) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(2) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(3) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "#assetsCreativesGallery > .studio-item[data-mode=\"images\"]:nth-child(4) > .thumb.clickable > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio/agent",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 4,
+    "nodes": [
+     {
+      "t": "a[href$=\"agent\"]",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": ".ag-side-label",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 8.3pt (11px), font weight: bold). Expected c"
+     },
+     {
+      "t": ".ag-side-empty",
+      "s": "  Element has insufficient color contrast of 2.53 (foreground color: #9ca3af, background color: #ffffff, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ag-section-title",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     }
+    ]
+   },
+   {
+    "id": "image-alt",
+    "impact": "critical",
+    "help": "Images must have alternative text",
+    "n": 10,
+    "nodes": [
+     {
+      "t": "div[data-id=\"edit-image\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"image-to-video\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"image-upscale\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     },
+     {
+      "t": "div[data-id=\"lip-sync\"] > .thumb > img[loading=\"lazy\"]",
+      "s": "  Element does not have an alt attribute"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio/workflows",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 5,
+    "nodes": [
+     {
+      "t": "#nav-studios",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": ".wf-side > h3:nth-child(2)",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".empty",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 9.8pt (13px), font weight: normal). Expected"
+     },
+     {
+      "t": "h3:nth-child(4)",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/studio/apps",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 20,
+    "nodes": [
+     {
+      "t": "#nav-studios",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": ".ap-card:nth-child(1) > small",
+      "s": "  Element has insufficient color contrast of 2.35 (foreground color: #9ca3af, background color: #f6f6f7, font size: 8.3pt (11px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ap-card:nth-child(1) > .ap-flow > .ap-video",
+      "s": "  Element has insufficient color contrast of 1.96 (foreground color: #9ca3af, background color: #e3e0f8, font size: 9.0pt (12px), font weight: normal). Expected"
+     },
+     {
+      "t": ".ap-card:nth-child(2) > small",
+      "s": "  Element has insufficient color contrast of 2.35 (foreground color: #9ca3af, background color: #f6f6f7, font size: 8.3pt (11px), font weight: normal). Expected"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/shorts-studio",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "color-contrast",
+    "impact": "serious",
+    "help": "Elements must meet minimum color contrast ratio thresholds",
+    "n": 2,
+    "nodes": [
+     {
+      "t": "#nav-studios",
+      "s": "  Element has insufficient color contrast of 4.21 (foreground color: #6d5efc, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     },
+     {
+      "t": "button[data-t=\"history\"]",
+      "s": "  Element has insufficient color contrast of 2.37 (foreground color: #9ca3af, background color: #f7f7f8, font size: 10.5pt (14px), font weight: normal). Expecte"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "theme": "light",
+  "page": "/settings",
+  "violations": [
+   {
+    "id": "aria-required-children",
+    "impact": "critical",
+    "help": "Certain ARIA roles must contain particular children",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#ohMenu",
+      "s": "  Element has children which are not allowed: button, a, select[aria-label]"
+     }
+    ]
+   },
+   {
+    "id": "link-in-text-block",
+    "impact": "serious",
+    "help": "Links must be distinguishable without relying on color",
+    "n": 1,
+    "nodes": [
+     {
+      "t": "#keyGet",
+      "s": "  The link has insufficient color contrast of 1.22:1 with the surrounding text. (Minimum contrast is 3:1, link text: #4f46e5, surrounding text: #52525b)"
+     }
+    ]
+   }
+  ]
+ }
+]

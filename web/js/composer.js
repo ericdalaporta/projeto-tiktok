@@ -2555,10 +2555,73 @@ function ohGenWhere() {
   box.hidden = false;
 }
 
+// Confirmação antes de criar fora deste computador (mesmas regras da tela Criar imagem: local e grátis não perguntam)
+var OH_FULL_OK = "oh_full_ok|";
+function ohNeedsConfirm() {
+  if (!window.OH || !OH.costKind || !ST.provider || ST.kind !== "image" && ST.kind !== "video") return false;
+  var k = OH.costKind(ST.provider);
+  if (k === "local" || k === "free") return false;
+  try { return sessionStorage.getItem(OH_FULL_OK + ST.provider.slug) !== "1"; } catch (e) { return true; }
+}
+// Sem estimativa do servidor e com preço por segundo: só multiplica o que o app já sabe (duração × quantidade).
+function ohPerSecondTotal(price) {
+  var m = /^\s*(from\s+)?\$\s*([\d.]+)\s*\/\s*(s|sec|second)\s*$/i.exec(String(price || ""));
+  var durEl = document.getElementById("stDuration"), nEl = document.getElementById("stN");
+  if (!m || ST.kind !== "video" || !durEl) return "";
+  var secs = parseFloat(durEl.value) || 0, n = Math.max(1, parseInt(nEl && nEl.value, 10) || 1);
+  if (!secs) return "";
+  var total = OH.money(parseFloat(m[2]) * secs * n), pt = OH.pt;
+  return " · " + (pt ? "para " : "for ") + secs + " s" + (n > 1 ? " × " + n : "") + ": " + (m[1] ? (pt ? "a partir de " : "from ") : "") + total;
+}
+function ohConfirmGen() {
+  var p = ST.provider, k = OH.costKind(p), pt = OH.pt, esc = OH.esc;
+  var dlg = document.getElementById("ohGenConfirm");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.className = "oh-dialog";
+    dlg.id = "ohGenConfirm";
+    dlg.setAttribute("aria-labelledby", "ohGenConfirmH");
+    dlg.setAttribute("data-no-i18n", "");
+    document.body.appendChild(dlg);
+  }
+  var est = ST._ohEst && ST._ohEst.slug === p.slug ? ST._ohEst : null;
+  var cost = k === "paid"
+    ? (est ? (pt ? "Estimado: " : "Estimated: ") + OH.money(est.total) + (est.max > est.total * 1.25 ? (pt ? " (até " : " (up to ") + OH.money(est.max) + (pt ? " se o lugar mais barato estiver indisponível)" : " if the cheapest host is unavailable)") : "")
+           : OH.priceText(p.price) + ohPerSecondTotal(p.price))
+    : OH.t("c_" + k);
+  var long = k === "paid" ? (pt ? "Cobrado na sua conta do provedor. O app não recebe o seu saldo." : "Charged to your provider account. The app does not receive your balance.")
+    : k === "unknown" ? (pt ? "O provedor não informou o preço. Confira na sua conta antes de criar." : "The provider did not give a price. Check your account before creating.")
+    : (OH.t("c_" + k + "Long") || "");
+  var what = ST.kind === "video" ? (pt ? "Sua descrição e os arquivos de referência são enviados para " : "Your description and reference files are sent to ")
+    : (pt ? "Sua descrição e as referências são enviadas para " : "Your description and references are sent to ");
+  dlg.innerHTML = '<div class="oh-dialog-head"><h2 id="ohGenConfirmH">' +
+    (k === "paid" ? (pt ? "Esta criação é paga" : "This creation is paid") : (pt ? "Confirme antes de criar" : "Confirm before creating")) + "</h2></div>" +
+    '<div class="oh-dialog-body"><dl class="oh-summary">' +
+    "<dt>" + (pt ? "Modelo" : "Model") + "</dt><dd>" + esc(ST.model && ST.model.label || p.slug) + "</dd>" +
+    "<dt>" + (pt ? "Onde" : "Where") + "</dt><dd>" + (pt ? "Na nuvem, por " : "In the cloud, by ") + esc(p.provider || "?") + "</dd>" +
+    "<dt>" + (pt ? "Custo" : "Cost") + "</dt><dd>" + OH.costTag(k) + " " + esc(cost) + '<span class="oh-muted">' + esc(long) + "</span></dd>" +
+    "<dt>" + (pt ? "Envio" : "Sending") + "</dt><dd>" + esc(what + (p.provider || "?")) + "</dd></dl>" +
+    '<label class="oh-row" style="margin-top:12px;min-height:44px"><input type="checkbox" id="ohGenConfirmRemember" style="width:20px;height:20px"> ' +
+    (pt ? "Não perguntar de novo para este modelo até fechar o app" : "Don't ask again for this model until the app closes") + "</label></div>" +
+    '<div class="oh-dialog-foot"><button type="button" class="oh-btn" data-oh-close autofocus>' + (pt ? "Voltar sem criar" : "Go back without creating") + "</button>" +
+    '<button type="button" class="oh-btn oh-btn--primary" id="ohGenConfirmGo">' +
+    (k === "paid" ? (pt ? "Criar e pagar" : "Create and pay") + (est ? " " + OH.money(est.total) : "") : (pt ? "Criar" : "Create")) + "</button></div>";
+  document.getElementById("ohGenConfirmGo").onclick = function () {
+    if (document.getElementById("ohGenConfirmRemember").checked) {
+      try { sessionStorage.setItem(OH_FULL_OK + p.slug, "1"); } catch (e) {}
+    }
+    dlg.close("ok");
+    ST._ohConfirmed = true;
+    try { stGenerate(); } finally { ST._ohConfirmed = false; }
+  };
+  OH.openDialog(dlg, document.getElementById("stGenBtn"));
+}
+
 function stUpdateEstimate() {
   var el = document.getElementById("stEstPrice");
   if (!el) return;
   ohGenWhere();
+  ST._ohEst = null;
   if (!ST.provider || ST.kind !== "image" && ST.kind !== "video") {
     el.textContent = "";
     var gp0 = document.getElementById("stGenPrice");
@@ -2594,6 +2657,7 @@ function stUpdateEstimate() {
     return r.json();
   }).then(function(d) {
     if (seq !== ST_EST_SEQ) return;
+    ST._ohEst = d && d.available && ST.provider ? { slug: ST.provider.slug, total: d.total * cnt, max: (d.max_total || d.total) * cnt } : null;
     var osEl = document.getElementById("stOutSize");
     if (osEl) osEl.textContent = ST.kind === "image" && d && d.out_size ? d.out_size.replace("x", "×") + " px" : ST.kind === "image" && d && d.size_error ? "Size not supported" : "";
     if (osEl) {
@@ -2890,6 +2954,11 @@ function stGenerate() {
   }
   if (stRefHostError()) {
     stShowErr(stRefHostError());
+    return;
+  }
+  // Redesign: o que não roda neste computador nem é grátis só sai depois de confirmar onde roda e quanto custa
+  if (!ST._ohConfirmed && ohNeedsConfirm()) {
+    ohConfirmGen();
     return;
   }
   var aspect = document.getElementById("stAspect").value;

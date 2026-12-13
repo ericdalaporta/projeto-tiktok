@@ -175,6 +175,9 @@ function ohNeedKeyIfNone() { window.ohAskKey(); }
   if (location.pathname === '/studio/assets') active = 'mine';
   else if (location.pathname === '/studio' || location.pathname.indexOf('/studio/tools/') === 0) {
     active = kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : kind === 'image' ? 'image' : '';
+    // /studio/tools/<ferramenta> sem ?kind: marca o mesmo grupo em que a ferramenta aparece em Ferramentas (ui/catalog.js)
+    var tool = location.pathname.split('/')[3] || '';
+    if (!active && tool) active = tool === 'voice-studio' ? 'audio' : (tool === 'avatar-video' || tool === 'act') ? 'video' : 'edit';
   }
   else if (page === 'settings' || location.pathname === '/settings') active = 'settings';
   else if (page) active = 'tools';

@@ -1,0 +1,25 @@
+1536x960 /studio                header=65px  fora da tela: nenhum
+1536x960 /studio/create/image   header=65px  fora da tela: nenhum
+1536x960 /studio?kind=video     header=65px  fora da tela: nenhum
+1536x960 /shorts-studio         header=65px  fora da tela: nenhum
+1536x960 /settings              header=65px  fora da tela: nenhum
+1280x800 /studio                header=65px  fora da tela: nenhum
+1280x800 /studio/create/image   header=65px  fora da tela: nenhum
+1280x800 /studio?kind=video     header=65px  fora da tela: nenhum
+1280x800 /shorts-studio         header=65px  fora da tela: nenhum
+1280x800 /settings              header=65px  fora da tela: nenhum
+1024x768 /studio                header=65px  fora da tela: nenhum
+1024x768 /studio/create/image   header=65px  fora da tela: nenhum
+1024x768 /studio?kind=video     header=65px  fora da tela: nenhum
+1024x768 /shorts-studio         header=65px  fora da tela: nenhum
+1024x768 /settings              header=65px  fora da tela: nenhum
+800x900 /studio                header=97px  fora da tela: nenhum
+800x900 /studio/create/image   header=97px  fora da tela: nenhum
+800x900 /studio?kind=video     header=97px  fora da tela: nenhum
+800x900 /shorts-studio         header=97px  fora da tela: nenhum
+800x900 /settings              header=97px  fora da tela: nenhum
+390x844 /studio                header=97px  fora da tela: audio, tools
+390x844 /studio/create/image   header=97px  fora da tela: audio, tools
+390x844 /studio?kind=video     header=97px  fora da tela: audio, tools
+390x844 /shorts-studio         header=97px  fora da tela: home, image, video
+390x844 /settings              header=97px  fora da tela: audio, tools

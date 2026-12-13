@@ -1,0 +1,53 @@
+{
+ "estado": "engine",
+ "resultados": [
+  [
+   "passou",
+   "Recomendação continua local mesmo sem o modelo pronto (sem troca para pago)"
+  ],
+  [
+   "passou",
+   "Explica o que falta com mensagem própria do estado"
+  ],
+  [
+   "passou",
+   "Criar sem o modelo pronto não envia nada e aponta o próximo passo"
+  ],
+  [
+   "passou",
+   "Download/instalação só começa depois de confirmar; Cancelar não baixa nada"
+  ],
+  [
+   "passou",
+   "Seletor separa o mesmo modelo neste computador e na nuvem paga"
+  ],
+  [
+   "passou",
+   "Busca sem resultado oferece limpar"
+  ],
+  [
+   "passou",
+   "Trocar do computador para a nuvem pede decisão explícita"
+  ],
+  [
+   "passou",
+   "Escolha paga mostra custo estimado em dólar e atualiza com a quantidade"
+  ],
+  [
+   "passou",
+   "Criar pago abre confirmação com valor; Voltar sem criar não envia"
+  ],
+  [
+   "passou",
+   "Depois de recarregar, a escolha da nuvem continua e criar volta a pedir confirmação com valor"
+  ],
+  [
+   "passou",
+   "Restaurar padrões volta ao local e mantém o texto"
+  ],
+  [
+   "passou",
+   "O destino local fica salvo: depois de recarregar continua neste computador"
+  ]
+ ]
+}

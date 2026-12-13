@@ -150,7 +150,7 @@ const BASE = process.env.BASE || "http://127.0.0.1:8788";
       assert.match(await page.locator("#stage").innerText(), expect);
       assert.equal(await page.locator("#prompt").inputValue(), "TESTE rascunho que não pode sumir");
       assert.ok(await page.locator("#go").isEnabled());
-      await page.screenshot({ path: out + "/regr-falha-" + name.replace(/\W+/g, "-") + ".png" });
+      await page.screenshot({ path: out + "/regr-falha-" + name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\W+/g, "-") + ".png" });
     });
     await page.context().close();
   }
@@ -248,6 +248,17 @@ const BASE = process.env.BASE || "http://127.0.0.1:8788";
       assert.deepEqual(page._errors, []);
     });
   }
+  await step("Shorts: avançar sem enviar o vídeo mostra a validação em português, com onde agir, e a janela cobre o cabeçalho", async () => {
+    await page.goto(BASE + "/shorts-studio", { waitUntil: "load" });
+    await page.getByRole("button", { name: "Começar a gerar" }).first().click();
+    await page.getByText("Editar meu vídeo").first().click();
+    for (let i = 0; i < 3; i++) { const c = page.getByRole("button", { name: "Continuar" }).first(); if (await c.count()) { await c.click(); await page.waitForTimeout(300); } }
+    const body = await page.evaluate(() => document.body.innerText);
+    assert.match(body, /Envie primeiro o vídeo que você quer editar/);
+    assert.doesNotMatch(body, /Upload the video you want edited first|Upload your video|Your video\b/);
+    const covered = await page.evaluate(() => { const h = document.querySelector(".oh-top").getBoundingClientRect(); const el = document.elementFromPoint(h.left + 40, h.top + 20); return !el.closest(".oh-top"); });
+    assert.ok(covered, "o cabeçalho ficou por cima da janela do assistente");
+  });
   const apps = await page.evaluate(() => fetch("/js/apps-data.js").then((r) => r.text()).then((t) => { const w = {}; new Function("window", t)(w); return w.OH_APPS.map((a) => [a.id, a.steps.length, a.blurb]); }));
   await step("Os dez fluxos prontos continuam existindo", async () => assert.equal(apps.length, 10));
   for (const [id, n] of apps) {

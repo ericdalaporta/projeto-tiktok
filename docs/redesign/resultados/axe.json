@@ -1,0 +1,122 @@
+[
+ {
+  "theme": "dark",
+  "page": "/studio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/create/image",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/library",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/tools",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=image",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=video",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio?kind=audio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/agent",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/workflows",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/studio/apps",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/shorts-studio",
+  "violations": []
+ },
+ {
+  "theme": "dark",
+  "page": "/settings",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/create/image",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/library",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/tools",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=image",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=video",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio?kind=audio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/agent",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/workflows",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/studio/apps",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/shorts-studio",
+  "violations": []
+ },
+ {
+  "theme": "light",
+  "page": "/settings",
+  "violations": []
+ }
+]
