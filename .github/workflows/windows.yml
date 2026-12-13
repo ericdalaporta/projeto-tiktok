@@ -1,0 +1,68 @@
+# Gera o instalador Windows do TikTok Shop Studio: PyInstaller (sem console) + ffmpeg incluído + WebView2 + Inno Setup.
+# O arquivo "TikTok-Shop-Studio-instalador" fica nos Artifacts da execução; com uma tag v*, também numa Release.
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-simples]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pywebview
+
+      - name: ffmpeg (com libass, para as legendas)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-n7.1-latest-win64-gpl-7.1.zip" -O ffmpeg.zip
+          if (-not (Test-Path ffmpeg.zip)) { gh release download latest -R BtbN/FFmpeg-Builds -p "ffmpeg-master-latest-win64-gpl.zip" -O ffmpeg.zip }
+          Expand-Archive ffmpeg.zip -DestinationPath ffx
+          New-Item -ItemType Directory -Force packaging\ffmpeg | Out-Null
+          Get-ChildItem ffx -Recurse -Include ffmpeg.exe,ffprobe.exe | Copy-Item -Destination packaging\ffmpeg
+          Get-ChildItem ffx -Recurse -Filter LICENSE.txt | Select-Object -First 1 | Copy-Item -Destination packaging\ffmpeg\LICENSE.txt
+          packaging\ffmpeg\ffmpeg.exe -hide_banner -filters | Select-String "subtitles"
+
+      - name: WebView2 (instalado pelo instalador só se faltar)
+        run: Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile packaging\MicrosoftEdgeWebview2Setup.exe
+
+      - name: Executável
+        run: python -m PyInstaller --noconfirm --clean --distpath dist --workpath build packaging/tiktok-shop-studio.spec
+
+      - name: Autoteste do executável (rotas, ffmpeg, legendas, janela)
+        run: |
+          $env:TSS_TESTE = "1"
+          $p = Start-Process -FilePath "dist\TikTok Shop Studio\TikTok Shop Studio.exe" -PassThru -Wait
+          Get-Content "$env:APPDATA\TikTok Shop Studio\app.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Autoteste falhou (código $($p.ExitCode))" }
+
+      - name: Instalador
+        run: |
+          choco install innosetup -y --no-progress
+          $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart("v") } else { "0.1.${{ github.run_number }}" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DVersion=$v packaging\tiktok-shop-studio.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TikTok-Shop-Studio-instalador
+          path: TikTok-Shop-Studio-instalador.exe
+
+      - if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" TikTok-Shop-Studio-instalador.exe --title "TikTok Shop Studio ${{ github.ref_name }}" --notes "Instalador para Windows 10/11 (64 bits)."

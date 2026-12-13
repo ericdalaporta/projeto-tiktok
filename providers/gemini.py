@@ -102,8 +102,16 @@ class Gemini(Provider):
             content, kind = await kit.read_ref(refs[0])
             instance["image"] = {"bytesBase64Encoded": base64.b64encode(content).decode(), "mimeType": kind}
         ratio = kit.nearest(kit.ratio_of(body, "16:9"), {"16:9": 1, "9:16": 1})
-        data = await kit.ok_json(NAME, "POST", f"{API}/models/{body['model']}:predictLongRunning", headers=self._headers(key),
-                                 json={"instances": [instance], "parameters": {"aspectRatio": ratio}})
+        parameters: dict = {"aspectRatio": ratio}
+        model = body["model"]
+        if body.get("duration_secs") and not model.startswith("veo-3.0"):    # Veo 3.0 always makes 8 s
+            parameters["durationSeconds"] = int(round(float(body["duration_secs"])))
+        if body.get("negative_prompt"):
+            parameters["negativePrompt"] = str(body["negative_prompt"])[:500]
+        if refs:
+            parameters["personGeneration"] = "allow_adult"      # the only value Google takes with a start image
+        data = await kit.ok_json(NAME, "POST", f"{API}/models/{model}:predictLongRunning", headers=self._headers(key),
+                                 json={"instances": [instance], "parameters": parameters})
         return data["name"]            # "models/<model>/operations/<id>"
 
     async def video_status(self, key: str, job_id: str) -> VideoStatus:

@@ -24,6 +24,10 @@ IMAGES = [
 ]
 VIDEOS = [  # (slug, label, creator, USD per second when known, durations, image-to-video)
     ("fal-ai/kling-video/v2.1/standard/image-to-video", "Kling 2.1 Standard", "Kuaishou", 0.05, [5, 10], True),
+    ("fal-ai/kling-video/v2.5-turbo/pro/image-to-video", "Kling 2.5 Turbo Pro", "Kuaishou", 0.07, [5, 10], True),
+    ("fal-ai/bytedance/seedance/v1/lite/image-to-video", "Seedance 1 Lite", "ByteDance", 0.036, [5, 10], True),
+    ("fal-ai/minimax/hailuo-02/standard/image-to-video", "Hailuo 02 Standard (image)", "MiniMax", 0.045, [6, 10], True),
+    ("fal-ai/veo3.1/fast/image-to-video", "Veo 3.1 Fast (image)", "Google", 0.15, [4, 6, 8], True),
     ("fal-ai/minimax/hailuo-02/standard/text-to-video", "Hailuo 02 Standard", "MiniMax", 0.045, [6, 10], False),
     ("fal-ai/wan/v2.2-a14b/text-to-video", "Wan 2.2 A14B", "Alibaba", None, [5], False),
     ("fal-ai/veo3/fast", "Veo 3 Fast", "Google", None, [8], False),
@@ -103,10 +107,23 @@ class Fal(Provider):
     async def start_video(self, key: str, body: dict) -> str:
         model = body["model"]
         payload: dict = {"prompt": body.get("prompt") or ""}
-        if body.get("duration_secs") and ("kling" in model or "hailuo" in model):   # the others have a fixed length
-            payload["duration"] = str(int(round(float(body["duration_secs"]))))
-        if body.get("aspect_ratio") not in (None, "", "auto"):
+        secs = int(round(float(body["duration_secs"]))) if body.get("duration_secs") else None
+        if secs and "veo3" in model:
+            payload["duration"] = f"{min((4, 6, 8), key=lambda d: (d < secs, abs(d - secs)))}s"
+        elif secs and "hailuo" in model:
+            payload["duration"] = "10" if secs > 6 else "6"
+        elif secs and ("kling" in model or "seedance" in model):
+            payload["duration"] = "10" if secs > 5 else "5"
+        if "veo3" in model:
+            payload["generate_audio"] = True
+            payload["resolution"] = "720p"
+            payload["aspect_ratio"] = "auto" if "image-to-video" in model else (body.get("aspect_ratio") or "9:16")
+        elif "seedance" in model:
+            payload["resolution"] = "720p"
+        elif body.get("aspect_ratio") not in (None, "", "auto") and "image-to-video" not in model:
             payload["aspect_ratio"] = body["aspect_ratio"]
+        if body.get("negative_prompt") and ("kling" in model or "veo3" in model):
+            payload["negative_prompt"] = str(body["negative_prompt"])[:500]
         if "image-to-video" in model:
             refs = kit.ref_urls(body)
             if not refs:

@@ -21,6 +21,7 @@ import audio_routes
 import hub
 import hub_routes
 import tiktok_shop
+import criador
 import clipping
 import vibe
 import hosted
@@ -601,6 +602,7 @@ async def files(name: str):
 app.include_router(audio_routes.router)
 app.include_router(hub_routes.router)
 app.include_router(tiktok_shop.router)
+app.include_router(criador.router)
 app.include_router(clipping.router)
 app.include_router(vibe.router)
 app.include_router(studios_app.router)
@@ -653,8 +655,14 @@ async def workflows_page():
 
 
 @app.get("/")
-async def root():
-    return RedirectResponse("/studio")
+@app.get("/criar")
+@app.get("/videos")
+@app.get("/video/{vid}")
+@app.get("/ias")
+@app.get("/configuracoes")
+async def root(vid: str = ""):
+    """O aplicativo simples (criar vídeo, meus vídeos, IAs, configurações); as ferramentas antigas seguem em /studio."""
+    return page("app/index.html")
 
 
 @app.get("/studio")

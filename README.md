@@ -1,69 +1,52 @@
 # Projeto TikTok — TikTok Shop Studio
 
-Crie vídeos de venda verticais (9:16) para o TikTok Shop a partir do seu produto. Você informa o produto e as fotos, e o app monta o roteiro, as cenas, a narração, as legendas e o MP4 final, em várias variações de uma vez.
+Cole o print de um produto do TikTok Shop e receba um vídeo vertical de venda (1080×1920) com cenas em movimento, narração em português e legendas, pronto para baixar em MP4.
 
-Feito sobre o [Open Higgsfield](https://github.com/synvia-corp/Open-Higgsfield) (licença MIT), com interface em português para iniciantes.
+Feito sobre o [Open Higgsfield](https://github.com/synvia-corp/Open-Higgsfield) (licença MIT).
 
-![Três vídeos gerados para o mesmo produto](docs/prints/video-quadros.png)
+![Criar vídeo](docs/prints/1-criar.png)
 
-## O que ele faz
+## Como funciona
 
-- **Roteiros por estratégia de venda:** problema → solução, demonstração, depoimento, antes e depois, 3 motivos, oferta com urgência e comparação.
-- **Cenas:** fotos do produto com movimento suave, imagens ou vídeos gerados por IA, ou um arquivo seu.
-- **Narração e legendas** sincronizadas com a fala.
-- **Montagem automática** em 1080×1920, com prévia, download em MP4 e legendas em `.srt`.
-- **Várias variações** do mesmo produto, uma por estratégia.
-- **Você escolhe o provedor de IA em cada etapa** e vê o custo antes de gerar. Nada pago roda sem sua confirmação.
-- **Edição por partes:** dá para mudar, refazer ou trocar qualquer cena sem refazer o vídeo inteiro.
+1. **Cole o print** (Ctrl+V), arraste ou escolha a imagem.
+2. A IA **lê o produto**: nome, preço, características e benefícios que aparecem no print, e recorta a foto do produto sem a interface do TikTok. Você pode corrigir tudo antes de gerar.
+3. Escolha o **estilo** (Automático, POV em casa, UGC com apresentador, Demonstração com as mãos, Unboxing ou Cinematográfico) e a **duração** (15, 30 ou 45 s).
+4. Clique em **Gerar meu vídeo**. O app mostra o custo estimado e só cobra depois da sua confirmação.
+5. Ele escreve o roteiro com gancho, gera as cenas **a partir da foto do produto** (imagem → vídeo), grava a narração, sincroniza as legendas e monta o MP4.
+6. **Baixe o MP4.** Se quiser, ajuste o texto ou refaça só uma cena.
 
-## Tecnologias
+O roteiro usa apenas o que está no print. O app não inventa preço, característica, depoimento nem resultado.
 
-- **Python + FastAPI** no servidor
-- **HTML, CSS e JavaScript puros** na interface, sem framework
-- **ffmpeg** para montar o vídeo e gravar as legendas
-- **Provedores de IA conectáveis:** OpenAI, Google Gemini, fal.ai, Replicate, ElevenLabs, Groq, Together, Runware, Hugging Face, OpenRouter, VideoRouter e Vercel AI Gateway
-- **Modelos locais opcionais:** imagem e vídeo no seu computador, sem custo
+## Inteligências artificiais
 
-## Como usar
+Em **Inteligências artificiais**, conecte suas chaves. O app escolhe sozinho as IAs de cada etapa conforme o modo (**Econômico**, **Equilibrado** ou **Máxima qualidade**), as chaves que funcionam e o seu orçamento por vídeo.
 
-**1. Instale** (precisa de Python 3.9+ e do [ffmpeg](https://ffmpeg.org)):
+![Inteligências artificiais](docs/prints/2-ias.png)
+
+| Etapa | Opções |
+|---|---|
+| Análise do produto e roteiro | Google Gemini (cota gratuita), OpenAI, OpenRouter, Groq (só roteiro) |
+| Geração de vídeo | Google Veo (Gemini), fal.ai (Kling, Seedance, Hailuo, Veo), OpenAI Sora, Replicate, OpenRouter |
+| Narração | Google Gemini (cota gratuita), OpenAI, ElevenLabs |
+
+**Para começar:** uma chave do Google Gemini já faz a análise, o roteiro e a narração. As cenas em vídeo são pagas em qualquer provedor (Veo pela conta Gemini com faturamento ativo, ou fal.ai, OpenAI etc.). As chaves ficam só no seu computador; no Windows, criptografadas.
+
+## Instalar no Windows
+
+Baixe o **TikTok-Shop-Studio-instalador.exe** (em *Actions → Windows → Artifacts* ou em *Releases*), abra e avance. Ele cria o ícone na área de trabalho e já inclui tudo o que o app precisa (ffmpeg, fontes e o componente de janela). O app abre na própria janela, sem terminal nem navegador, e guarda os dados em `%APPDATA%\TikTok Shop Studio`, separado de outras instalações.
+
+## Rodar pelo código (Windows, macOS ou Linux)
+
+Precisa de Python 3.9+ e do [ffmpeg](https://ffmpeg.org).
 
 ```bash
 git clone https://github.com/ericdalaporta/projeto-tiktok.git
 cd projeto-tiktok
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python app.py
+pip install -r requirements.txt pywebview
+python desktop.py
 ```
 
-No Windows, use `python` no lugar de `python3` e ative o ambiente com `.venv\Scripts\activate`.
+`python app.py` também funciona: abra http://localhost:8787 no navegador. As ferramentas antigas do Open Higgsfield continuam em `/studio`.
 
-**2. Abra** http://localhost:8787 e escolha **PT · Português** no canto superior direito.
-
-**3. Clique em "Criar vídeos de venda"** no Início, ou em **TikTok Shop** no menu.
-
-![Início](docs/prints/1-inicio.png)
-
-**4. Preencha o produto:** nome, oferta, descrição, público-alvo e até 8 fotos.
-
-![Produto](docs/prints/2-produto.png)
-
-**5. Escolha quem faz cada etapa.** O padrão é grátis: roteiro pronto do app, fotos do produto e sem narração. Para usar IA, conecte sua chave em **Configurações → Central de APIs**.
-
-![Como produzir](docs/prints/3-etapas.png)
-
-**6. Marque as estratégias, clique em "Criar variações" e depois em "Produzir todas".** Se alguma etapa for paga, o app mostra o valor e pede confirmação antes.
-
-**7. Revise e baixe.** Edite a fala ou o visual de qualquer cena, gere de novo só o que quiser e clique em **Baixar MP4**.
-
-![Variações e vídeos](docs/prints/4-variacoes.png)
-
-## Conectar provedores de IA
-
-Em **Configurações → Central de APIs**, cole a chave do provedor e clique em **Testar e salvar**. As chaves ficam só no seu computador; no Windows, ficam criptografadas.
-
-![Central de APIs](docs/prints/5-conexoes.png)
-
----
-
-O README original do Open Higgsfield está em [docs/README-original.md](docs/README-original.md).
+**Tecnologias:** Python + FastAPI, HTML/CSS/JavaScript puros, ffmpeg (montagem e legendas), pywebview (janela), PyInstaller + Inno Setup (instalador).
