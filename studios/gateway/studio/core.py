@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from bridge import request_for as _ShimRequest
 from common import provider_and_key
-from context import current
+from context import cookies, current
 
 USER = {"id": 1, "email": "local", "role": "user", "active_org_id": 1, "fallback_strategy": "cheapest"}
 
@@ -15,6 +15,7 @@ USER = {"id": 1, "email": "local", "role": "user", "active_org_id": 1, "fallback
 def _gate(request: Request):
     provider, key = provider_and_key(request.cookies)
     current.set((provider, key))
+    cookies.set(dict(request.cookies))
     return USER   # the library on this computer needs no key; calling a model does (app.py)
 
 

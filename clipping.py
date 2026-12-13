@@ -23,7 +23,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 
 import library
-from common import json_body, need_key
+from common import json_body, need_any, pick
 from providers import ProviderError
 
 router = APIRouter()
@@ -219,9 +219,10 @@ async def _choose(provider, key: str, prompt: str) -> str:
 
 @router.post("/studio/api/clipping/find")
 async def find(request: Request):
-    provider, key = need_key(request)
-    if not (provider.transcribe_models and provider.chat_models):
-        raise ProviderError(f"AI Clipping is not available with {provider.name}. Switch to another provider in Settings.", 400)
+    # the speech and the choice of moments may come from different providers (e.g. Groq Whisper + Gemini)
+    listener, listener_key = pick(request.cookies, lambda p: bool(p.transcribe_models))
+    chooser, chooser_key = pick(request.cookies, lambda p: bool(p.chat_models))
+    _, key = need_any(request.cookies)
     body = await json_body(request)
     path = _source(body.get("url"))
     count = max(1, min(int(body.get("count") or 4), MAX_CLIPS))
@@ -234,11 +235,11 @@ async def find(request: Request):
         if total > MAX_VIDEO_SECS:
             raise ProviderError("Videos can be at most 2 hours long.", 400)
         job["step"] = "Listening…"
-        lines = transcript_lines(await _transcribe(provider, key, await sound_of(path)))
+        lines = transcript_lines(await _transcribe(listener, listener_key, await sound_of(path)))
         if not lines:
             raise ProviderError("No speech found in this video. AI Clipping picks moments from what is said.", 400)
         job["step"] = "Picking the best moments…"
-        clips = tidy(parse_moments(await _choose(provider, key, ask_for_moments(lines, count, longest, total))),
+        clips = tidy(parse_moments(await _choose(chooser, chooser_key, ask_for_moments(lines, count, longest, total))),
                      lines, total, count, longest)
         if not clips:
             raise ProviderError("No good moments found. Try a longer video or a different clip length.", 422)
@@ -249,7 +250,7 @@ async def find(request: Request):
 
 @router.post("/studio/api/clipping/cut")
 async def cut_clips(request: Request):
-    provider, key = need_key(request)
+    provider, key = need_any(request.cookies)
     body = await json_body(request)
     path = _source(body.get("url"))
     wanted = []
@@ -283,7 +284,7 @@ async def cut_clips(request: Request):
 
 @router.get("/studio/api/clipping/jobs/{job_id}")
 async def job_status(request: Request, job_id: str):
-    _, key = need_key(request)
+    _, key = need_any(request.cookies)
     job = _jobs.get(job_id)
     if not job or job["owner"] != owner_of(key):
         raise ProviderError("This job is gone. Start again.", 404)

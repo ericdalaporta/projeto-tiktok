@@ -86,6 +86,9 @@ def _quote(data: dict) -> dict:
 class VideoRouter(Provider):
     id = "videorouter"
     name = "VideoRouter"
+    capabilities = ("image", "video", "speech", "transcribe", "music", "voice_change", "chat", "lipsync", "face_swap")
+    tier_note = "Paid per use from your VideoRouter balance; each model shows its price."
+    site = "https://videorouter.sh"
     key_env = "VIDEOROUTER_API_KEY"
     key_url = "https://videorouter.sh/api-keys"
     key_placeholder = "llmr_sk_..."

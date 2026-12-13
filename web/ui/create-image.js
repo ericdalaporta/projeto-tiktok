@@ -155,6 +155,10 @@
     if (OH.costKind(h) === "local") return h.provider === "Wan2GP" ? L("Neste computador (Wan2GP)", "On this computer (Wan2GP)") : L("Neste computador", "On this computer");
     return h.provider;
   }
+  // Central de APIs: cada opção diz de qual provedor é (provider_id); sem ele, é do provedor padrão
+  function hostPid(h) { return h.provider_id || (S.account && S.account.current) || ""; }
+  function hostReady(h) { return !S.account || S.account.connected.indexOf(hostPid(h)) >= 0; }
+  function accountName(h) { return S.account ? S.account.names[hostPid(h)] || S.account.name || "" : ""; }
   function modelName(m) { return m.key === RECOMMENDED.key ? "Z-Image Turbo" : m.label; }
 
   function localStatus(slug) {
@@ -186,10 +190,10 @@
     } else {
       body = OH.costTag(kind) + '<p class="oh-where-sub">' + esc(placeName(h)) + (h.price ? " · " + esc(OH.priceText(h.price)) : "") + "</p>" +
         '<p class="oh-where-sub">' + L("Sua descrição será enviada para ", "Your description will be sent to ") + esc(h.provider) +
-        (S.account && S.account.name ? L(" por meio da sua conta ", " through your ") + esc(S.account.name) + L("", " account") : "") + ".</p>";
-      if (S.account && !S.account.has_key) body += '<div class="oh-note oh-note--warn">' + OH.icon("warn") + "<div><strong>" + L("Nenhuma conta na nuvem conectada", "No cloud account connected") + "</strong>" +
-        L("Para usar esta opção, conecte uma conta em Configurações. Opções neste computador não precisam disso.", "To use this option, connect an account in Settings. Options on this computer don't need one.") +
-        '<div class="oh-row"><a class="oh-btn oh-btn--sm" href="/settings">' + OH.icon("settings") + L("Abrir Configurações", "Open Settings") + "</a></div></div></div>";
+        (accountName(h) ? L(" por meio da sua conta ", " through your ") + esc(accountName(h)) + L("", " account") : "") + ".</p>";
+      if (S.account && !hostReady(h)) body += '<div class="oh-note oh-note--warn">' + OH.icon("warn") + "<div><strong>" + L("Conta ", "Account ") + esc(accountName(h)) + L(" não conectada", " not connected") + "</strong>" +
+        L("Para usar esta opção, conecte a chave desse provedor na Central de APIs. Opções neste computador não precisam disso.", "To use this option, connect this provider's key in Connections. Options on this computer don't need one.") +
+        '<div class="oh-row"><a class="oh-btn oh-btn--sm" href="/studio/integrations">' + OH.icon("settings") + L("Abrir Central de APIs", "Open Connections") + "</a></div></div></div>";
     }
     box.innerHTML = head + body;
     wirePick(box);
@@ -299,7 +303,7 @@
   }
   function refreshEstimate() {
     var found = hostOf(S.choice), n = +radio("n") || 1, ratio = radio("ratio");
-    if (!found || OH.costKind(found.host) !== "paid" || !(S.account && S.account.has_key)) return;
+    if (!found || OH.costKind(found.host) !== "paid" || !(S.account && hostReady(found.host))) return;
     var seq = ++S.estSeq, slug = found.host.slug;
     OH.api("/studio/api/estimate?kind=image&model=" + encodeURIComponent(slug) + "&n=" + n + "&aspect_ratio=" + encodeURIComponent(ratio))
       .then(function (d) { if (seq === S.estSeq) { S.estimate = { slug: slug, n: n, ratio: ratio, data: d }; renderSummary(); } })
@@ -331,7 +335,7 @@
     }).join("");
     $("pf").querySelectorAll("button").forEach(function (b) { b.onclick = function () { pf = b.getAttribute("data-k"); renderPicker(); b.focus(); }; });
     var shown = matches.filter(function (o) { return pf === "all" || o.kind === pf; });
-    $("pnote").textContent = pf === "all" ? "" : OH.t("c_" + pf + (pf === "local" ? "Ready" : "Long"), S.account && S.account.name);
+    $("pnote").textContent = pf === "all" ? "" : OH.t("c_" + pf + (pf === "local" ? "Ready" : "Long"), L("do provedor", "the provider's"));
     if (!shown.length) {
       $("plist").innerHTML = '<li class="oh-empty">' + OH.icon("search") + "<h3>" + L("Nenhuma opção encontrada", "No option found") + "</h3><p>" +
         (words.length ? L("Confira o nome digitado ou limpe a busca.", "Check the name you typed or clear the search.") : L("Não há opções confirmadas nesta categoria.", "There are no confirmed options in this category.")) +
@@ -423,8 +427,8 @@
       }
       return create(found, text);
     }
-    if (S.account && !S.account.has_key) {
-      goError(L("Para criar na nuvem, conecte uma conta em ", "To create in the cloud, connect an account in ") + '<a href="/settings">' + L("Configurações", "Settings") + "</a>. " +
+    if (S.account && !hostReady(h)) {
+      goError(L("Para criar com ", "To create with ") + esc(accountName(h)) + L(", conecte a chave dele na ", ", connect its key in ") + '<a href="/studio/integrations">' + L("Central de APIs", "Connections") + "</a>. " +
         L("Seu texto fica guardado nesta tela.", "Your text stays on this screen."));
       return;
     }
@@ -442,7 +446,7 @@
       '<dl class="oh-summary"><dt>' + L("Modelo", "Model") + "</dt><dd>" + esc(modelName(found.model)) + "</dd>" +
       "<dt>" + L("Onde", "Where") + "</dt><dd>" + esc(h.provider) + L(" (nuvem)", " (cloud)") + "</dd>" +
       "<dt>" + L("Custo", "Cost") + "</dt><dd>" + (kind === "paid" ? (est ? L("Estimado: ", "Estimated: ") + est : esc(OH.priceText(h.price)) + (n > 1 ? " × " + n : "")) : esc(OH.t("c_" + kind))) +
-      '<span class="oh-muted">' + (kind === "paid" ? OH.t("c_paidLong", S.account && S.account.name || "") : OH.t("c_" + kind + "Long")) + "</span></dd>" +
+      '<span class="oh-muted">' + (kind === "paid" ? OH.t("c_paidLong", accountName(h)) : OH.t("c_" + kind + "Long")) + "</span></dd>" +
       "<dt>" + L("Envio", "Sending") + "</dt><dd>" + L("Sua descrição é enviada para ", "Your description is sent to ") + esc(h.provider) + "</dd></dl>" +
       '<label class="oh-row" style="margin-top:12px;min-height:44px"><input type="checkbox" id="confirm-remember" style="width:20px;height:20px"> ' +
       L("Não perguntar de novo nesta sessão para esta opção", "Don't ask again this session for this option") + "</label>";
@@ -552,7 +556,10 @@
     S.models = r[0].models || [];
     if (r[1]) {
       var p = r[1].providers.filter(function (x) { return x.id === r[1].current; })[0] || {};
-      S.account = { has_key: r[1].has_key, name: p.name || r[1].current };
+      var names = {};
+      r[1].providers.forEach(function (x) { names[x.id] = x.name; });
+      S.account = { has_key: r[1].has_key, name: p.name || r[1].current, current: r[1].current, names: names,
+        connected: r[1].connected || (r[1].has_key ? [r[1].current] : []) };
     }
     if (!hostOf(S.choice)) S.choice = RECOMMENDED;   // uma escolha antiga que sumiu volta para o recomendado, nunca para um pago
     var f = hostOf(S.choice);

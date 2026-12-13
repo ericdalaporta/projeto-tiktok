@@ -167,6 +167,9 @@ def _file_part(url: str, kind: str, web_links_only: bool) -> dict:
 class VercelGateway(Provider):
     id = "vercel"
     name = "Vercel AI Gateway"
+    capabilities = ("image", "video", "chat")
+    tier_note = "Billed from your Vercel AI Gateway credits."
+    site = "https://vercel.com/ai-gateway"
     key_env = "AI_GATEWAY_API_KEY"
     key_url = "https://vercel.com/docs/ai-gateway/authentication-and-byok"
     key_placeholder = "Your AI Gateway key"

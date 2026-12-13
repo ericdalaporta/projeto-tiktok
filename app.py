@@ -18,13 +18,16 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 import audio_routes
+import hub
+import hub_routes
 import clipping
 import vibe
 import hosted
 import library
 import localgen
 import portrait
-from common import cookie_key, current, error, json_body, need_key, seen_keys, seen_name
+from common import (COOKIE, connected, cookie_key, current, error, json_body, key_required, key_source, need_key,
+                    public_id, route, seen_keys, seen_name, split_model)
 from providers import DEFAULT, PROVIDERS, Provider, ProviderError
 import studios_app
 from saving import collect_video, keep, publish_local
@@ -55,7 +58,7 @@ async def collector() -> None:
             for creation in library.pending_jobs():
                 provider = PROVIDERS.get(creation["provider"])
                 key = seen_keys.get(seen_name(creation["provider"])) or (
-                    provider and not hosted.HOSTED and os.environ.get(provider.key_env))
+                    provider and not hosted.HOSTED and key_source({}, provider.id)[0])
                 if not provider or not key:
                     continue
                 try:
@@ -75,14 +78,6 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Open Higgsfield", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-COOKIE = {"max_age": YEAR, "httponly": True, "samesite": "strict", "secure": hosted.HOSTED,
-          "path": hosted.BASE or "/"}
-
-
-def key_required() -> JSONResponse:
-    """The page sends you to Settings on this."""
-    return JSONResponse(status_code=401, content={"error": {
-        "message": "Add your API key in Settings first.", "code": "api_key_required"}})
 
 
 @app.middleware("http")
@@ -101,9 +96,9 @@ async def guard(request: Request, call_next):
         library.tenant.set(owner)
         await run_in_threadpool(library.ensure_tenant, owner)
         if (not key and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith("/studio/api/")
-                and request.url.path != "/studio/api/key"):
+                and request.url.path not in ("/studio/api/key", "/studio/api/hub/key")):
             return key_required()
-    if NEEDS_KEY.match(f"{request.method} {request.url.path}") and not current(request)[1]:
+    if NEEDS_KEY.match(f"{request.method} {request.url.path}") and not connected(request.cookies):
         return key_required()
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -129,6 +124,7 @@ async def library_error(_: Request, exc: library.LibraryError):
 async def providers(request: Request):
     provider, key = current(request)
     return {"current": provider.id, "has_key": bool(key), "key_hint": key[-4:] if key else "",
+            "connected": [p.id for p, _ in connected(request.cookies)],
             "from_env": bool(key) and not request.cookies.get(f"oh_key_{provider.id}"), "providers": [
         {"id": p.id, "name": p.name, "key_url": p.key_url, "placeholder": p.key_placeholder}
         for p in sorted(PROVIDERS.values(), key=lambda p: (p.id != DEFAULT, p.name))]}
@@ -160,7 +156,7 @@ async def forget_key(request: Request):
 # ── models ───────────────────────────────────────────────────────────────────────────────
 @app.get("/studio/api/catalog")
 async def catalog(request: Request, kind: str = "video", local: bool = False):
-    models = current(request)[0].catalog(kind)
+    models = await run_in_threadpool(hub.catalog, dict(request.cookies), kind)
     # only the create page asks for local models: the studios' pickers cannot run them
     return {"models": localgen.add_to_catalog(models, kind) if local and not hosted.HOSTED else models}
 
@@ -217,11 +213,14 @@ async def elements():
 
 @app.get("/studio/api/estimate")
 async def estimate(request: Request):
-    provider, key = current(request)
-    if not key or localgen.is_local(request.query_params.get("model")):
+    if localgen.is_local(request.query_params.get("model")):
+        return {"available": False}
+    query = dict(request.query_params)
+    provider, key, query["model"] = route(request.cookies, query.get("model"))
+    if not key:
         return {"available": False}
     try:
-        return await provider.estimate(key, dict(request.query_params))
+        return await provider.estimate(key, query)
     except ProviderError:
         return {"available": False}
 
@@ -296,14 +295,18 @@ def tool_of(provider: Provider, mode: str, body: dict) -> str:
 
 @app.post("/studio/api/generate/image")
 async def generate_image(request: Request):
-    provider, key = current(request)
-    return await make_image(provider, key, await json_body(request))
+    body = await json_body(request)
+    if localgen.is_local(body.get("model")):
+        return await make_image(current(request)[0], "", body)
+    provider, key, raw = route(request.cookies, body.get("model"))
+    return await make_image(provider, key, body, raw)
 
 
-async def make_image(provider: Provider, key: str, body: dict):
+async def make_image(provider: Provider, key: str, body: dict, raw: Optional[str] = None):
+    """`body["model"]` is the id the page sent (kept for Reuse); `raw` the provider's own id when it differs."""
     local = localgen.is_local(body.get("model"))
     if not local and not key:
-        return key_required()
+        return key_required(provider.id)
     creation = library.add_creation(provider=localgen.PROVIDER_ID if local else provider.id, mode="images", body=body,
                                     running=True, params=reuse_params("images", body),
                                     tool="" if local else tool_of(provider, "images", body))
@@ -312,7 +315,8 @@ async def make_image(provider: Provider, key: str, body: dict):
         if local:
             outputs = await localgen.generate_image(body)
         else:
-            outputs = await provider.generate_image(key, await publish_local(provider, key, body, {}))
+            sent = {**body, "model": raw} if raw else body
+            outputs = await provider.generate_image(key, await publish_local(provider, key, sent, {}))
         urls = [await keep(o, "png") for o in outputs]
     except ProviderError as exc:
         library.finish_creation(creation, error=exc.message, status=exc.status)
@@ -327,7 +331,7 @@ async def make_image(provider: Provider, key: str, body: dict):
 def portrait_error(provider: Provider, key: str, built):
     """AI Influencer and photo Face Swap send only option ids and photo links; `built` is the request or a refusal."""
     if not key:
-        return key_required()
+        return key_required(provider.id)
     if provider.id != "videorouter":
         return error(400, "AI Influencer and Face Swap run on VideoRouter. Pick it in Settings.")
     return error(400, built) if isinstance(built, str) else None
@@ -406,29 +410,34 @@ async def generate_video(request: Request):
     body = await json_body(request)
     if localgen.is_local(body.get("model")):
         return start_local_video(body)
-    provider, key = current(request)
+    provider, key, raw = route(request.cookies, body.get("model"))
     if not key:
-        return key_required()
+        return key_required(provider.id)
     record = {"provider": provider.id, "mode": "video", "body": body, "params": reuse_params("video", body),
               "tool": tool_of(provider, "video", body)}
     try:
-        job_id = await provider.start_video(key, await publish_local(provider, key, body, {}))
+        job_id = await provider.start_video(key, await publish_local(provider, key, {**body, "model": raw}, {}))
     except ProviderError as exc:
         library.add_creation(**record, status=exc.status, error=exc.message)
         raise
     library.add_creation(**record, job_id=job_id)
-    return {"id": job_id, "status": "queued"}
+    # another provider's job travels with its prefix, like its models
+    return {"id": public_id(provider, job_id, hub.default_provider(request.cookies)), "status": "queued"}
 
 
 @app.get("/studio/api/generate/video/{job_id:path}")
 async def video_status(request: Request, job_id: str):
     if job_id.startswith("local-"):
         return local_video_status(job_id)
-    provider, key = need_key(request)
-    creation = library.creation_by_job(provider.id, job_id)
+    pid, raw = split_model(job_id)
+    provider, key, _ = route(request.cookies, f"{pid}:x" if pid else "")
+    if not key:
+        return key_required(provider.id)
+    creation = library.creation_by_job(provider.id, raw)
     if not creation:
         return error(404, "That video is not in your library")
-    return await collect_video(provider, key, job_id)
+    result = await collect_video(provider, key, raw)
+    return {**result, "id": job_id} if isinstance(result, dict) and "id" in result else result
 
 
 # ── lip sync and face swap ───────────────────────────────────────────────────────────────
@@ -589,6 +598,7 @@ async def files(name: str):
 
 
 app.include_router(audio_routes.router)
+app.include_router(hub_routes.router)
 app.include_router(clipping.router)
 app.include_router(vibe.router)
 app.include_router(studios_app.router)
@@ -660,6 +670,11 @@ async def create_image_page():
 @app.get("/studio/library")
 async def library_page():
     return page("pages/library.html")
+
+
+@app.get("/studio/integrations")
+async def integrations_page():
+    return page("pages/integrations.html")
 
 
 @app.get("/studio/tools")

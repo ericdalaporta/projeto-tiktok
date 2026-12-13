@@ -127,3 +127,21 @@
   .oh-ratio .oh-ratio-sub::before { content: "· "; }
   .oh-page .oh-tag { white-space: normal; text-align: left; }
 }
+
+/* ── Central de APIs (/studio/integrations) ── */
+.oh-hub-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.oh-hub-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.oh-hub-head h2 { flex: 1; font-size: 20px; margin: 0; }
+.oh-hub-state { font-size: 14px; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--oh-line); }
+.oh-hub-state--ok { color: var(--oh-ok); background: var(--oh-ok-soft); border-color: var(--oh-ok); }
+.oh-hub-state--bad { color: var(--oh-err); background: var(--oh-err-soft); border-color: var(--oh-err); }
+.oh-hub-state--unk { color: var(--oh-warn); background: var(--oh-warn-soft); border-color: var(--oh-warn); }
+.oh-hub-state--off { color: var(--oh-text-2); }
+.oh-hub .oh-tag svg { width: 16px; height: 16px; }
+.oh-hub-models summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.oh-hub-models dl { margin: 4px 0 0; font-size: 14px; }
+.oh-hub-models dt { font-weight: 600; margin-top: 6px; }
+.oh-hub-models dd { margin: 0; color: var(--oh-text-2); overflow-wrap: anywhere; }
+.oh-hub-form { margin-top: 12px; }
+.oh-hub-form .oh-row { margin-top: 10px; }
+.oh-error-text { color: var(--oh-err); min-height: 1em; margin: 6px 0 0; }

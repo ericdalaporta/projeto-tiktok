@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from fastapi.responses import JSONResponse, Response
 
 import library
+import context
+from common import pick, route, split_model
 from providers import ProviderError
 from saving import collect_video, keep, publish_local
 
@@ -20,11 +22,15 @@ def _error(exc: ProviderError) -> JSONResponse:
 
 
 async def _unpack(req) -> tuple:
+    """(provider, key, body): a model of another provider ("fal:...") goes to that provider, with its own id."""
     api_user = req.state.api_user
     provider, key = api_user["provider"], api_user["key"]
+    body = dict(await req.json())
+    if split_model(body.get("model"))[0]:
+        provider, key, body["model"] = route(context.cookies.get(), body["model"])
     if not key:
         raise ProviderError("Add your API key first.", 401)
-    return provider, key, dict(await req.json())
+    return provider, key, body
 
 
 async def images(req, bg=None) -> JSONResponse:
@@ -54,12 +60,15 @@ async def video_create(req, bg=None) -> JSONResponse:
     except ProviderError as exc:
         return _error(exc)
     library.add_creation(provider=provider.id, mode="video", body=body, params=None, tool="studio", job_id=job_id)
-    return JSONResponse({"id": job_id, "status": "queued"})
+    default = req.state.api_user["provider"]
+    return JSONResponse({"id": job_id if provider.id == default.id else f"{provider.id}:{job_id}", "status": "queued"})
 
 
 async def video_status(job_id: str, req) -> JSONResponse:
     api_user = req.state.api_user
-    provider, key = api_user["provider"], api_user["key"]
+    provider, key, req_id = api_user["provider"], api_user["key"], job_id
+    if split_model(job_id)[0]:
+        provider, key, job_id = route(context.cookies.get(), job_id)
     if not key:   # the key was removed: leave the job as it is until there is one again
         return JSONResponse({"id": job_id, "status": "queued"})
     try:
@@ -70,7 +79,8 @@ async def video_status(job_id: str, req) -> JSONResponse:
                                      "data": [{"url": await keep(o, "mp4")} for o in status.outputs]})
             state = "failed" if status.state == "failed" else "queued"
             return JSONResponse({"id": job_id, "status": state, "error": status.error})
-        return JSONResponse(await collect_video(provider, key, job_id))
+        result = await collect_video(provider, key, job_id)
+        return JSONResponse({**result, "id": req_id} if "id" in result else result)
     except ProviderError as exc:
         return _error(exc)
 
@@ -86,7 +96,14 @@ async def speech(req, bg=None) -> Response:
 
 async def chat(req, bg=None) -> JSONResponse:
     try:
-        provider, key, body = await _unpack(req)
+        api_user = req.state.api_user
+        body = dict(await req.json())
+        if not api_user["key"] and not split_model(body.get("model"))[0]:
+            # the default provider has no key: the assistant answers with a connected provider's first text model
+            provider, key = pick(context.cookies.get(), lambda p: bool(p.chat_models))
+            body["model"] = provider.chat_models[0]
+        else:
+            provider, key, body = await _unpack(req)
         cache: dict = {}
         for message in body.get("messages") or []:
             for part in message["content"] if isinstance(message.get("content"), list) else []:
@@ -104,7 +121,7 @@ async def lipsync_create(req, bg=None) -> JSONResponse:
         job_id = await provider.lipsync(key, await publish_local(provider, key, body, {}))
     except ProviderError as exc:
         return _error(exc)
-    _lipsync_jobs.add(job_id)
+    _lipsync_jobs.add(job_id)   # lip sync runs on the default provider: its ids carry no prefix
     return JSONResponse({"id": job_id, "status": "queued"})
 
 

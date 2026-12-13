@@ -1262,6 +1262,8 @@
 "Create on this computer instead, with no account": "Criar neste computador, sem conta",
 "Don’t have a key?": "Não tem uma chave?",
 "Get one at {0} →": "Obter uma no {0} →",
+"Manage all your keys in Connections": "Gerenciar todas as chaves na Central de APIs",
+"Connections: connect several AI providers and check your keys →": "Central de APIs: conecte vários provedores de IA e teste suas chaves →",
 "API Key Required": "Chave de API necessária",
 "Connect & Start Creating": "Conectar e começar a criar",
 "Reuse": "Reutilizar",

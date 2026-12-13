@@ -138,14 +138,17 @@
           '<p class="oh-muted oh-small" style="margin-top:4px">' + L("Z-Image Turbo funciona sem conta e sem cobrança depois de preparado. ", "Z-Image Turbo works without an account and at no charge once set up. ") +
           '<a href="/studio/create/image">' + L("Ver o que falta", "See what is missing") + "</a></p>") + "</div></li>");
     if (prov) {
-      var p = prov.providers.filter(function (x) { return x.id === prov.current; })[0] || {};
-      rows.push("<li>" + OH.icon("cloud") + "<div><b>" + L("Conta na nuvem", "Cloud account") + "</b>" +
-        (prov.has_key
-          ? "<span>" + L("Conectada: ", "Connected: ") + esc(p.name || prov.current) + (prov.key_hint ? " · " + L("chave terminando em ", "key ending in ") + esc(prov.key_hint) : "") + "</span>" +
+      var names = {};
+      prov.providers.forEach(function (x) { names[x.id] = x.name; });
+      var linked = (prov.connected || (prov.has_key ? [prov.current] : [])).map(function (id) { return names[id] || id; });
+      rows.push("<li>" + OH.icon("cloud") + "<div><b>" + L("Contas na nuvem", "Cloud accounts") + "</b>" +
+        (linked.length
+          ? "<span>" + L("Conectadas: ", "Connected: ") + esc(linked.join(", ")) + "</span>" +
+            '<p class="oh-muted oh-small"><a href="/studio/integrations">' + L("Gerenciar na Central de APIs", "Manage in Connections") + "</a></p>" +
             '<p class="oh-muted oh-small">' + L("O saldo e os limites ficam no site do provedor; o app não recebe essa informação.", "Balance and limits are on the provider's site; the app does not receive them.") + "</p>"
           : "<span>" + L("Nenhuma conta conectada.", "No account connected.") + "</span>" +
             '<p class="oh-muted oh-small">' + L("Só é necessária para modelos na nuvem, que são cobrados pelo provedor. ", "Only needed for cloud models, which the provider bills. ") +
-            '<a href="/settings">' + L("Conectar em Configurações", "Connect in Settings") + "</a></p>") + "</div></li>");
+            '<a href="/studio/integrations">' + L("Conectar na Central de APIs", "Connect in Connections") + "</a></p>") + "</div></li>");
     }
     document.getElementById("status").innerHTML = rows.join("");
   });

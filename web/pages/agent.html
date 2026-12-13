@@ -911,6 +911,22 @@ var AG_AGENT_MODELS = [ {
   label: "Gemini 3.1 Pro Preview"
 } ];
 
+// Central de APIs: os modelos de texto dos provedores conectados (ids "provedor:modelo"). Sem VideoRouter conectado,
+// a lista passa a ser só a deles, e o padrão vira o primeiro.
+fetch("/studio/api/hub/chat-models").then(function(r) { return r.ok ? r.json() : { models: [] }; }).then(function(d) {
+  var models = d.models || [];
+  if (!models.length) return;
+  var own = models.filter(function(m) { return m.provider_id === "videorouter"; }).length > 0;
+  var extra = models.filter(function(m) { return m.provider_id !== "videorouter"; }).map(function(m) {
+    return { slug: m.id, label: m.label + " · " + m.provider + (m.price ? " (" + m.price + ")" : "") };
+  });
+  AG_AGENT_MODELS = own ? AG_AGENT_MODELS.concat(extra) : extra;
+  if (!own && extra.length) {
+    AG_DEFAULT_AGENT_MODEL = extra[0].slug;
+    if (!AG_AGENT_MODELS.some(function(m) { return m.slug === AG.agentModel; })) AG.agentModel = extra[0].slug;
+  }
+}).catch(function() {});
+
 function agEsc(s) {
   return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

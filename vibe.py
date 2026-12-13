@@ -19,7 +19,7 @@ from fastapi import APIRouter, Request
 
 import library
 from clipping import _choose, _need_ffmpeg, _run, owner_of
-from common import json_body, need_key
+from common import json_body, need_any, pick
 from providers import ProviderError
 
 router = APIRouter()
@@ -71,9 +71,7 @@ def extract_code(reply: str) -> str:
 
 @router.post("/studio/api/vibe/write")
 async def write(request: Request):
-    provider, key = need_key(request)
-    if not provider.chat_models:
-        raise ProviderError(f"Vibe Motion is not available with {provider.name}. Switch to another provider in Settings.", 400)
+    provider, key = pick(request.cookies, lambda p: bool(p.chat_models))
     body = await json_body(request)
     ratio = body.get("ratio") if body.get("ratio") in SIZES else "16:9"
     seconds = int(body.get("duration")) if body.get("duration") in DURATIONS else 5
@@ -91,7 +89,7 @@ def _sweep() -> None:
 
 @router.post("/studio/api/vibe/render")
 async def start_render(request: Request):
-    _, key = need_key(request)
+    _, key = need_any(request.cookies)
     _need_ffmpeg()
     _sweep()
     render_id = uuid.uuid4().hex
@@ -100,7 +98,7 @@ async def start_render(request: Request):
 
 
 def _mine(request: Request, render_id: str) -> dict:
-    _, key = need_key(request)
+    _, key = need_any(request.cookies)
     render = _renders.get(render_id)
     if not render or render["owner"] != owner_of(key):
         raise ProviderError("This render is gone. Start again.", 404)
@@ -121,7 +119,7 @@ async def put_frame(request: Request, render_id: str, index: int):
 @router.post("/studio/api/vibe/render/{render_id}/finish")
 async def finish_render(request: Request, render_id: str):
     render = _mine(request, render_id)
-    provider, _ = need_key(request)
+    provider, _ = need_any(request.cookies)
     body = await json_body(request)
     ratio = body.get("ratio") if body.get("ratio") in SIZES else "16:9"
     seconds = int(body.get("duration")) if body.get("duration") in DURATIONS else 5

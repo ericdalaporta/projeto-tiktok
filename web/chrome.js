@@ -72,12 +72,15 @@ document.addEventListener('click', function(event) {
     + '.oh-key-get{display:block;margin-top:12px;text-align:center;font-size:13px;color:var(--text-muted,#a1a1aa)}'
     + '.oh-key-get a{color:var(--text,#f4f4f5);text-decoration:underline}';
 
-  function ask() {
+  // `wanted`: the provider whose key is missing (the 401 says which); none = the default provider
+  function ask(wanted) {
     if (asking) return asking;
     asking = new Promise(function(resolve) {
       plainFetch('/studio/api/providers').then(function(r) { return r.json(); }).then(function(d) {
-        if (d.has_key) return resolve(true);
-        var provider = d.providers.filter(function(p) { return p.id === d.current; })[0] || d.providers[0];
+        var connected = d.connected || (d.has_key ? [d.current] : []);
+        var target = typeof wanted === 'string' && wanted ? wanted : d.current;
+        if (connected.indexOf(target) >= 0 || (!wanted && connected.length)) return resolve(true);
+        var provider = d.providers.filter(function(p) { return p.id === target; })[0] || d.providers[0];
         if (!document.getElementById('ohKeyStyle')) {
           var style = document.createElement('style');
           style.id = 'ohKeyStyle';
@@ -96,7 +99,8 @@ document.addEventListener('click', function(event) {
           + '<div class="oh-key-error" role="alert"></div>'
           + '<button type="submit">Save key and continue</button></form>'
           + '<span class="oh-key-get"><a href="/studio/create/image" data-local>Create on this computer instead, with no account</a></span>'
-          + '<span class="oh-key-get">Don\u2019t have a key? <a target="_blank" rel="noopener"></a></span></div>';
+          + '<span class="oh-key-get">Don\u2019t have a key? <a target="_blank" rel="noopener"></a></span>'
+          + '<span class="oh-key-get"><a href="/studio/integrations">Manage all your keys in Connections</a></span></div>';
         var input = overlay.querySelector('input'), error = overlay.querySelector('.oh-key-error');
         var button = overlay.querySelector('button');
         overlay.querySelector('p').textContent = 'This option runs in the cloud and needs the key of your ' + provider.name + ' account. The key stays on this computer and is sent only to ' + provider.name + '.';
@@ -117,7 +121,7 @@ document.addEventListener('click', function(event) {
           event.preventDefault();
           error.textContent = '';
           button.disabled = true;
-          plainFetch('/studio/api/key', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          plainFetch('/studio/api/hub/key', {method: 'POST', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({provider: provider.id, key: input.value})})
             .then(function(r) { return r.json().then(function(body) { return {ok: r.ok, body: body}; }); })
             .then(function(res) {
@@ -142,7 +146,7 @@ document.addEventListener('click', function(event) {
       return response.clone().json().then(function(d) {
         if (!d.error || d.error.code !== 'api_key_required') return response;
         // once the key is saved, the click that needed it goes through; closing the box shows the usual error
-        return ask().then(function(saved) { return saved ? plainFetch.apply(null, args) : response; });
+        return ask(d.error.provider || '').then(function(saved) { return saved ? plainFetch.apply(null, args) : response; });
       }, function() { return response; });
     });
   };

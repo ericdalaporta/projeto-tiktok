@@ -4,6 +4,7 @@ a provider turns it into its own API calls."""
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -41,12 +42,22 @@ class Provider:
     key_placeholder: str = ""
     transcribe_models: list = []                 # speech-to-text models AI Clipping tries, cheapest first
     chat_models: list = []                       # chat models AI Clipping tries to pick the moments
+    # what the Connections page shows and how the app picks a provider for a task
+    capabilities: tuple = ()                     # "image", "video", "speech", "transcribe", "music", "voice_change",
+                                                 # "chat", "lipsync", "face_swap"
+    free_tier: bool = False                      # the provider itself lets you use some models without paying
+    tier_note: str = ""                          # one plain sentence on what is free and what is billed
+    site: str = ""
+
+    def chat_catalog(self) -> list[dict]:
+        """Text models for the assistant: [{"id", "label", "price"}]; `price` as in `catalog` ("Free", "$x/1M tokens"...)."""
+        return [{"id": m, "label": m, "price": None} for m in self.chat_models]
 
     # ── models ───────────────────────────────────────────────────────────────────────────
     def catalog(self, kind: str) -> list[dict]:
         """Models for the picker, `kind` "video" or "image":
-        [{key, label, creator, providers: [{slug, provider, modes, price, resolutions, durations, ...}]}]"""
-        raise NotImplementedError
+        [{key, label, creator, providers: [{slug, provider, modes, price, resolutions, durations, ...}]}]. Empty when the provider has none."""
+        return []
 
     def tool_models(self, tool: str) -> list[dict]:
         """Models for "edit", "extend" and "upscale" video. Empty when the provider has none."""
@@ -72,8 +83,11 @@ class Provider:
         raise NotImplementedError
 
     async def publish_file(self, key: str, path: Path, content_type: str) -> str:
-        """Upload a local reference file and return a URL the models can read."""
-        raise NotImplementedError
+        """Upload a local reference file and return a URL the models can read. By default the file travels inline
+        (a data: URL), which most APIs accept for pictures."""
+        if path.stat().st_size > 20 * 2**20:
+            raise ProviderError(f"A reference file can be at most 20 MB with {self.name}.", 400)
+        return f"data:{content_type};base64,{base64.b64encode(path.read_bytes()).decode()}"
 
     # ── audio ────────────────────────────────────────────────────────────────────────────
     def audio(self) -> dict:

@@ -18,7 +18,8 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake
 
 import library
 import songs
-from common import current, error, json_body, need_key, provider_and_key
+import hub
+from common import connected, error, json_body, key_required, need_key, provider_and_key, route
 from providers import ProviderError
 from saving import keep
 
@@ -42,12 +43,18 @@ async def read_audio(file: UploadFile) -> tuple[bytes, str, str]:
 # ── text to speech and cloned voices ─────────────────────────────────────────────────────
 @router.get("/studio/api/pet-lipsync/options")
 async def speech_options(request: Request):
-    provider, _ = current(request)
-    cloned = [{"id": f"cloned:{v['id']}", "label": v["name"], "model": v["model"], "voice": v["voice"], "source": "mine",
-               "preview_url": v["sample_url"]} for v in library.list_voices(provider.id)]
-    preset = [{**v, "source": "public", "preview_url": None} for v in provider.audio().get("speech_voices", [])]
+    default = hub.default_provider(request.cookies)
+    cloned = [{"id": f"cloned:{v['id']}", "label": v["name"], "model": hub.public_id(p, v["model"], default),
+               "voice": v["voice"], "source": "mine", "preview_url": v["sample_url"], "provider": p.name}
+              for p, _ in _voice_owners(request) for v in library.list_voices(p.id)]
+    preset = [{**v, "source": "public", "preview_url": None} for v in hub.speech_voices(request.cookies)]
     return {"voices": preset + cloned, "song_styles": [{"id": s["id"], "label": s["label"]} for s in songs.STYLES],
             "photo_presets": [], "avatar_photo_presets": []}
+
+
+def _voice_owners(request: Request) -> list:
+    """The providers whose cloned voices are listed: the connected ones (the default one while none is)."""
+    return connected(request.cookies) or [(hub.default_provider(request.cookies), "")]
 
 
 @router.post("/studio/api/pet-lipsync/song")
@@ -67,15 +74,17 @@ async def lipsync_song(request: Request):
 
 @router.post("/studio/api/pet-lipsync/tts")
 async def text_to_speech(request: Request):
-    provider, key = need_key(request)
     body = await json_body(request)
     text, model, voice = (str(body.get(k) or "").strip() for k in ("text", "model", "voice"))
     if not (text and model and voice):
         raise ProviderError("Type a script and pick a voice.", 400)
+    provider, key, raw = route(request.cookies, model)
+    if not key:
+        return key_required(provider.id)
     creation = library.add_creation(provider=provider.id, mode="audio_speech", body={"model": model, "prompt": text},
                                     params={"voice": voice}, tool="speech", running=True)
     try:
-        url = await keep(await provider.speech(key, model, voice, text), "mp3")
+        url = await keep(await provider.speech(key, raw, voice, text), "mp3")
     except ProviderError as exc:
         library.finish_creation(creation, error=exc.message, status=exc.status)
         raise
@@ -95,7 +104,16 @@ async def speech_history(limit: int = 15, offset: int = 0):
 
 @router.get("/studio/api/voices/clone-price")
 async def clone_price(request: Request):
-    return {"usd": current(request)[0].audio().get("clone", {}).get("price_usd")}
+    provider, _ = _cloner(request)
+    return {"usd": provider.audio().get("clone", {}).get("price_usd") if provider else None}
+
+
+def _cloner(request: Request) -> tuple:
+    """Who makes a cloned voice: the default provider when it has a key, else the first connected one that can."""
+    able = hub.able_to("clone_voice")
+    found = [(p, k) for p, k in connected(request.cookies) if able(p)]
+    default = hub.default_provider(request.cookies)
+    return found[0] if found else ((default, "") if able(default) else (None, ""))
 
 
 @router.post("/studio/api/voices/upload")
@@ -106,7 +124,11 @@ async def upload_sample(file: UploadFile):
 
 @router.post("/studio/api/voices")
 async def create_voice(request: Request):
-    provider, key = need_key(request)
+    provider, key = _cloner(request)
+    if not provider:
+        raise ProviderError("None of your connected providers can clone a voice.", 400)
+    if not key:
+        return key_required(provider.id)
     body = await json_body(request)
     name = str(body.get("name") or "").strip()[:100]
     sample = str(body.get("sample_key") or "")
@@ -119,9 +141,9 @@ async def create_voice(request: Request):
 
 @router.get("/studio/api/voices")
 async def list_voices(request: Request):
-    provider, _ = current(request)
     return {"voices": [{"id": v["id"], "name": v["name"], "is_preset": False, "sample_url": v["sample_url"],
-                        "ref_audio_url": v["sample_url"], "usable": True} for v in library.list_voices(provider.id)]}
+                        "ref_audio_url": v["sample_url"], "usable": True}
+                       for p, _ in _voice_owners(request) for v in library.list_voices(p.id)]}
 
 
 @router.delete("/studio/api/voices/{voice_id}")
@@ -133,17 +155,19 @@ async def delete_voice(voice_id: int):
 # ── voice changer ────────────────────────────────────────────────────────────────────────
 @router.get("/studio/api/voice-changer/options")
 async def changer_options(request: Request):
-    changer = current(request)[0].audio().get("voice_changer")
-    if not changer:
-        return error(400, "This provider has no voice changer.")
-    return {**changer, "avatars": [], "max_custom_voices": 0, "share_review": False}
+    found = hub.changer(request.cookies)
+    if not found:
+        return error(400, "None of your connected providers has a voice changer.")
+    return {**found[2], "avatars": [], "max_custom_voices": 0, "share_review": False}
 
 
 @router.post("/studio/api/voice-changer/convert")
 async def change_voice(request: Request, file: UploadFile, voice: str = Form(...), model: str = Form(...)):
-    provider, key = need_key(request)
+    provider, key, raw = route(request.cookies, model)
+    if not key:
+        return key_required(provider.id)
     content, content_type, filename = await read_audio(file)
-    output, cost = await provider.change_voice(key, content, filename, content_type, voice, model)
+    output, cost = await provider.change_voice(key, content, filename, content_type, voice, raw)
     url = await keep(output, "mp3")
     creation = library.add_creation(provider=provider.id, mode="audio_voice_change",
                                     body={"model": model, "prompt": filename}, params={"voice": voice, "cost_usd": cost},
@@ -155,7 +179,8 @@ async def change_voice(request: Request, file: UploadFile, voice: str = Form(...
 
 @router.get("/studio/api/voice-changer/history")
 async def changer_history(request: Request, limit: int = 10):
-    voices = {v["id"]: v["name"] for v in current(request)[0].audio().get("voice_changer", {}).get("voices", [])}
+    found = hub.changer(request.cookies)
+    voices = {v["id"]: v["name"] for v in (found[2].get("voices", []) if found else [])}
     rows = library.finished_creations(("audio_voice_change",), limit=min(max(limit, 1), 50), offset=0)
     return {"items": [{"url": r["media"][0], "cost_usd": (r["params"] or {}).get("cost_usd"),
                        "voice": voices.get((r["params"] or {}).get("voice"), "Voice")} for r in rows if r["media"]]}
@@ -266,14 +291,16 @@ async def _make_song(job: dict, provider, key: str, body: dict, creation: str) -
 
 @router.get("/studio/api/music/options")
 async def music_options(request: Request):
-    return current(request)[0].audio().get("music") or {"models": [], "default": None}
+    return hub.music_options(request.cookies)
 
 
 @router.post("/studio/api/music/generate")
 async def music_generate(request: Request):
-    provider, key = need_key(request)
     raw = await json_body(request)
-    meta = _music_meta(provider, str(raw.get("model") or ""))
+    provider, key, model = route(request.cookies, raw.get("model"))
+    if not key:
+        return key_required(provider.id)
+    meta = _music_meta(provider, model)
     if not meta:
         raise ProviderError("Pick a music model.", 400)
     body = _music_request(raw, meta)

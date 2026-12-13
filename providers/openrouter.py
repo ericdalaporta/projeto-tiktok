@@ -149,6 +149,10 @@ def _video_row(model: dict) -> dict:
 class OpenRouter(Provider):
     id = "openrouter"
     name = "OpenRouter"
+    capabilities = ("image", "video", "chat", "transcribe")
+    free_tier = True
+    tier_note = "Text models marked :free cost nothing (with daily limits); pictures and videos are billed from your credits."
+    site = "https://openrouter.ai"
     key_env = "OPENROUTER_API_KEY"
     key_url = "https://openrouter.ai/keys"
     key_placeholder = "sk-or-..."

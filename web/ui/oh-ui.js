@@ -66,7 +66,11 @@
 
   // Mensagens do servidor (em inglês) que a pessoa costuma ver, com o próximo passo.
   var SERVER_PT = [
-    [/^Add your API key/i, "Para usar modelos na nuvem, conecte uma conta em Configurações. Modelos neste computador não precisam disso."],
+    [/^Add your API key.*$/i, "Para usar modelos na nuvem, conecte a chave do provedor na Central de APIs. Modelos neste computador não precisam disso."],
+    [/^.*\b(API key not valid|invalid api key|incorrect api key|invalid (authentication|token|credentials)|unauthorized)\b.*$/i, "O provedor recusou esta chave. Confira se ela foi copiada inteira e se ainda está ativa."],
+    [/^Could not reach (.+)$/i, "Não foi possível falar com $1. Verifique a internet ou tente mais tarde."],
+    [/^Connect a provider that can do this.*$/i, "Nenhum provedor conectado faz isto. Conecte um na Central de APIs."],
+    [/^None of your connected providers (can clone a voice|has a voice changer)\.?$/i, "Nenhum dos provedores conectados oferece isto. Conecte um na Central de APIs."],
     [/^Download this model first/i, "Falta baixar o modelo. Use o botão “Baixar modelo” e tente de novo."],
     [/^Install the local engine first/i, "Falta instalar o motor local. Veja as instruções no painel do modelo."],
     [/^That local model is not available/i, "Este modelo local não está disponível neste computador."],
