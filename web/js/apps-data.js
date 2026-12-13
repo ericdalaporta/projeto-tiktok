@@ -51,7 +51,7 @@ window.OH_APPS = [
       { type: "image", aspect: "3:4", prompt: "Fashion editorial photo of a model wearing {{outfit}}, full length, studio lighting, magazine quality" },
       { type: "video", from: 0, aspect: "9:16", prompt: "The model walks toward the camera, fabric moving naturally, soft studio light" }] },
   { id: "travel-reel", category: "Travel", name: "Destination reel",
-    blurb: "Three pictures of a place and a moving shot, to cut into a reel.",
+    blurb: "Two pictures of a place and a moving shot, to cut into a reel.",
     steps: [
       { type: "image", aspect: "9:16", prompt: "{{place}} at golden hour, travel photography, vivid, wide view" },
       { type: "image", aspect: "9:16", prompt: "{{place}}, a detail that locals love, travel photography, close view" },

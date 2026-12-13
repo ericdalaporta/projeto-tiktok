@@ -271,13 +271,17 @@
     ["mine", "/studio/library", "folder", "navMine"]
   ];
   OH.headerHTML = function (active) {
-    var nav = OH.NAV.map(function (n) {
-      return '<a href="' + n[1] + '" data-oh-nav="' + n[0] + '"' + (n[0] === "mine" ? ' class="oh-nav-mine"' : "") +
+    function link(n, cls) {
+      return '<a href="' + n[1] + '" data-oh-nav="' + n[0] + '"' + (cls ? ' class="' + cls + '"' : "") +
         (n[0] === active ? ' aria-current="page"' : "") + ">" + OH.icon(n[2]) + "<span>" + OH.t(n[3]) + "</span></a>";
-    }).join("");
+    }
+    // "Minhas criações" fica fora da faixa que rola: visível em qualquer largura de janela
+    var nav = OH.NAV.filter(function (n) { return n[0] !== "mine"; }).map(function (n) { return link(n); }).join("");
+    var mine = OH.NAV.filter(function (n) { return n[0] === "mine"; })[0];
     return '<div class="oh-top-in">' +
-      '<a class="oh-brand" href="/studio"><img src="/assets/logo.png" alt="">' + OH.t("brand") + "</a>" +
+      '<a class="oh-brand" href="/studio" aria-label="' + OH.t("brand") + " — " + OH.t("navHome") + '"><img src="/assets/logo.png" alt=""><span class="oh-brand-name">' + OH.t("brand") + "</span></a>" +
       '<nav class="oh-nav" aria-label="' + (OH.pt ? "Principal" : "Main") + '">' + nav + "</nav>" +
+      '<nav class="oh-nav oh-nav--mine" aria-label="' + OH.t("navMine") + '">' + link(mine, "oh-nav-mine") + "</nav>" +
       '<div class="oh-top-tools">' +
       '<button type="button" class="oh-btn oh-btn--ghost oh-btn--sm" data-oh-theme></button>' +
       '<a class="oh-btn oh-btn--ghost oh-btn--sm" href="/settings"' + (active === "settings" ? ' aria-current="page"' : "") + ">" + OH.icon("settings") + '<span class="oh-btn-label">' + OH.t("navSettings") + "</span></a>" +
@@ -287,6 +291,15 @@
   };
   var LANGS = { en: "English", zh: "简体中文", ja: "日本語", ko: "한국어", es: "Español", pt: "Português", fr: "Français", de: "Deutsch", ru: "Русский" };
   OH.wireHeader = function (root) {
+    // o degradê da borda some quando não há mais nada a rolar; o item atual fica à vista
+    root.querySelectorAll(".oh-nav:not(.oh-nav--mine)").forEach(function (nav) {
+      function edge() { nav.classList.toggle("is-end", nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 2); }
+      nav.addEventListener("scroll", edge, { passive: true });
+      window.addEventListener("resize", edge);
+      var cur = nav.querySelector('[aria-current="page"]');
+      if (cur && cur.offsetLeft + cur.offsetWidth > nav.clientWidth) nav.scrollLeft = cur.offsetLeft - 16;
+      setTimeout(edge, 0);
+    });
     root.querySelectorAll("[data-oh-theme]").forEach(function (btn) {
       paintThemeButton(btn);
       btn.addEventListener("click", function () { OH.setTheme(OH.theme() === "dark" ? "light" : "dark"); });
@@ -295,7 +308,7 @@
     if (sel) {
       var cur = window.ohLang || "en";
       sel.innerHTML = Object.keys(LANGS).map(function (c) {
-        return '<option value="' + c + '"' + (c === cur ? " selected" : "") + ">" + LANGS[c] + "</option>";
+        return '<option value="' + c + '"' + (c === cur ? " selected" : "") + ">" + c.toUpperCase() + " · " + LANGS[c] + "</option>";
       }).join("");
       sel.addEventListener("change", function () {
         if (window.ohSetLang) window.ohSetLang(sel.value);

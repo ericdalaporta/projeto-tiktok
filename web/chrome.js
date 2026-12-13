@@ -90,17 +90,18 @@ document.addEventListener('click', function(event) {
           + '<div class="oh-key-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
           + 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/>'
           + '<path d="M10.8 12.2 20 3M16 7l3 3M14 9l2 2"/></svg></div>'
-          + '<h2 id="ohKeyTitle">API Key Required</h2><p></p>'
+          + '<h2 id="ohKeyTitle">Connect your cloud account</h2><p></p>'
           + '<form><label for="ohKeyInput">API key</label>'
           + '<input id="ohKeyInput" type="password" autocomplete="off" spellcheck="false">'
           + '<div class="oh-key-error" role="alert"></div>'
-          + '<button type="submit">Connect &amp; Start Creating</button></form>'
+          + '<button type="submit">Save key and continue</button></form>'
+          + '<span class="oh-key-get"><a href="/studio/create/image" data-local>Create on this computer instead, with no account</a></span>'
           + '<span class="oh-key-get">Don\u2019t have a key? <a target="_blank" rel="noopener"></a></span></div>';
         var input = overlay.querySelector('input'), error = overlay.querySelector('.oh-key-error');
         var button = overlay.querySelector('button');
-        overlay.querySelector('p').textContent = 'Enter your ' + provider.name + ' API key to start generating';
+        overlay.querySelector('p').textContent = 'This option runs in the cloud and needs the key of your ' + provider.name + ' account. The key stays on this computer and is sent only to ' + provider.name + '.';
         input.placeholder = provider.placeholder || 'Paste your API key here...';
-        var link = overlay.querySelector('.oh-key-get a');
+        var link = overlay.querySelector('.oh-key-get a[target]');
         link.href = provider.key_url;
         link.textContent = 'Get one at ' + provider.name + ' \u2192';
 
@@ -161,4 +162,38 @@ function ohNeedKeyIfNone() { window.ohAskKey(); }
   if (!page || page === 'settings') return;
   var link = page === 'agent' ? document.querySelector('.vn-item[data-page="agent"]') : page === 'mcp-cli' ? document.getElementById('nav-cli') : document.getElementById('nav-studios');
   if (link) link.classList.add('active');
+})();
+
+// Redesign: o mesmo cabeçalho das telas novas, também aqui (ui/oh-ui.js + ui/legacy.css).
+(function() {
+  if (!window.OH || !OH.headerHTML) return;
+  var main = document.querySelector('main');
+  if (!main || main.querySelector('.oh-top')) return;
+  var page = document.body.getAttribute('data-page') || '';
+  var kind = new URLSearchParams(location.search).get('kind') || '';
+  var active = '';
+  if (location.pathname === '/studio/assets') active = 'mine';
+  else if (location.pathname === '/studio' || location.pathname.indexOf('/studio/tools/') === 0) {
+    active = kind === 'video' ? 'video' : kind === 'audio' ? 'audio' : kind === 'image' ? 'image' : '';
+  }
+  else if (page === 'settings' || location.pathname === '/settings') active = 'settings';
+  else if (page) active = 'tools';
+  document.documentElement.classList.add('oh-legacy');
+  var top = document.createElement('header');
+  top.className = 'oh-top oh-ui';
+  top.setAttribute('data-no-i18n', '');
+  top.innerHTML = OH.headerHTML(active);
+  main.insertBefore(top, main.firstChild);
+  var skip = document.createElement('a');
+  skip.className = 'oh-skip';
+  skip.href = '#conteudo';
+  skip.textContent = OH.t('skip');
+  document.body.insertBefore(skip, document.body.firstChild);
+  var content = main.querySelector('.content') || top.nextElementSibling;
+  if (content && !document.getElementById('conteudo')) { content.id = content.id || 'conteudo'; }
+  if (content && content.id !== 'conteudo') {
+    var mark = document.createElement('span'); mark.id = 'conteudo'; mark.tabIndex = -1;
+    content.parentNode.insertBefore(mark, content);
+  } else if (content) content.tabIndex = -1;
+  OH.wireHeader(top);
 })();

@@ -80,7 +80,7 @@
     '<div class="oh-create-go">' +
     '<p class="oh-error" id="go-err" role="alert" style="display:none"></p>' +
     '<button type="submit" class="oh-btn oh-btn--primary oh-btn--lg" id="go">' + OH.icon("sparkles") + "<span>" + L("Criar imagem", "Create picture") + "</span></button>" +
-    '<p class="oh-go-note">' + L("O resultado aparece ao lado e fica guardado em Minhas criações.", "The result shows beside this and is kept in My creations.") + "</p>" +
+    '<p class="oh-go-note" id="goNote">' + L("O resultado aparece ao lado e fica guardado em Minhas criações.", "The result shows beside this and is kept in My creations.") + "</p>" +
     "</div></form>" +
 
     '<section class="oh-create-out" aria-labelledby="out-h"><h2 id="out-h" class="oh-sr">' + L("Resultado", "Result") + "</h2>" +
@@ -286,6 +286,11 @@
       "<dt>" + L("Onde", "Where") + "</dt><dd>" + (kind === "local" ? L("Neste computador", "On this computer") : L("Na nuvem · ", "In the cloud · ") + esc(h.provider)) + "</dd>" +
       "<dt>" + L("Custo", "Cost") + "</dt><dd>" + cost + "</dd>" +
       "<dt>" + L("Envio", "Sending") + "</dt><dd>" + sends + "</dd>";
+    // linha curta junto ao botão (que fica preso ao rodapé): onde roda, quanto custa e onde o resultado aparece
+    var shortCost = kind === "local" ? L("Neste computador · sem cobrança", "On this computer · no charge")
+      : (L("Na nuvem · ", "Cloud · ") + OH.t("c_" + kind) + (kind === "paid" && S.estimate && S.estimate.data && S.estimate.data.available && S.estimate.slug === h.slug && S.estimate.n === n
+          ? " · " + OH.money(S.estimate.data.total) : kind === "paid" && h.price_value > 0 ? " · " + L("a partir de ", "from ") + OH.money(h.price_value * n) : ""));
+    $("goNote").textContent = shortCost + " · " + L("o resultado fica em Minhas criações", "the result is kept in My creations");
     var goLabel = n > 1 ? L("Criar " + n + " imagens", "Create " + n + " pictures") : L("Criar imagem", "Create picture");
     if (!S.busy) $("go").querySelector("span").textContent = goLabel;
     var r = RATIOS.filter(function (x) { return x.v === radio("ratio"); })[0];

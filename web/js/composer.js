@@ -2534,9 +2534,31 @@ function stFmtUsd(v) {
 
 var ST_EST_SEQ = 0;
 
+// Redesign: onde a criação roda e quanto custa, perto do botão Gerar (texto do ui/oh-ui.js).
+function ohGenWhere() {
+  var box = document.getElementById("ohGenWhere");
+  if (!box || !window.OH || !OH.costKind) return;
+  var p = ST.provider;
+  if (!p || ST.kind !== "image" && ST.kind !== "video") { box.hidden = true; return; }
+  var k = OH.costKind(p), pt = OH.pt, where, cost;
+  if (k === "local") {
+    where = pt ? "neste computador" : "on this computer";
+    cost = pt ? "sem cobrança por geração" : "no charge per generation";
+  } else {
+    where = (pt ? "na nuvem, por " : "in the cloud, by ") + (p.provider || "?");
+    cost = k === "paid" ? OH.priceText(p.price) + (pt ? " · cobrado na sua conta do provedor" : " · charged to your provider account")
+      : k === "unknown" ? (pt ? "preço não informado — confira com o provedor antes de gerar" : "price not given — check with the provider before generating")
+      : OH.t("c_" + k + "Long") || OH.t("c_" + k);
+  }
+  box.innerHTML = OH.costTag(k) + " <span>" + (pt ? "Onde: " : "Where: ") + "<b>" + OH.esc(where) + "</b></span><span>" +
+    (pt ? "Custo: " : "Cost: ") + "<b>" + OH.esc(cost) + "</b></span>";
+  box.hidden = false;
+}
+
 function stUpdateEstimate() {
   var el = document.getElementById("stEstPrice");
   if (!el) return;
+  ohGenWhere();
   if (!ST.provider || ST.kind !== "image" && ST.kind !== "video") {
     el.textContent = "";
     var gp0 = document.getElementById("stGenPrice");

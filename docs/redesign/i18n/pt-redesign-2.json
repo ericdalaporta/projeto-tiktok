@@ -1,0 +1,11 @@
+{
+"Connect your cloud account": "Conectar sua conta de nuvem",
+"This option runs in the cloud and needs the key of your {0} account. The key stays on this computer and is sent only to {1}.": "Esta opção roda na nuvem e precisa da chave da sua conta {0}. A chave fica neste computador e só é enviada ao {1}.",
+"Save key and continue": "Salvar chave e continuar",
+"Create on this computer instead, with no account": "Criar neste computador, sem conta",
+"Don’t have a key?": "Não tem uma chave?",
+"Get one at {0} →": "Obter uma no {0} →",
+"API Key Required": "Chave de API necessária",
+"Connect & Start Creating": "Conectar e começar a criar",
+"Reuse": "Reutilizar"
+}

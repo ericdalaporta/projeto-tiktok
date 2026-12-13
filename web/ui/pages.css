@@ -24,7 +24,8 @@
 .oh-recent .oh-card-state { font-size: 14px; }
 @media (max-width: 900px) { .oh-recent { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .oh-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-@media (max-width: 900px) { .oh-two { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .oh-two { grid-template-columns: minmax(0, 1fr); } }
+.oh-two > *, .oh-create > * { min-width: 0; overflow-wrap: break-word; }
 .oh-status-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
 .oh-status-list li { display: flex; gap: 12px; align-items: flex-start; }
 .oh-status-list li > svg { width: 24px; height: 24px; flex: none; color: var(--oh-text-2); margin-top: 2px; }
@@ -49,7 +50,7 @@
 /* ── criar imagem ────────────────────────────────────────────────────────────────────── */
 .oh-create { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); gap: 24px; max-width: 1480px; margin: 0 auto;
   padding: 20px 24px 40px; align-items: start; }
-.oh-create-form { display: grid; gap: 14px; }
+.oh-create-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .oh-create-form h1 { font-size: 28px; }
 .oh-create-form .oh-textarea { min-height: 96px; font-size: 17px; }
 .oh-ratio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -60,6 +61,9 @@
 .oh-ratio .oh-ratio-sub { font-size: 13px; font-weight: 400; color: var(--oh-text-2); }
 .oh-summary--compact { grid-template-columns: auto 1fr; padding: 10px 14px; font-size: 15px; }
 .oh-go-note { font-size: 14px; color: var(--oh-text-2); text-align: center; }
+/* o botão e a linha de custo ficam presos ao rodapé da janela enquanto o formulário rola (janelas baixas, celular) */
+.oh-create-go { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 6px; margin: 0 -8px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
+  background: var(--oh-bg); }
 .oh-where { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--oh-radius); border: 1px solid var(--oh-line); background: var(--oh-surface); }
 .oh-where-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .oh-where-head b { font-size: 17px; }
@@ -77,7 +81,7 @@
 .oh-wait { display: grid; gap: 14px; justify-items: center; max-width: 440px; }
 .oh-wait .oh-progress { width: 260px; }
 @media (max-width: 1023px) {
-  .oh-create { grid-template-columns: 1fr; padding: 16px; }
+  .oh-create { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .oh-create-out { position: static; min-height: 320px; }
 }
 
@@ -115,3 +119,11 @@
 .oh-file-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .oh-crumbs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 15px; }
 .oh-more-body .oh-btn { white-space: normal; max-width: 100%; justify-self: start; text-align: left; }
+
+/* celular: formatos um abaixo do outro, etiquetas de custo quebram a linha em vez de vazar */
+@media (max-width: 480px) {
+  .oh-ratio { grid-template-columns: minmax(0, 1fr); }
+  .oh-ratio label { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-height: 48px; }
+  .oh-ratio .oh-ratio-sub::before { content: "· "; }
+  .oh-page .oh-tag { white-space: normal; text-align: left; }
+}

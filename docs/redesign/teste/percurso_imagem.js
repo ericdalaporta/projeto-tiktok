@@ -34,6 +34,9 @@ const BASE = process.env.BASE || "http://127.0.0.1:8788";
   await step("Exemplo editável, processamento, custo e botão visíveis sem rolar", async () => {
     const box = await page.locator("#go").boundingBox();
     assert.ok(box && box.y + box.height <= H, "botão Criar imagem abaixo da dobra (y=" + (box && box.y) + ")");
+    const note = await page.locator("#goNote").boundingBox();
+    assert.ok(note && note.y + note.height <= H, "linha de custo junto ao botão fora da janela");
+    assert.match(await page.locator("#goNote").innerText(), /Neste computador · sem cobrança/);
     assert.match(await page.locator("#prompt").inputValue(), /praia/i);
     assert.match(await page.locator("#where").innerText(), /Neste computador • sem cobrança por geração/);
     assert.match(await page.locator("#summary").innerText(), /Sem cobrança por geração/);

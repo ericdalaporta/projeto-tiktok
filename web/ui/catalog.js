@@ -136,7 +136,14 @@
       k: "configurações chave api key provedor conta openrouter vercel videorouter" },
     { id: "files", g: "mais", where: "both", icon: "folder", href: "/studio/assets",
       n: ["Biblioteca completa (pastas e arquivos)", "Full library (folders and files)"], d: ["A visão anterior da biblioteca, com Meu Drive e pastas.", "The previous library view, with My Drive and folders."],
-      k: "assets biblioteca drive pastas arquivos enviados uploads criativos" }
+      k: "assets biblioteca drive pastas arquivos enviados uploads criativos" },
+    // estavam na barra antiga (Docs e GitHub); abrem fora do app
+    { id: "docs", g: "mais", ext: true, icon: "external", href: "https://videorouter.sh/open-higgsfield/docs",
+      n: ["Documentação (site)", "Documentation (website)"], d: ["Guia oficial do Open Higgsfield, em inglês.", "The official Open Higgsfield guide."],
+      k: "docs documentação ajuda manual guia help" },
+    { id: "source", g: "mais", ext: true, icon: "external", href: "https://github.com/synvia-corp/Open-Higgsfield",
+      n: ["Código-fonte (GitHub)", "Source code (GitHub)"], d: ["O projeto aberto, para relatar problemas ou contribuir.", "The open project, to report issues or contribute."],
+      k: "github código fonte source issues bug relatar" }
   ];
 
   // os dez fluxos prontos, pesquisáveis pelo nome do dia a dia
@@ -170,13 +177,14 @@
     });
   };
   OH.whereTag = function (t) {
+    if (t.ext) return '<span class="oh-tag oh-tag--unknown oh-tag--plain">' + (OH.pt ? "Abre no navegador · site externo" : "Opens in your browser · external site") + "</span>";
     if (t.soon) return '<span class="oh-tag oh-tag--unknown oh-tag--plain">' + (OH.pt ? "Indisponível nesta versão" : "Not available yet") + "</span>";
     return t.where === "both"
       ? '<span class="oh-tag oh-tag--local">' + (OH.pt ? "Neste computador ou na nuvem" : "On this computer or in the cloud") + "</span>"
       : '<span class="oh-tag oh-tag--paid oh-tag--plain">' + (OH.pt ? "Na nuvem · requer conta" : "Cloud · needs an account") + "</span>";
   };
   OH.toolLink = function (t) {
-    return '<a class="oh-tool' + (t.soon ? " is-unavailable" : "") + '" href="' + t.href + '"' + (t.soon ? ' aria-describedby="soon-' + t.id + '"' : "") + ">" +
+    return '<a class="oh-tool' + (t.soon ? " is-unavailable" : "") + '" href="' + t.href + '"' + (t.soon ? ' aria-describedby="soon-' + t.id + '"' : "") + (t.ext ? ' target="_blank" rel="noopener"' : "") + ">" +
       OH.icon(t.icon) + "<span><b>" + OH.esc(OH.toolName(t)) + "</b>" +
       '<span class="oh-muted"' + (t.soon ? ' id="soon-' + t.id + '"' : "") + ">" + OH.esc(OH.toolDesc(t)) + "</span>" + OH.whereTag(t) + "</span></a>";
   };

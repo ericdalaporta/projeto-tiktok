@@ -44,6 +44,8 @@
     if (!core || !/[A-Za-z]{2}/.test(core)) return text;
     // A translated "Imagem" must not match "Image{0}" again on each mutation.
     if (lang === "pt" && core.startsWith("Imagem")) return text;
+    // Brand names are never translated ("Video{0}" would turn VideoRouter into "VídeoRouter").
+    if (/^(VideoRouter|Open Higgsfield)$/.test(core)) return text;
     var out = exact[core];
     if (out === undefined) {
       for (var i = 0; i < patterns.length && out === undefined; i++) {
