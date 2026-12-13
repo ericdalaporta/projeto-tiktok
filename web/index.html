@@ -126,7 +126,7 @@
     <span class="studio-imgsel st-ic st-ic-quality" style="display:none"><select id="stImgQuality" style="width:auto;display:none" title="Image quality: higher = more detail, slower and costs more" onchange="ST.imgQualityWanted=this.value;stRemember('imgQuality',this.value);stUpdateEstimate()"></select><span class="studio-imgsel-cap">Quality</span></span>
     <span class="studio-imgsel" style="display:none"><select id="stImgFormat" style="width:auto;display:none" title="File format of the generated image" onchange="ST.imgFormatWanted=this.value;stSyncAlphaFormat();stRemember('imgFormat',this.value)"></select><span class="studio-imgsel-cap">Format</span></span>
     <span class="studio-imgsel st-ic st-ic-bg" style="display:none"><select id="stImgBg" style="width:auto;display:none" title="Image background" onchange="ST.imgBgWanted=this.value;stSyncAlphaFormat();stRemember('imgBg',this.value)"></select><span class="studio-imgsel-cap">Background</span></span>
-    <span class="studio-imgsel" id="stNWrap" title="Quantity"><select id="stN" style="width:auto" onchange="stRemember('n',this.value);stUpdateEstimate()"><option>1</option><option>2</option><option>3</option><option>4</option></select><span class="studio-imgsel-cap">Quantity</span></span>
+    <span class="studio-imgsel" id="stNWrap" title="Quantity"><select id="stN" aria-label="Quantity" style="width:auto" onchange="stRemember('n',this.value);stUpdateEstimate()"><option>1</option><option>2</option><option>3</option><option>4</option></select><span class="studio-imgsel-cap">Quantity</span></span>
     <label class="st-tile"><span class="st-tl">Length</span><select id="stDuration" style="width:auto" onchange="ST.durWanted=this.value;stRemember('duration',this.value);stUpdateEstimate()">
       <option value="4">4s</option><option value="6">6s</option><option value="8" selected>8s</option><option value="10">10s</option>
       <option value="12">12s</option><option value="15">15s</option><option value="20">20s</option><option value="30">30s</option>
@@ -1003,7 +1003,7 @@
       <p id="stNameError" role="alert" style="font-size:12.5px;color:var(--danger);margin:8px 0 0;display:none"></p>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
         <button type="button" class="btn btn-sm" onclick="stCloseName()">Cancel</button>
-        <button type="submit" class="btn btn-sm btn-primary" id="stNameOkBtn"></button>
+        <button type="submit" class="btn btn-sm btn-primary" id="stNameOkBtn">OK</button>
       </div>
     </form>
   </div>

@@ -62,3 +62,11 @@ main :focus-visible { outline: 3px solid var(--oh-focus) !important; outline-off
 .oh-soon-tag { font-size: .85em; font-weight: 400; opacity: .85; }
 /* as janelas antigas (z-index 50 a 10000) precisam cobrir o cabeçalho, como cobriam a barra antiga (z-index 30) */
 html.oh-legacy main > .oh-top { z-index: 30; }
+
+/* links dentro de texto: sublinhados, não só pela cor (WCAG 1.4.1) */
+main p a, .oh-settings p a, #keyGet { text-decoration: underline; text-underline-offset: 2px; }
+/* miniaturas do histórico agora recebem foco pelo teclado */
+.oh-thumb-open { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; border-radius: inherit; }
+.oh-thumb-open:focus-visible { outline: 3px solid var(--oh-focus) !important; outline-offset: -3px !important; }
+.studio-item .thumb .dl, .studio-item .thumb .badge, .studio-item .thumb .refresh { z-index: 2; }
+.studio-item .thumb .dl:focus-visible { opacity: 1 !important; }

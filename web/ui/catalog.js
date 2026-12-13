@@ -46,6 +46,9 @@
       n: ["Animação de textos e gráficos", "Motion graphics"], d: ["Descreva uma animação de título, logotipo ou gráfico.", "Describe a title, logo or chart animation."],
       k: "vibe motion motion graphics animação texto título logo gráfico" },
     // ── editar ──
+    { id: "edit-photo", g: "editar", rec: true, where: "cloud", icon: "edit", href: "/studio?kind=image&tab=text_to_image",
+      n: ["Mudar uma foto com uma descrição", "Change a photo by describing it"], d: ["Envie a foto pelo botão + e diga o que mudar: tirar o fundo, trocar a roupa, mudar a luz.", "Add the photo with the + button and say what to change: remove the background, swap clothes, change the light."],
+      k: "editar foto imagem alterar mudar tirar remover apagar fundo cenario trocar roupa objeto pessoa edit image inpaint background remove" },
     { id: "upscale-image", g: "editar", rec: true, where: "cloud", icon: "upscale", href: "/studio?kind=image&tab=upscale_image",
       n: ["Melhorar a nitidez de uma foto", "Sharpen a photo"], d: ["Aumenta a resolução e recupera detalhes.", "Raises the resolution and recovers detail."],
       k: "upscale ampliar resolução 4k nitidez melhorar foto imagem qualidade" },

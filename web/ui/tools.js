@@ -39,7 +39,9 @@
     document.getElementById("groups").innerHTML = html ||
       '<div class="oh-empty" style="margin-top:24px">' + OH.icon("search") + "<h3>" + L("Nenhuma ferramenta encontrada", "No tool found") + "</h3>" +
       "<p>" + L("Tente outra palavra, por exemplo “vídeo”, “voz” ou “foto”.", "Try another word, e.g. “video”, “voice” or “photo”.") + "</p>" +
-      '<button type="button" class="oh-btn" id="clear2">' + L("Limpar busca", "Clear search") + "</button></div>";
+      '<div class="oh-row" style="justify-content:center"><button type="button" class="oh-btn" id="clear2">' + L("Limpar busca", "Clear search") + "</button>" +
+      '<a class="oh-btn oh-btn--ghost" href="/studio/agent">' + OH.icon("chat") + L("Descrever ao assistente", "Describe it to the assistant") + "</a></div>" +
+      '<p class="oh-muted oh-small" style="margin-top:8px">' + L("O assistente roda na nuvem e pede confirmação antes de criar.", "The assistant runs in the cloud and asks before creating anything.") + "</p></div>";
     var c2 = document.getElementById("clear2");
     if (c2) c2.onclick = reset;
     clear.hidden = !q.value;

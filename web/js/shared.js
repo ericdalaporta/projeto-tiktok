@@ -503,6 +503,12 @@ function buildThumb(item) {
   thumb.onclick = function() {
     openLightbox(url, item.mode, item);
   };
+  // also from the keyboard: a transparent button over the picture (its click reaches thumb.onclick)
+  var openBtn = document.createElement("button");
+  openBtn.type = "button";
+  openBtn.className = "oh-thumb-open";
+  openBtn.setAttribute("aria-label", (item.mode === "video" ? "Video" : "Image") + ": " + String(item.prompt || "").slice(0, 120));
+  thumb.appendChild(openBtn);
   var badge = document.createElement("div");
   badge.className = "badge";
   badge.textContent = item.mode === "video" ? "Video" : "Image";
@@ -510,6 +516,10 @@ function buildThumb(item) {
   var dl = document.createElement("div");
   dl.className = "dl";
   dl.title = "Download";
+  dl.setAttribute("role", "button");
+  dl.setAttribute("aria-label", "Download");
+  dl.tabIndex = 0;
+  dl.onkeydown = function(e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); dl.onclick(e); } };
   dl.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m0 0-4.5-4.5M12 16l4.5-4.5M4 20h16"/></svg>';
   dl.onclick = function(e) {
     e.stopPropagation();
@@ -517,6 +527,7 @@ function buildThumb(item) {
   };
   if (item.mode !== "video") {
     var img = document.createElement("img");
+    img.alt = "";
     img.loading = "lazy";
     img.src = url;
     img.onerror = function() {

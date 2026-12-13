@@ -96,7 +96,7 @@
     else if (k === "audio") inner = '<span class="oh-card-state">' + OH.icon("audio", ' style="width:40px;height:40px"') + "</span>";
     else inner = '<img src="' + esc(url) + '" alt="" loading="lazy">';
     var title = item.prompt || L("Sem descrição", "No description");
-    return '<li class="oh-card"><button type="button" class="oh-card-open" data-i="' + i + '" aria-label="' + esc(L("Abrir: ", "Open: ") + title) + '">' + inner +
+    return '<li class="oh-card"><button type="button" class="oh-card-open" data-i="' + i + '" aria-label="' + esc(kindLabel(k) + " — " + L("abrir: ", "open: ") + title) + '">' + inner +
       '<span class="oh-card-kind"><span class="oh-tag oh-tag--unknown oh-tag--plain" style="background:var(--oh-surface)">' + kindLabel(k) + "</span></span></button>" +
       '<div class="oh-card-body"><p class="oh-card-title">' + esc(title) + '</p><p class="oh-card-meta">' + esc(when(item.ts)) + (item.model ? " · " + esc(modelText(item.model)) : "") + "</p>" +
       (url && !item.running ? '<div class="oh-card-actions"><a class="oh-btn oh-btn--sm oh-btn--ghost" href="' + esc(url) + '" download aria-label="' + esc(L("Baixar: ", "Download: ") + title) + '">' + OH.icon("download") + L("Baixar", "Download") + "</a></div>" : "") +
