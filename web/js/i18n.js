@@ -9,7 +9,9 @@
                 de: "Deutsch", ru: "Русский" };
   var HTML_LANG = { zh: "zh-CN", pt: "pt-BR" };
   var lang = "en";
-  try { lang = localStorage.getItem(KEY) || "en"; } catch (e) {}
+  try { lang = localStorage.getItem(KEY) || ""; } catch (e) {}
+  // first opening: follow the system language when the app has it (a Windows in Portuguese opens in Portuguese)
+  if (!lang) lang = String(navigator.language || "en").slice(0, 2).toLowerCase();
   if (!NAMES[lang]) lang = "en";
   // the table is a script next to this one: write it into the page so it runs before the page does, then start
   if (lang !== "en" && document.currentScript) {

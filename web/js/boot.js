@@ -43,7 +43,7 @@ function _kindForPathname(pathname) {
   return "video";
 }
 
-function stWantModel(modelKey, tab) {
+function stWantModel(modelKey, tab, hostSlug) {
   var f = function() {
     if (ST.subtab !== tab) {
       ST.afterApply = f;
@@ -52,7 +52,7 @@ function stWantModel(modelKey, tab) {
     var g = modelsForMode().find(function(m) {
       return m.key === modelKey;
     });
-    if (g) stPickModel(g);
+    if (g) stPickModel(g, hostSlug ? { slug: hostSlug } : undefined);
   };
   ST.afterApply = f;
 }
@@ -97,8 +97,9 @@ function _applyTabParam() {
   var k = _kindForPathname(location.pathname);
   if (m[1] === "edit_image") m[1] = "text_to_image";
   var mm = location.search.match(/[?&]model=([^&]+)/), pm = location.search.match(/[?&]pick=([^&]+)/);
-  if (pm) stPickInTool(m[1], decodeURIComponent(pm[1]).split(",")); else if (mm) stWantModel(decodeURIComponent(mm[1]), m[1]);
-  if (mm) history.replaceState(history.state, "", location.pathname + location.search.replace(/&(model|pick)=[^&]*/g, ""));
+  var hm = location.search.match(/[?&]host=([^&]+)/);   // the exact host (e.g. local/z-image-turbo), so the choice is kept
+  if (pm) stPickInTool(m[1], decodeURIComponent(pm[1]).split(",")); else if (mm) stWantModel(decodeURIComponent(mm[1]), m[1], hm ? decodeURIComponent(hm[1]) : "");
+  if (mm) history.replaceState(history.state, "", location.pathname + location.search.replace(/&(model|pick|host)=[^&]*/g, ""));
   try {
     if (k === "voicestudio") {
       if (typeof vstSetSubtab === "function") vstSetSubtab(m[1]);
@@ -121,5 +122,15 @@ function _applyTabParam() {
 stSetKind(_kindForPathname(location.pathname));
 
 _applyTabParam();
+
+// "Full mode" from the simple Create a picture page brings its text along
+(function() {
+  try {
+    var text = sessionStorage.getItem("oh_prefill_prompt");
+    sessionStorage.removeItem("oh_prefill_prompt");
+    var box = document.getElementById("stPrompt");
+    if (text && box && !box.value) { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); }
+  } catch (e) {}
+})();
 
 loadHistory();

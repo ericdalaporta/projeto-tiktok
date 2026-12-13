@@ -1188,9 +1188,14 @@ function stSelectModel(group, preferredProvider) {
     stUpdateEstimate();
     return;
   }
+  var wasLocal = ST.provider && ohCost(ST.provider) === "local";
   ST.model = group;
+  // Never move from this computer to a paid cloud host on its own: with no host asked for, a local choice stays local
+  // when the model has a local host (the picker lists this computer last until its engine is installed).
   var provider = preferredProvider && group.providers.find(function(p) {
     return p.slug === preferredProvider.slug;
+  }) || wasLocal && group.providers.find(function(p) {
+    return ohCost(p) === "local";
   }) || group.providers[0];
   ST.provider = provider;
   var lbl = group.label + (group.providers.length > 1 && ohCost(provider)!=="local" ? " · " + provider.provider : "");

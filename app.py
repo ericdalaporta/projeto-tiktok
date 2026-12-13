@@ -495,16 +495,21 @@ async def workflows_delete(workflow_id: int):
     return {"ok": True}
 
 
+AUDIO_MODES = ("audio_speech", "audio_music", "audio_voice_change")
 PAGE_TITLES = {"face_swap_image": "Face Swap", "ai_influencer": "AI Influencer"}   # the card says what the tool is, not its fixed prompt
 
 
 @app.get("/studio/api/history")
-async def history(limit: int = 60, offset: int = 0, tool: str = "", kind: str = "", q: str = "", job: str = ""):
+async def history(limit: int = 60, offset: int = 0, tool: str = "", kind: str = "", q: str = "", job: str = "",
+                  audio: bool = False):
     if job:    # one creation, by its id or its job id: a card that just finished asks for its saved row
         one = library.creation_by_id(job)
         rows = [one] if one else []
     else:
-        rows = library.list_creations(limit=max(1, min(limit, 200)), offset=max(0, offset), tool=tool, kind=kind, query=q)
+        # `audio=1` (My creations) adds speech, music and voice changes; `kind=audio` lists only those
+        modes = AUDIO_MODES if kind == "audio" else ("images", "video", *AUDIO_MODES) if audio else ("images", "video")
+        rows = library.list_creations(limit=max(1, min(limit, 200)), offset=max(0, offset), tool=tool,
+                                      kind="" if kind == "audio" else kind, query=q, modes=modes)
     return {"items": [{
         "trace_id": r["id"], "request_id": None, "ts": r["ts"], "mode": r["mode"], "model": r["model"],
         "status": r["status"], "media_urls": r["media"], "video_id": r["job_id"], "running": bool(r["running"]),
@@ -641,6 +646,27 @@ async def root():
 
 
 @app.get("/studio")
+async def studio_home(request: Request):
+    """The start page ("What do you want to create?"). With a query (?kind=, ?tab=, ?model=...) it is the full create
+    page, so every old link and the Windows launcher keep working."""
+    return page("index.html" if request.query_params else "pages/home.html")
+
+
+@app.get("/studio/create/image")
+async def create_image_page():
+    return page("pages/create-image.html")
+
+
+@app.get("/studio/library")
+async def library_page():
+    return page("pages/library.html")
+
+
+@app.get("/studio/tools")
+async def tools_page():
+    return page("pages/tools.html")
+
+
 @app.get("/studio/assets")
 @app.get("/studio/tools/{tool}")
 async def studio(tool: str = ""):
