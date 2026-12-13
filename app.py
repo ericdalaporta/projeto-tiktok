@@ -25,6 +25,7 @@ import criador
 import clipping
 import vibe
 import hosted
+import hospedagem
 import library
 import localgen
 import portrait
@@ -75,8 +76,11 @@ async def lifespan(_: FastAPI):
     studios_app.init(f"http://127.0.0.1:{PORT}")
     library.ensure_tenant(hosted.NO_KEY)
     task = asyncio.create_task(collector())
+    limpeza = asyncio.create_task(criador.limpeza()) if hospedagem.ATIVO else None
     yield
     task.cancel()
+    if limpeza:
+        limpeza.cancel()
 
 
 app = FastAPI(title="Open Higgsfield", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -91,6 +95,8 @@ async def guard(request: Request, call_next):
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin and urlparse(origin).netloc != host:
         return error(403, "Cross-origin request refused")
+    if hospedagem.ATIVO:
+        return await _modo_web(request, call_next)
     if hosted.HOSTED:
         # whose library this is; a visitor without a key sees an empty one and cannot save anything
         key = cookie_key(request.cookies)
@@ -108,12 +114,47 @@ async def guard(request: Request, call_next):
     return response
 
 
+async def _modo_web(request: Request, call_next):
+    """Site público: só o aplicativo novo responde; cada navegador tem uma sessão anônima; as rotas que mexem nas chaves
+    do servidor são só do administrador."""
+    acesso = hospedagem.permitido(request.method, request.url.path)
+    admin = hospedagem.e_admin(request.cookies.get(hospedagem.COOKIE_ADMIN, ""))
+    if not acesso:
+        return error(404, "Página não encontrada.")
+    if acesso == "admin" and not admin:
+        return error(403, "Só o administrador do site pode fazer isto.")
+    sid = request.cookies.get(hospedagem.COOKIE_SESSAO, "")
+    nova = not hospedagem.sessao_valida(sid)
+    if nova:
+        sid = hospedagem.nova_sessao()
+    hospedagem.sessao.set(sid)
+    hospedagem.admin.set(admin)
+    response = await call_next(request)
+    if nova:
+        response.set_cookie(hospedagem.COOKIE_SESSAO, sid, max_age=30 * 24 * 3600, httponly=True, samesite="lax",
+                            secure=request.url.scheme == "https", path="/")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
 app.add_middleware(hosted.PathPrefix)   # added last, so it is the outermost: it sees what the guard sends and gets
 
 
 @app.exception_handler(ProviderError)
 async def provider_error(_: Request, exc: ProviderError):
     return error(exc.status if 400 <= exc.status < 600 else 502, exc.message)
+
+
+@app.exception_handler(hospedagem.Recusado)
+async def recusado(_: Request, exc: hospedagem.Recusado):
+    return error(exc.status, exc.mensagem)
+
+
+@app.get("/saude")
+async def saude():
+    return {"ok": True, "ffmpeg": criador.ffmpeg_ok()}
 
 
 @app.exception_handler(library.LibraryError)

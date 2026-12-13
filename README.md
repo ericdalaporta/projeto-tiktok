@@ -8,14 +8,13 @@ Feito sobre o [Open Higgsfield](https://github.com/synvia-corp/Open-Higgsfield) 
 
 ## Como funciona
 
-1. **Cole o print** (Ctrl+V), arraste ou escolha a imagem.
-2. A IA **lê o produto**: nome, preço, características e benefícios que aparecem no print, e recorta a foto do produto sem a interface do TikTok. Você pode corrigir tudo antes de gerar.
-3. Escolha o **estilo** (Automático, POV em casa, UGC com apresentador, Demonstração com as mãos, Unboxing ou Cinematográfico) e a **duração** (15, 30 ou 45 s).
-4. Clique em **Gerar meu vídeo**. O app mostra o custo estimado e só cobra depois da sua confirmação.
-5. Ele escreve o roteiro com gancho, gera as cenas **a partir da foto do produto** (imagem → vídeo), grava a narração, sincroniza as legendas e monta o MP4.
-6. **Baixe o MP4.** Se quiser, ajuste o texto ou refaça só uma cena.
+1. **Envie o print** (Ctrl+V, arrastar ou clicar) e, se quiser, informações que não aparecem nele.
+2. A IA **lê o produto** e **sugere o roteiro** com gancho, pensado para retenção e conversão. Edite as falas ou peça outro.
+3. A IA **grava a narração**. Você ouve e aprova (ou grava de novo).
+4. Depois da aprovação, a IA **gera as cenas a partir da foto do produto** e monta o vídeo 1080×1920 com narração e legendas.
+5. **Assista e baixe o MP4.**
 
-O roteiro usa apenas o que está no print. O app não inventa preço, característica, depoimento nem resultado.
+O roteiro usa só o print e o que você escreveu. O app não inventa preço, característica, depoimento nem resultado.
 
 ## Inteligências artificiais
 
@@ -29,7 +28,19 @@ Em **Inteligências artificiais**, conecte suas chaves. O app escolhe sozinho as
 | Geração de vídeo | Google Veo (Gemini), fal.ai (Kling, Seedance, Hailuo, Veo), OpenAI Sora, Replicate, OpenRouter |
 | Narração | Google Gemini (cota gratuita), OpenAI, ElevenLabs |
 
-**Para começar:** uma chave do Google Gemini já faz a análise, o roteiro e a narração. As cenas em vídeo são pagas em qualquer provedor (Veo pela conta Gemini com faturamento ativo, ou fal.ai, OpenAI etc.). As chaves ficam só no seu computador; no Windows, criptografadas.
+**Para começar:** uma chave do Google Gemini já faz a análise, o roteiro e a narração. As cenas em vídeo são pagas em qualquer provedor (Veo pela conta Gemini com faturamento ativo, ou fal.ai, OpenAI etc.). No app instalado, as chaves ficam só no seu computador (no Windows, criptografadas); no site, só no servidor.
+
+## Colocar online (Docker)
+
+A imagem já traz ffmpeg, fontes e dependências. Em qualquer serviço que rode Docker (Render, Railway, Fly.io, um VPS):
+
+1. Crie o serviço a partir deste repositório (ele usa o `Dockerfile`; porta **8080**).
+2. Defina as variáveis de ambiente (modelo em [`.env.example`](.env.example)): pelo menos `GEMINI_API_KEY` e `ADMIN_TOKEN`; ajuste os limites de gasto.
+3. Monte um disco em `/data` (opcional: sem ele, os vídeos somem a cada reinício).
+
+Num VPS: `cp .env.example .env`, preencha, rode `docker compose up -d --build` e aponte seu domínio com HTTPS para a porta 8080.
+
+No site, cada visitante tem uma sessão anônima e só vê os próprios vídeos, que são apagados depois de `TTL_HORAS`. As chaves ficam só no servidor. Os gastos com IA têm teto por vídeo, por visitante por dia e do site por dia. As ferramentas antigas (`/studio`) ficam desligadas. Para trocar chaves, modo e orçamento pelo site, entre em **Configurações → Administração** com o `ADMIN_TOKEN`.
 
 ## Instalar no Windows
 

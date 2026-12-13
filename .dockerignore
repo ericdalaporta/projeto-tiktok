@@ -5,3 +5,10 @@ __pycache__
 data
 models
 .context
+dist
+build
+packaging/ffmpeg
+*.exe
+.env
+.github
+docs

@@ -7,6 +7,7 @@ import os
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
+import hospedagem
 import hosted
 import keystore
 from providers import DEFAULT, PROVIDERS, Provider, ProviderError
@@ -44,7 +45,7 @@ def cookie_key(cookies: dict) -> str:
 def key_source(cookies: dict, provider_id: str) -> tuple[str, str]:
     """(key, where it came from: "cookie" | "saved" | "env" | "")."""
     provider = PROVIDERS[provider_id]
-    if cookies.get(f"oh_key_{provider_id}"):
+    if cookies.get(f"oh_key_{provider_id}") and not hospedagem.ATIVO:    # no modo web só valem as chaves do servidor
         return cookies[f"oh_key_{provider_id}"], "cookie"
     if hosted.HOSTED:
         return "", ""

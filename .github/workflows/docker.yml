@@ -1,0 +1,67 @@
+# Constrói a imagem Docker do site e testa o container de verdade (sem chaves de IA: nada é cobrado).
+name: Docker
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-simples]
+
+jobs:
+  imagem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir a imagem
+        run: docker build -t tiktok-shop-studio .
+
+      - name: Subir o container
+        run: |
+          docker run -d --name tss -p 8080:8080 -e ADMIN_TOKEN=teste-ci-0123456789abcdef tiktok-shop-studio
+          for i in $(seq 1 40); do curl -fs localhost:8080/saude && break; sleep 1; done
+          curl -fs localhost:8080/saude | grep -q '"ffmpeg":true'
+
+      - name: Rotas do site e bloqueios
+        run: |
+          codigo() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(codigo localhost:8080/criar)" = 200
+          test "$(codigo localhost:8080/app/app.js)" = 200
+          test "$(codigo localhost:8080/api/v/estado)" = 200
+          test "$(codigo localhost:8080/studio)" = 404
+          test "$(codigo localhost:8080/studio/api/hub)" = 403
+          test "$(codigo -X POST -H 'content-type: application/json' -d '{}' localhost:8080/api/v/config)" = 403
+          curl -s -D - -o /dev/null -H 'X-Forwarded-Proto: https' localhost:8080/criar | grep -i 'set-cookie: tss_sessao=.*HttpOnly.*Secure'
+
+      - name: Print → recorte do produto (ffmpeg no container)
+        run: |
+          docker exec tss ffmpeg -v error -f lavfi -i "color=c=0xffd8b0:s=1170x2532,drawbox=x=400:y=500:w=370:h=900:color=0x1e7a5f:t=fill" -frames:v 1 /tmp/print.png
+          docker cp tss:/tmp/print.png print.png
+          URL=$(curl -fs -F "file=@print.png;type=image/png" localhost:8080/api/v/upload | python3 -c "import json,sys; print(json.load(sys.stdin)['url'])")
+          curl -fs -c c.txt -b c.txt -H 'content-type: application/json' -d "{\"print\": \"$URL\"}" localhost:8080/api/v/videos > v.json
+          python3 -c "import json; v=json.load(open('v.json')); assert v['produto_img'] and v['quadro_base'], v; assert v['job']['precisa_ia']; print('recorte ok', v['produto_img'])"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080$(python3 -c "import json; print(json.load(open('v.json'))['quadro_base'])"))" = 200
+
+      - name: Montagem com legendas e a fonte do app (ffmpeg + libass no container)
+        run: |
+          docker exec -i -w /app tss python - <<'PY'
+          import asyncio, shutil, tempfile
+          from pathlib import Path
+          import criador
+          pasta = Path(tempfile.mkdtemp())
+          (pasta / "l.ass").write_text(criador.legendas_ass(criador.blocos("Teste de legenda no container", 0.1, 1.8),
+                                       [{"ini": 0, "fim": 1.5, "texto": "Gancho"}], "Poppins ExtraBold"), "utf-8")
+          shutil.copytree(criador.FONTES, pasta / "fontes")
+          async def montar():
+              await criador.ff("-f", "lavfi", "-i", "color=c=0x334455:s=1080x1920:d=2", "-vf", "subtitles=l.ass:fontsdir=fontes",
+                               "-c:v", "libx264", "-pix_fmt", "yuv420p", "t.mp4", cwd=str(pasta))
+              info = await criador.sonda(pasta / "t.mp4")
+              assert info["w"] == 1080 and info["h"] == 1920, info
+              print("montagem ok", info)
+          asyncio.run(montar())
+          PY
+
+      - name: Saúde e registro
+        if: always()
+        run: |
+          sleep 35; docker inspect --format 'saúde: {{.State.Health.Status}}' tss || true
+          docker logs tss 2>&1 | tail -30

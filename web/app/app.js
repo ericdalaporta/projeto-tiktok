@@ -2,7 +2,7 @@
 "use strict";
 
 const tela = document.getElementById("tela");
-const S = { estado: null, video: null, timer: null, enviando: false, estilo: "auto", duracao: 15 };
+const S = { estado: null, video: null, timer: null, estilo: "auto", duracao: 15, print: null, info: "", editar: false };
 
 // ── utilidades ──────────────────────────────────────────────────────────────────────────
 function h(tag, attrs, ...filhos) {
@@ -51,7 +51,7 @@ function avisar(texto) {
 async function enviarArquivo(arquivo) {
   const f = new FormData();
   f.append("file", arquivo, arquivo.name || "print.png");
-  const r = await fetch("/studio/api/uploads", { method: "POST", body: f });
+  const r = await fetch("/api/v/upload", { method: "POST", body: f });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((data.error && data.error.message) || "Não foi possível enviar o arquivo.");
   return data.url;
@@ -113,8 +113,8 @@ async function mostrar() {
     if (rota === "ias") return telaIAs();
     if (rota === "configuracoes") return telaConfig();
     const m = p.match(/^\/video\/([0-9a-f]{32})/);
-    if (m && (!S.video || S.video.id !== m[1])) S.video = await api("/api/v/videos/" + m[1]);
-    if (!m && p !== "/criar" && p !== "/") S.video = null;
+    if (m && (!S.video || S.video.id !== m[1])) { S.video = await api("/api/v/videos/" + m[1]); S.editar = false; }
+    if (!m) { S.video = null; S.editar = false; }
     telaCriar();
   } catch (e) {
     tela.replaceChildren(h("div", { class: "msg erro" }, e.message));
@@ -122,21 +122,56 @@ async function mostrar() {
 }
 
 // ── Criar vídeo ─────────────────────────────────────────────────────────────────────────
-const ORDEM = ["analise", "roteiro", "narracao", "cenas", "montagem"];
+// Etapas: 1 Produto (print + informações) → 2 Roteiro (a IA sugere; editar ou gerar outro) → 3 Narração (ouvir e aprovar)
+// → 4 Vídeo (cenas e montagem) → resultado.
+const PASSOS = ["Produto", "Roteiro", "Narração", "Vídeo"];
 const FRASES = { analise: "Entendendo seu produto...", roteiro: "Criando um gancho...", narracao: "Gravando a narração...",
   cenas: "Produzindo as cenas...", montagem: "Finalizando seu vídeo..." };
 
+function passos(atual) {
+  return h("ol", { class: "etapas", "aria-label": "Etapas" }, PASSOS.map((n, i) =>
+    h("li", { class: i < atual ? "feito" : i === atual ? "agora" : "", "aria-current": i === atual ? "step" : null }, h("span", {}, i + 1), n)));
+}
+
 function telaCriar() {
   const v = S.video;
-  if (v && v.job && v.job.rodando && v.job.etapa !== "analise") return telaProgresso();
-  if (v && v.render && !(v.job && v.job.rodando)) return telaResultado();
-  const esquerda = v ? painelProduto(v) : zonaSolta();
-  tela.replaceChildren(
-    h("h1", {}, "Criar vídeo"),
-    h("p", { class: "sub" }, "Envie o print de um produto do TikTok Shop. O app entende o produto, escreve o roteiro, grava a narração, cria as cenas e monta o vídeo."),
-    h("div", { class: "criar" }, esquerda, painelOpcoes(v)),
-  );
-  if (v && v.job && v.job.rodando) acompanhar();
+  if (!v) return telaInicio();
+  const j = v.job || {};
+  if (j.rodando && j.fase === "video") return telaProgresso();
+  if (j.rodando && !v.roteiro) return telaLendo();
+  if (!v.roteiro) return telaProduto();
+  if (!v.aprovada || j.rodando || S.editar) return telaRoteiro();
+  if (v.render) return telaResultado();
+  return telaVideo();
+}
+
+function cabecalho(atual, sub) {
+  return [h("h1", {}, "Criar vídeo"), h("p", { class: "sub" }, sub), passos(atual)];
+}
+
+// 1. print e informações ──────────────────────────────────────────────────────────────────
+function telaInicio() {
+  const e = S.estado;
+  const pronto = S.print && S.print.url;
+  const info = h("textarea", { id: "info", rows: 4, maxlength: 1500, placeholder: "Ex.: preço promocional, frete grátis, kit com 2 unidades, cores disponíveis, para quem é..." }, S.info || "");
+  info.addEventListener("input", () => { S.info = info.value; });
+  const botao = h("button", { class: "botao principal grande", disabled: !pronto, onclick: comecar }, S.print && !S.print.url ? "Enviando o print..." : "Criar roteiro");
+  tela.replaceChildren(...cabecalho(0, "Envie o print de um produto do TikTok Shop. A IA entende o produto e sugere o roteiro; você aprova a narração e recebe o vídeo pronto."),
+    h("div", { class: "criar" }, S.print ? previaPrint() : zonaSolta(),
+      h("div", { class: "cartao opcoes" },
+        h("label", { class: "campo" }, "Informações adicionais (opcional)", info,
+          h("span", { class: "custo" }, "Use para o que não aparece no print. O roteiro só usa o print e o que você escrever aqui.")),
+        h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
+          radios("estilo", Object.entries(e.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), S.estilo, (x) => { S.estilo = x; })),
+        h("div", {}, h("div", { class: "grupo-titulo" }, "Duração"),
+          radios("duracao", e.duracoes.map((d) => [d, d + " segundos"]), S.duracao, (x) => { S.duracao = Number(x); })),
+        botao,
+        h("p", { class: "custo" }, "Você revisa o roteiro e ouve a narração antes de gerar o vídeo."))));
+}
+
+function previaPrint() {
+  return h("div", { class: "cartao previa" }, h("img", { src: S.print.previa, alt: "Print do produto" }),
+    h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => { S.print = null; telaInicio(); } }, "Trocar print")));
 }
 
 function zonaSolta() {
@@ -146,7 +181,7 @@ function zonaSolta() {
     h("span", {}, "Pressione ", h("kbd", {}, "Ctrl"), " + ", h("kbd", {}, "V"), ", arraste a imagem ou clique para escolher."),
     h("span", { class: "custo" }, "Funciona com prints da página do produto no TikTok Shop (ou de outra loja)."),
   );
-  const abrir = async () => { const f = await escolherArquivo("image/*"); if (f) receberPrint(f); };
+  const abrir = async () => { const f = await escolherArquivo("image/png,image/jpeg,image/webp"); if (f) receberPrint(f); };
   z.addEventListener("click", abrir);
   z.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(); } });
   z.addEventListener("dragover", (e) => { e.preventDefault(); z.classList.add("sobre"); });
@@ -154,57 +189,82 @@ function zonaSolta() {
   z.addEventListener("drop", (e) => {
     e.preventDefault(); z.classList.remove("sobre");
     const f = [...e.dataTransfer.files].find((x) => x.type.startsWith("image/"));
-    if (f) receberPrint(f); else avisar("Solte uma imagem (PNG ou JPG).");
+    if (f) receberPrint(f); else avisar("Solte uma imagem (PNG, JPG ou WEBP).");
   });
   return z;
 }
 
 document.addEventListener("paste", (e) => {
   const rota = location.pathname;
-  if (!(rota === "/" || rota === "/criar" || rota.startsWith("/video/"))) return;
+  if (!(rota === "/" || rota === "/criar") || S.video) return;
   if (e.target.closest && e.target.closest("input, textarea")) return;
   const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith("image/"));
   if (!item) return;
   e.preventDefault();
-  if (S.video && S.video.job && S.video.job.rodando) return avisar("Espere a produção atual terminar.");
   receberPrint(item.getAsFile());
 });
 
 async function receberPrint(arquivo) {
-  if (S.enviando) return;
-  S.enviando = true;
-  tela.querySelector(".solta, .painel-produto")?.replaceWith(h("div", { class: "cartao progresso" }, h("div", { class: "girar" }), h("p", { class: "frase" }, "Enviando o print...")));
+  const esta = { previa: URL.createObjectURL(arquivo), url: "" };
+  S.print = esta;
+  telaInicio();
   try {
-    const url = await enviarArquivo(arquivo);
-    S.video = await api("/api/v/videos", { method: "POST", body: { print: url, estilo: S.estilo, duracao: S.duracao } });
+    esta.url = await enviarArquivo(arquivo);
+  } catch (e) { avisar(e.message); if (S.print === esta) S.print = null; }
+  if (S.print === esta && !S.video && /^\/(criar)?$/.test(location.pathname)) telaInicio();
+}
+
+async function comecar() {
+  if (!S.print || !S.print.url) return;
+  try {
+    S.video = await api("/api/v/videos", { method: "POST", body: { print: S.print.url, info: S.info || "", estilo: S.estilo, duracao: S.duracao } });
+    S.print = null; S.info = "";
     history.pushState({}, "", "/video/" + S.video.id);
-    telaCriar();
-  } catch (e) {
-    avisar(e.message); telaCriar();
-  } finally { S.enviando = false; }
+    telaCriar(); acompanhar();
+  } catch (e) { avisar(e.message); }
+}
+
+function telaLendo() {
+  const v = S.video, j = v.job || {};
+  const ordem = ["analise", "roteiro"];
+  const atual = ordem.indexOf(j.etapa);
+  tela.replaceChildren(...cabecalho(1, "A IA está lendo o print e escrevendo o roteiro."),
+    h("div", { class: "cartao progresso" }, h("div", { class: "girar" }),
+      h("p", { class: "frase", "aria-live": "polite" }, j.mensagem || FRASES[j.etapa] || "Preparando..."),
+      h("ol", { class: "passos" }, ordem.map((et, i) => h("li", { class: i < atual ? "feito" : i === atual ? "agora" : "" }, FRASES[et].replace("...", ""))))));
+  acompanhar();
+}
+
+// produto sem roteiro (a leitura falhou ou não há IA): corrigir os dados e pedir o roteiro
+function telaProduto() {
+  const v = S.video;
+  tela.replaceChildren(...cabecalho(0, "Confira os dados do produto e peça o roteiro."),
+    h("div", { class: "criar" }, painelProduto(v),
+      h("div", { class: "cartao opcoes" },
+        h("label", { class: "campo" }, "Informações adicionais (opcional)", h("textarea", { name: "info", rows: 4, maxlength: 1500 }, v.info || "")),
+        h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
+          radios("estilo", Object.entries(S.estado.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), v.estilo, (x) => mudar({ estilo: x }))),
+        h("div", {}, h("div", { class: "grupo-titulo" }, "Duração"),
+          radios("duracao", S.estado.duracoes.map((d) => [d, d + " segundos"]), v.duracao, (x) => mudar({ duracao: Number(x) }))),
+        h("button", { class: "botao principal grande", onclick: () => gerar("roteiro") }, "Escrever roteiro"))));
 }
 
 function painelProduto(v) {
   const p = v.produto;
-  const lendo = v.job && v.job.rodando && v.job.etapa === "analise";
-  const topo = h("div", { class: "print" }, h("img", { src: v.print, alt: "Print enviado" }),
-    h("div", {}, lendo ? [h("div", { class: "girar", style: "width:34px;height:34px;border-width:4px;margin:0 0 10px" }), h("h2", {}, "Entendendo seu produto...")]
-      : [h("h2", {}, p.nome || "Confira os dados do produto"),
-        h("p", { class: "custo" }, v.analise ? "Lido pela IA. Corrija o que precisar: o vídeo usa só estas informações." : "Preencha os dados do produto."),
-        h("button", { class: "botao pequeno", onclick: async () => { const f = await escolherArquivo("image/*"); if (f) { S.video = null; receberPrint(f); } } }, "Trocar print")]));
-  const painel = h("div", { class: "cartao painel-produto dados" }, topo);
-  if (v.job && v.job.erro && !v.job.rodando) painel.append(h("div", { class: "msg erro" }, traduz(v.job.erro), v.job.precisa_ia || /Conecte/.test(v.job.erro) ? [" ", h("a", { href: "/ias", "data-link": true }, "Conectar uma IA")] : ""));
-  if (lendo) return painel;
+  const painel = h("div", { class: "cartao painel-produto dados" }, h("div", { class: "print" }, h("img", { src: v.print, alt: "Print enviado" }),
+    h("div", {}, h("h2", {}, p.nome || "Confira os dados do produto"),
+      h("p", { class: "custo" }, v.analise ? "Lido pela IA. Corrija o que precisar: o roteiro usa só estas informações." : "Preencha os dados do produto."))));
+  if (v.job && v.job.erro && !v.job.rodando) painel.append(h("div", { class: "msg erro" }, traduz(v.job.erro)));
   const campo = (rotulo, nome, valor, extra = {}) => h("label", { class: "campo" }, rotulo, h("input", { type: "text", name: nome, value: valor || "", ...extra }));
-  const lista = (rotulo, nome, itens, dica) => h("label", { class: "campo" }, rotulo, h("textarea", { name: nome, rows: 4, placeholder: dica }, (itens || []).join("\n")));
+  const lista = (rotulo, nome, itens, dica) => h("label", { class: "campo" }, rotulo, h("textarea", { name: nome, rows: 3, placeholder: dica }, (itens || []).join("\n")));
   painel.append(
-    h("div", { class: "grade2" }, campo("Nome do produto", "nome", p.nome), campo("Preço (como aparece)", "preco", p.preco, { placeholder: "Deixe vazio para não falar de preço" })),
+    h("div", { class: "grade2" }, campo("Nome do produto", "nome", p.nome), campo("Preço (como aparece)", "preco", p.preco, { placeholder: "Vazio = não falar de preço" })),
     lista("Características (uma por linha)", "caracteristicas", p.caracteristicas, "Ex.: Aço inox, 750 ml"),
     lista("Benefícios (uma por linha)", "beneficios", p.beneficios, "Só o que o anúncio afirma"),
   );
   if (p.observacoes) painel.append(h("div", { class: "msg" }, "Confira: " + p.observacoes));
   if (v.produto_img) painel.append(h("div", {}, h("div", { class: "grupo-titulo" }, "Foto do produto usada nas cenas"),
-    h("div", { class: "linha-botoes", style: "align-items:flex-start" }, h("img", { class: "recorte", src: v.produto_img, alt: "Produto recortado", style: "width:160px" }),
+    h("div", { class: "linha-botoes", style: "align-items:flex-start" }, h("img", { class: "recorte", src: v.produto_img, alt: "Produto recortado", style: "width:140px" }),
       h("button", { class: "botao pequeno", onclick: () => ajustarRecorte(v) }, "Ajustar recorte"))));
   return painel;
 }
@@ -213,7 +273,9 @@ function dadosDoPainel() {
   const f = (n) => tela.querySelector(`[name="${n}"]`);
   if (!f("nome")) return null;
   const linhas = (n) => f(n).value.split("\n").map((s) => s.trim()).filter(Boolean);
-  return { nome: f("nome").value.trim(), preco: f("preco").value.trim(), caracteristicas: linhas("caracteristicas"), beneficios: linhas("beneficios") };
+  const out = { produto: { nome: f("nome").value.trim(), preco: f("preco").value.trim(), caracteristicas: linhas("caracteristicas"), beneficios: linhas("beneficios") } };
+  if (f("info")) out.info = f("info").value;
+  return out;
 }
 
 function radios(nome, opcoes, atual, aoMudar) {
@@ -221,93 +283,142 @@ function radios(nome, opcoes, atual, aoMudar) {
     h("label", {}, h("input", { type: "radio", name: nome, value: valor, checked: String(valor) === String(atual), onchange: () => aoMudar(valor) }), h("span", {}, rotulo))));
 }
 
-function painelOpcoes(v) {
-  const e = S.estado;
-  const estilo = v ? v.estilo : S.estilo, duracao = v ? v.duracao : S.duracao;
-  const pronto = v && !(v.job && v.job.rodando) && (v.produto.nome || "").trim();
-  const custo = h("p", { class: "custo", id: "custo" }, v ? "" : "O custo aparece antes de gerar. Nada é cobrado sem a sua confirmação.");
-  const botao = h("button", { class: "botao principal grande", disabled: !pronto, onclick: () => gerar([]) }, "Gerar meu vídeo");
-  const modoAtual = (v && v.modo) || e.config.modo;
-  const avancado = h("details", { class: "avancado" }, h("summary", {}, "Configurações avançadas"),
-    h("div", { class: "opcoes", style: "margin-top:14px" },
-      h("div", {}, h("div", { class: "grupo-titulo" }, "Modo"), radios("modo", Object.entries(e.modos), modoAtual, (m) => mudar({ modo: m }))),
-      ...["analise", "roteiro", "video", "voz"].map((fin) => {
-        const ops = e.ias.finalidades[fin].filter((o) => o.utilizavel);
-        const fixo = (v && v.fixos && v.fixos[fin]) || "";
-        return h("label", { class: "campo" }, e.finalidades[fin],
-          h("select", { onchange: (ev) => mudar({ fixos: { ...((v && v.fixos) || {}), [fin]: ev.target.value } }), disabled: !v },
-            h("option", { value: "" }, "Automático"), ops.map((o) => h("option", { value: o.id, selected: o.id === fixo }, `${o.rotulo} · ${o.provedor}`))));
-      }),
-      h("p", { class: "custo" }, "Voz, orçamento e som ambiente ficam em ", h("a", { href: "/configuracoes", "data-link": true }, "Configurações"), "."),
-    ));
-  const caixa = h("div", { class: "cartao opcoes" },
-    h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
-      radios("estilo", Object.entries(e.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), estilo, (x) => v ? mudar({ estilo: x }) : (S.estilo = x))),
-    h("div", {}, h("div", { class: "grupo-titulo" }, "Duração"),
-      radios("duracao", e.duracoes.map((d) => [d, d + " segundos"]), duracao, (x) => v ? mudar({ duracao: Number(x) }) : (S.duracao = Number(x)))),
-    botao, custo, avancado);
-  if (v && pronto) estimar(v, custo);
-  return caixa;
-}
-
 async function mudar(campos) {
   if (!S.video) return;
+  try { S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body: { ...(dadosDoPainel() || {}), ...campos } }); }
+  catch (e) { avisar(e.message); }
+}
+
+// 2 e 3. roteiro e narração ────────────────────────────────────────────────────────────────
+function telaRoteiro() {
+  const v = S.video, rot = v.roteiro, j = v.job || {};
+  const escrevendo = j.rodando && j.fase === "roteiro";
+  const gravando = j.rodando && j.fase === "narracao";
+  const salvarRoteiro = async () => {
+    const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => ({ id: el.dataset.cena,
+      narracao: el.querySelector('[name="narracao"]').value, texto_tela: el.querySelector('[name="texto_tela"]').value }));
+    try {
+      S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
+      document.getElementById("narracao").replaceWith(cartaoNarracao());
+    } catch (e) { avisar(e.message); }
+  };
+  const roteiro = h("div", { class: "cartao dados roteiro" + (escrevendo ? " ocupado" : "") },
+    h("div", { class: "linha-botoes", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Roteiro"),
+      rot.estrategia ? h("span", { class: "etiqueta cota" }, rot.estrategia) : ""),
+    h("p", { class: "custo" }, "Sugerido pela IA para prender nos primeiros segundos. Edite à vontade: as mudanças são salvas sozinhas."),
+    h("label", { class: "campo" }, "Gancho na tela (começo do vídeo)", h("input", { type: "text", id: "gancho", value: rot.gancho || "", maxlength: 60, onchange: salvarRoteiro })),
+    h("ol", { class: "falas" }, rot.cenas.map((c, i) => h("li", { "data-cena": c.id },
+      h("div", { class: "num" }, i === 0 ? "Cena 1 · gancho" : `Cena ${i + 1}`),
+      h("label", { class: "campo" }, "Fala", h("textarea", { name: "narracao", rows: 2, maxlength: 400, onchange: salvarRoteiro }, c.narracao)),
+      h("label", { class: "campo" }, "Texto na tela (opcional)", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "", maxlength: 60, onchange: salvarRoteiro }))))),
+    h("div", { class: "linha-botoes" },
+      h("button", { class: "botao", disabled: j.rodando, onclick: () => gerar("roteiro") }, "Gerar outro roteiro")),
+    escrevendo ? h("div", { class: "sobreposto" }, h("div", { class: "girar" }), h("p", { class: "frase" }, FRASES.roteiro)) : "");
+  const produto = h("details", { class: "cartao" }, h("summary", {}, "Dados do produto e informações adicionais"),
+    h("div", { class: "dados", style: "margin-top:12px" }, painelProduto(v),
+      h("label", { class: "campo" }, "Informações adicionais", h("textarea", { name: "info", rows: 3, maxlength: 1500 }, v.info || "")),
+      h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
+        radios("estilo", Object.entries(S.estado.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), v.estilo, (x) => mudar({ estilo: x }))),
+      h("div", { class: "linha-botoes" }, h("button", { class: "botao", disabled: j.rodando, onclick: async () => { await mudar({}); gerar("roteiro"); } }, "Salvar e gerar outro roteiro"))));
+  tela.replaceChildren(...cabecalho(v.narracao_atual ? 2 : 1, "Revise o roteiro, grave a narração e ouça antes de aprovar."),
+    h("div", { class: "criar" }, h("div", { class: "dados" }, roteiro, produto), cartaoNarracao()));
+  if (escrevendo || gravando) acompanhar();
+}
+
+function cartaoNarracao() {
+  const v = S.video, j = v.job || {}, n = v.narracao;
+  const gravando = j.rodando && j.fase === "narracao";
+  const vozes = radios("voz", [["feminina", "Voz feminina"], ["masculina", "Voz masculina"]], v.voz || "feminina", async (x) => {
+    await mudar({ voz: x }); document.getElementById("narracao").replaceWith(cartaoNarracao()); });
+  const corpo = [];
+  if (gravando) corpo.push(h("div", { class: "progresso-linha" }, h("div", { class: "girar" }), h("span", { class: "frase" }, FRASES.narracao)));
+  else if (n && v.narracao_atual) {
+    corpo.push(h("audio", { src: n.url, controls: true, preload: "auto", style: "width:100%" }),
+      v.aprovada ? h("div", { class: "msg ok" }, "Narração aprovada.") : h("p", { class: "custo" }, "Ouça até o fim. Se gostar, aprove para gerar o vídeo."),
+      h("div", { class: "linha-botoes" },
+        h("button", { class: "botao principal", onclick: aprovar }, v.aprovada ? "Continuar para o vídeo" : "Aprovar narração"),
+        h("button", { class: "botao", onclick: () => gerar("narracao") }, "Gravar de novo")));
+  } else {
+    if (n) corpo.push(h("div", { class: "msg" }, "O roteiro ou a voz mudou depois da última narração. Grave de novo."));
+    corpo.push(h("button", { class: "botao principal grande", disabled: j.rodando, onclick: () => gerar("narracao") }, "Gravar narração"));
+  }
+  if (j.erro && !j.rodando && j.fase === "narracao") corpo.push(h("div", { class: "msg erro" }, traduz(j.erro)));
+  return h("div", { class: "cartao opcoes", id: "narracao" }, h("h2", { style: "margin:0" }, "Narração"), vozes, ...corpo);
+}
+
+async function aprovar() {
   try {
-    const dados = dadosDoPainel();
-    S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body: { ...campos, ...(dados ? { produto: dados } : {}) } });
-    estimar(S.video);
+    if (!S.video.aprovada) S.video = await api(`/api/v/videos/${S.video.id}/narracao/aprovar`, { method: "POST" });
+    S.editar = false; telaCriar();
   } catch (e) { avisar(e.message); }
 }
 
-async function estimar(v, el = document.getElementById("custo")) {
-  if (!el) return;
+// 4. vídeo ─────────────────────────────────────────────────────────────────────────────────
+function telaVideo() {
+  const v = S.video, j = v.job || {};
+  const custo = h("p", { class: "custo", id: "custo" }, "Calculando o custo...");
+  tela.replaceChildren(...cabecalho(3, "Tudo pronto para produzir as cenas e montar o vídeo."),
+    h("div", { class: "criar" },
+      h("div", { class: "cartao dados" }, h("h2", { style: "margin:0" }, v.roteiro.titulo || v.produto.nome),
+        h("p", { class: "custo" }, `${v.roteiro.cenas.length} cenas · cerca de ${v.duracao} s · ${S.estado.estilos[v.roteiro.estilo] || v.roteiro.estilo}`),
+        h("audio", { src: v.narracao.url, controls: true, preload: "metadata", style: "width:100%" }),
+        h("ol", { class: "falas resumo" }, v.roteiro.cenas.map((c) => h("li", {}, c.narracao))),
+        h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro"))),
+      h("div", { class: "cartao opcoes" },
+        h("h2", { style: "margin:0" }, "Gerar o vídeo"),
+        h("p", {}, "A IA cria as cenas a partir da foto do produto e monta o vídeo 1080×1920 com a narração e as legendas."),
+        j.erro ? h("div", { class: "msg erro" }, traduz(j.erro)) : "",
+        h("button", { class: "botao principal grande", onclick: () => gerar("video") }, "Gerar meu vídeo"), custo)));
+  estimar(v, custo);
+}
+
+async function estimar(v, el) {
   try {
-    const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { etapas: [] } });
-    const falta = p.escolha.falta.filter((f) => f !== "Análise do produto" || !v.analise);
-    if (falta.length) {
-      el.replaceChildren("Falta conectar: " + falta.join(", ") + ". ", h("a", { href: "/ias", "data-link": true }, "Conectar"));
+    const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase: "video" } });
+    if (!p.escolha.video) {
+      el.replaceChildren("Nenhuma IA de vídeo disponível agora. ", h("a", { href: "/ias", "data-link": true }, "Ver inteligências artificiais"));
       return;
     }
-    el.replaceChildren(p.total.usd > 0 ? `Custo estimado: cerca de ${usd(p.total.usd)} (${p.escolha.video})` : "Sem custo com as IAs conectadas.",
+    el.replaceChildren(p.total.usd > 0 ? `Custo estimado: cerca de ${usd(p.total.usd)} (${p.escolha.video})` : `Sem custo (${p.escolha.video}).`,
       p.escolha.acima ? h("span", { class: "etiqueta erro", style: "margin-left:6px" }, "acima do orçamento") : "");
   } catch (e) { el.textContent = e.message; }
 }
 
-async function gerar(etapas) {
+async function gerar(fase, etapas = []) {
   const v = S.video;
   if (!v) return;
   try {
-    const dados = dadosDoPainel();
-    if (dados) S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { produto: dados } });
-    const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { etapas } });
-    let corpo = { etapas };
-    if (p.total.usd > 0) {
-      const ok = await confirmarCusto(p);
-      if (!ok) return;
-      corpo = { etapas, confirmado: true, max_usd: p.total.usd };
+    if (dadosDoPainel() && fase === "roteiro") S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: dadosDoPainel() });
+    const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase, etapas } });
+    let corpo = { fase, etapas };
+    if (p.total.precisa_confirmar) {
+      if (!(await confirmarCusto(p))) return;
+      corpo = { ...corpo, confirmado: true, max_usd: p.total.usd };
     }
     S.video = await api(`/api/v/videos/${v.id}/gerar`, { method: "POST", body: corpo });
-    telaCriar();
+    if (fase === "video") S.editar = false;
+    telaCriar(); acompanhar();
   } catch (e) {
-    if (e.status === 401) janela(h("h2", {}, "Falta conectar uma IA"), h("p", {}, e.message),
-      h("div", { class: "linha-botoes" }, h("a", { class: "botao principal", href: "/ias", "data-link": true, onclick: (ev) => ev.target.closest("dialog").close() }, "Conectar IAs"),
+    if (e.status === 401) janela(h("h2", {}, "Falta uma inteligência artificial"), h("p", {}, e.message),
+      h("div", { class: "linha-botoes" }, h("a", { class: "botao principal", href: "/ias", "data-link": true, onclick: (ev) => ev.target.closest("dialog").close() }, "Ver inteligências artificiais"),
         h("button", { class: "botao", onclick: (ev) => ev.target.closest("dialog").close() }, "Fechar")));
     else avisar(e.message);
   }
 }
 
 function confirmarCusto(p) {
+  const web = S.estado.web;
   return new Promise((ok) => {
     const d = janela(
       h("h2", {}, "Confirme o custo"),
-      h("p", {}, "Estas etapas são cobradas pelos provedores, nas suas contas. Valores estimados:"),
+      h("p", {}, web ? "Estimativa do que esta etapa custa nas IAs:" : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores estimados:"),
       h("table", {}, h("tbody", {}, p.itens.filter((i) => i.usd > 0 || i.tipo !== "local").map((i) =>
         h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)), h("td", {}, i.usd > 0 ? "≈ " + usd(i.usd) : "grátis"))),
         h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, "≈ " + usd(p.total.usd)))))),
-      p.escolha.acima ? h("p", { class: "msg" }, `Acima do seu orçamento de ${usd(p.orcamento)} por vídeo.`) : "",
+      p.escolha.acima ? h("p", { class: "msg" }, `Acima do orçamento de ${usd(p.orcamento)} por vídeo.`) : "",
       (p.escolha.avisos || []).map((a) => h("p", { class: "msg" }, a)),
       h("div", { class: "linha-botoes", style: "margin-top:16px" },
-        h("button", { class: "botao principal", onclick: () => { d.returnValue = "sim"; d.close(); } }, `Gerar e pagar ≈ ${usd(p.total.usd)}`),
+        h("button", { class: "botao principal", onclick: () => { d.returnValue = "sim"; d.close(); } }, web ? `Gerar (≈ ${usd(p.total.usd)})` : `Gerar e pagar ≈ ${usd(p.total.usd)}`),
         h("button", { class: "botao", onclick: () => d.close() }, "Voltar")));
     d.addEventListener("close", () => ok(d.returnValue === "sim"));
   });
@@ -315,36 +426,34 @@ function confirmarCusto(p) {
 
 function telaProgresso() {
   const v = S.video, j = v.job || {};
-  const atual = ORDEM.indexOf(j.etapa);
-  tela.replaceChildren(h("div", { class: "cartao progresso" },
+  const ordem = ["cenas", "montagem"];
+  const atual = ordem.indexOf(j.etapa);
+  tela.replaceChildren(...cabecalho(3, "Produzindo o seu vídeo."), h("div", { class: "cartao progresso" },
     h("div", { class: "girar" }),
     h("p", { class: "frase", "aria-live": "polite" }, j.mensagem || FRASES[j.etapa] || "Preparando..."),
-    h("p", { class: "custo" }, "Pode levar alguns minutos. Você pode continuar usando o computador."),
-    h("ol", { class: "passos" }, ORDEM.slice(v.analise ? 1 : 0).map((et) => {
-      const i = ORDEM.indexOf(et);
-      return h("li", { class: i < atual ? "feito" : i === atual ? "agora" : "" }, FRASES[et].replace("...", ""));
-    })),
+    h("p", { class: "custo" }, "Pode levar alguns minutos. Você pode deixar esta página aberta e voltar depois."),
+    h("ol", { class: "passos" }, ordem.map((et, i) => h("li", { class: i < atual ? "feito" : i === atual ? "agora" : "" }, FRASES[et].replace("...", "")))),
     h("div", { class: "linha-botoes", style: "justify-content:center;margin-top:24px" },
       h("button", { class: "botao", onclick: async () => { await api(`/api/v/videos/${v.id}/parar`, { method: "POST" }); avisar("Parando depois da etapa atual..."); } }, "Parar"))));
   acompanhar();
 }
 
+// consulta o andamento e só redesenha quando a etapa muda (para não apagar o que a pessoa está digitando)
 function acompanhar() {
   clearTimeout(S.timer);
   S.timer = setTimeout(async () => {
     if (!S.video) return;
+    const id = S.video.id;
     try {
-      const antes = S.video.job && S.video.job.etapa;
-      S.video = await api("/api/v/videos/" + S.video.id);
-      const j = S.video.job || {};
-      if (j.rodando) {
-        if (j.etapa !== antes || j.etapa !== "analise") {
-          if (j.etapa === "analise") acompanhar(); else telaProgresso();
-        } else acompanhar();
-      } else {
-        if (j.erro) avisar(traduz(j.erro));
+      const antes = S.video.job || {};
+      const novo = await api("/api/v/videos/" + id);
+      if (!S.video || S.video.id !== id) return;
+      S.video = novo;
+      const j = novo.job || {};
+      if (j.rodando !== antes.rodando || j.etapa !== antes.etapa) {
+        if (!j.rodando && j.erro) avisar(traduz(j.erro));
         telaCriar();
-      }
+      } else if (j.rodando) acompanhar();
     } catch (e) { avisar(e.message); }
   }, 1500);
 }
@@ -354,12 +463,14 @@ function telaResultado() {
   const nome = ((v.produto.nome || "video").normalize("NFD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "video") + ".mp4";
   const post = [rot.legenda_post, (rot.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
   const erro = v.job && v.job.erro;
+  const web = S.estado.web;
   tela.replaceChildren(
     h("h1", {}, v.atual ? "Seu vídeo está pronto" : "Seu vídeo"),
     h("p", { class: "sub" }, `${v.produto.nome} · ${Math.round(r.dur)} s · ${r.w}×${r.h} · estilo ${S.estado.estilos[rot.estilo] || rot.estilo}`),
+    web ? h("p", { class: "msg", style: "margin-bottom:16px" }, `Baixe o MP4: os arquivos ficam neste site por ${web.ttl_horas} horas.`) : "",
     erro ? h("div", { class: "msg erro", style: "margin-bottom:16px" }, traduz(erro)) : "",
     !v.atual ? h("div", { class: "msg", style: "margin-bottom:16px" }, "Você mudou algo depois da última montagem. ",
-      h("button", { class: "botao pequeno", onclick: () => gerar([]) }, "Atualizar o vídeo")) : "",
+      h("button", { class: "botao pequeno", onclick: () => gerar("video") }, "Atualizar o vídeo")) : "",
     h("div", { class: "resultado" },
       h("div", {}, h("video", { class: "tela916", src: r.url, controls: true, playsinline: true, preload: "metadata" }),
         h("div", { class: "linha-botoes", style: "margin-top:14px" },
@@ -372,13 +483,12 @@ function telaResultado() {
             h("button", { class: "botao pequeno", onclick: () => navigator.clipboard.writeText(post).then(() => avisar("Texto copiado.")) }, "Copiar texto"),
             h("a", { class: "botao pequeno", href: "/criar", "data-link": true, onclick: () => { S.video = null; } }, "Criar outro vídeo"))),
         h("div", { class: "cartao" }, h("h3", {}, "Ajustar"),
-          h("p", { class: "custo" }, "Mude o que quiser e refaça só a parte que mudou. A fala alterada regrava só a narração."),
+          h("p", { class: "custo" }, "Mude o texto na tela ou refaça uma cena. Para mudar a fala, volte ao roteiro e grave a narração de novo."),
           h("label", { class: "campo" }, "Texto na tela do começo (gancho)", h("input", { type: "text", id: "gancho", value: rot.gancho || "" })),
           h("div", { class: "cenas", style: "margin-top:12px" }, rot.cenas.map((c, i) => cenaEditavel(v, c, i))),
           h("div", { class: "linha-botoes", style: "margin-top:14px" },
             h("button", { class: "botao", onclick: () => salvarTextos(true) }, "Salvar textos e atualizar"),
-            h("button", { class: "botao", onclick: () => gerar([{ etapa: "narracao" }]) }, "Regravar narração"),
-            h("button", { class: "botao", onclick: () => confirm("Escrever um roteiro novo refaz a narração e todas as cenas. Continuar?") && gerar([{ etapa: "roteiro" }]) }, "Novo roteiro"),
+            h("button", { class: "botao", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro e à narração"),
             h("button", { class: "botao perigo", onclick: () => apagar(v) }, "Excluir vídeo"))))));
 }
 
@@ -388,22 +498,21 @@ function cenaEditavel(v, c, i) {
   return h("div", { class: "cena", "data-cena": c.id }, midia,
     h("div", { class: "dados", style: "gap:8px" },
       h("div", { class: "num" }, `Cena ${i + 1}`),
-      h("label", { class: "campo" }, "Fala", h("textarea", { name: "narracao", rows: 2 }, c.narracao)),
+      h("p", { style: "margin:0" }, "“" + c.narracao + "”"),
       h("label", { class: "campo" }, "Texto na tela", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "" })),
       h("details", {}, h("summary", { class: "custo" }, "O que acontece na cena (para a IA)"), h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
       c.erro ? h("div", { class: "msg erro" }, traduz(c.erro)) : "",
       h("div", { class: "linha-botoes" },
-        h("button", { class: "botao pequeno", onclick: async () => { await salvarTextos(false); gerar([{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena"),
+        h("button", { class: "botao pequeno", onclick: async () => { await salvarTextos(false); gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena"),
         h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
 }
 
 async function salvarTextos(atualizar) {
   const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => ({ id: el.dataset.cena,
-    narracao: el.querySelector('[name="narracao"]').value, texto_tela: el.querySelector('[name="texto_tela"]').value,
-    movimento: el.querySelector('[name="movimento"]').value }));
+    texto_tela: el.querySelector('[name="texto_tela"]').value, movimento: el.querySelector('[name="movimento"]').value }));
   try {
     S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
-    if (atualizar) await gerar([]);
+    if (atualizar) await gerar("video");
   } catch (e) { avisar(e.message); }
 }
 
@@ -414,7 +523,7 @@ async function trocarCena(v, c) {
     avisar("Enviando...");
     const url = await enviarArquivo(f);
     S.video = await api(`/api/v/videos/${v.id}/cenas/${c.id}/arquivo`, { method: "POST", body: { url } });
-    await gerar([]);
+    await gerar("video");
   } catch (e) { avisar(e.message); }
 }
 
@@ -456,12 +565,13 @@ function ajustarRecorte(v) {
 
 // ── Meus vídeos ─────────────────────────────────────────────────────────────────────────
 async function telaVideos() {
-  const { videos } = await api("/api/v/videos");
+  const { videos, expira_horas } = await api("/api/v/videos");
   tela.replaceChildren(h("h1", {}, "Meus vídeos"),
+    expira_horas ? h("p", { class: "sub" }, `Os vídeos ficam guardados por ${expira_horas} horas neste navegador. Baixe o MP4 para não perder.`) : "",
     videos.length ? h("div", { class: "videos" }, videos.map((x) => h("a", { class: "video-card", href: "/video/" + x.id, "data-link": true, onclick: () => { S.video = null; } },
       h("div", { class: "capa", style: `background-image:url('${x.capa || x.print}')` },
         x.rodando ? h("span", { class: "etiqueta pago" }, "Produzindo") : x.video ? h("span", { class: "etiqueta gratis" }, `${Math.round(x.dur || 0)} s`) :
-          x.erro ? h("span", { class: "etiqueta erro" }, "Com erro") : h("span", { class: "etiqueta" }, "Rascunho")),
+          x.erro ? h("span", { class: "etiqueta erro" }, "Com erro") : h("span", { class: "etiqueta" }, x.roteiro ? "Roteiro pronto" : "Rascunho")),
       h("strong", {}, x.nome), h("span", { class: "custo" }, new Date(x.atualizado * 1000).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })))))
       : h("div", { class: "cartao vazio" }, h("h2", {}, "Nenhum vídeo ainda"), h("p", {}, "Comece colando o print de um produto."),
         h("a", { class: "botao principal", href: "/criar", "data-link": true }, "Criar vídeo")));
@@ -479,29 +589,47 @@ const DICAS = { gemini: "Recomendado para começar: lê o produto, escreve o rot
 
 async function telaIAs() {
   const e = S.estado;
-  const hub = await api("/studio/api/hub");
+  const podeMexer = !e.web || e.web.admin;
+  const hub = podeMexer ? await api("/studio/api/hub") : { providers: [] };
   const provs = Object.fromEntries(hub.providers.map((p) => [p.id, p]));
   const fins = e.ias.finalidades;
   const usadoPara = (pid) => Object.keys(fins).filter((f) => fins[f].some((o) => o.provider_id === pid)).map((f) => e.finalidades[f].toLowerCase());
   const modos = h("div", { class: "modos", role: "radiogroup", "aria-label": "Modo automático" }, Object.entries(e.modos).map(([m, nome]) => {
     const esc = e.escolhas[m];
-    return h("label", { class: "modo" }, h("input", { type: "radio", name: "modo", value: m, checked: e.config.modo === m,
+    return h("label", { class: "modo" }, h("input", { type: "radio", name: "modo", value: m, checked: e.config.modo === m, disabled: !podeMexer,
       onchange: async () => { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: m } }); avisar("Modo " + nome + " escolhido."); } }),
       h("div", { class: "cartao" }, h("h3", {}, nome),
         h("p", { class: "custo" }, { economico: "O menor custo, com qualidade aceitável.", equilibrado: "Boa qualidade com custo moderado. Recomendado.", maxima: "Os melhores modelos que você conectou." }[m]),
         h("dl", {}, ["analise", "roteiro", "video", "voz"].map((f) => [h("dt", {}, e.finalidades[f]), h("dd", {}, esc[f] ? esc[f].rotulo : "Falta conectar")]),
           h("dt", {}, "Vídeo de 15 s"), h("dd", {}, esc.video ? "≈ " + usd(esc.custo) : "—"))));
   }));
-  const conexoes = h("div", { class: "cartao" }, PROVEDORES.filter((id) => provs[id]).map((id) => blocoConexao(provs[id], usadoPara(id))));
+  const conexoes = podeMexer ? h("div", { class: "cartao" }, PROVEDORES.filter((id) => provs[id]).map((id) => blocoConexao(provs[id], usadoPara(id))))
+    : h("div", { class: "cartao" }, h("p", { style: "margin:0" }, "As chaves das IAs ficam no servidor deste site e são configuradas pelo administrador. Nenhuma chave passa pelo seu navegador."));
   const secoes = ["analise", "roteiro", "video", "voz"].map((f) => h("section", { class: "secao" }, h("h2", {}, e.finalidades[f]),
-    h("div", { class: "cartao" }, fins[f].map((o) => linhaIA(o, f)))));
+    h("div", { class: "cartao" }, fins[f].map((o) => linhaIA(o, f, podeMexer)))));
   tela.replaceChildren(h("h1", {}, "Inteligências artificiais"),
-    h("p", { class: "sub" }, "Conecte suas contas. O app escolhe sozinho as IAs de cada etapa conforme o modo, as chaves que funcionam e o seu orçamento."),
+    h("p", { class: "sub" }, e.web ? "As IAs que este site usa em cada etapa. Elas são escolhidas sozinhas conforme o modo, as chaves que funcionam e o orçamento."
+      : "Conecte suas contas. O app escolhe sozinho as IAs de cada etapa conforme o modo, as chaves que funcionam e o seu orçamento."),
     (e.ias.avisos || []).map((a) => h("p", { class: "msg" }, a)),
     h("section", { class: "secao" }, h("h2", {}, "Modo automático"), modos,
       h("p", { class: "custo", style: "margin-top:8px" }, `Orçamento máximo por vídeo: ${usd(e.config.orcamento)} (mude em `, h("a", { href: "/configuracoes", "data-link": true }, "Configurações"), ").")),
-    h("section", { class: "secao", id: "conexoes" }, h("h2", {}, "Suas contas"), conexoes),
-    secoes);
+    h("section", { class: "secao", id: "conexoes" }, h("h2", {}, e.web ? "Contas das IAs" : "Suas contas"), conexoes),
+    secoes, e.web && e.web.tem_admin ? blocoAdmin() : "");
+}
+
+function blocoAdmin() {
+  const w = S.estado.web;
+  const recarregar = async () => { S.estado = await api("/api/v/estado"); mostrar(); };
+  if (w.admin) return h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Administração"),
+    h("p", { class: "custo" }, "Você está como administrador neste navegador: pode trocar as chaves, o modo e o orçamento."),
+    h("div", { class: "linha-botoes" }, h("button", { class: "botao", onclick: async () => { await api("/api/v/admin", { method: "DELETE" }); recarregar(); } }, "Sair da administração")));
+  const token = h("input", { type: "password", autocomplete: "current-password", "aria-label": "Token do administrador", placeholder: "Token do administrador" });
+  return h("form", { class: "cartao dados", style: "max-width:640px;margin-top:20px", onsubmit: async (ev) => {
+    ev.preventDefault();
+    try { await api("/api/v/admin", { method: "POST", body: { token: token.value } }); avisar("Entrou como administrador."); recarregar(); }
+    catch (e) { avisar(e.message); } } },
+  h("h2", {}, "Administração"), h("p", { class: "custo" }, "Só para quem cuida deste site."),
+  h("div", { class: "linha-botoes" }, token, h("button", { class: "botao", type: "submit" }, "Entrar")));
 }
 
 function blocoConexao(p, usos) {
@@ -537,7 +665,7 @@ function blocoConexao(p, usos) {
     form);
 }
 
-function linhaIA(o, fin) {
+function linhaIA(o, fin, podeMexer = true) {
   const custo = fin === "video" ? `≈ ${usd(o.custo15)} por vídeo de 15 s` + (o.custo15_quadros > o.custo15 ? ` (${usd(o.custo15_quadros)} com cenas compostas)` : "")
     : o.tipo === "pago" ? `≈ ${usd(o.custo15)} por vídeo` : "sem custo dentro da cota";
   const compat = fin === "analise" ? "Lê o print (imagem)" : fin === "video" ? "Anima a imagem do produto" : fin === "voz" ? "Fala português do Brasil" : "Escreve em português";
@@ -547,14 +675,22 @@ function linhaIA(o, fin) {
       h("div", { class: "meta" }, h("span", {}, "Qualidade ", estrelas(o.qualidade)), h("span", {}, "Velocidade: " + o.velocidade),
         h("span", {}, custo), h("span", { title: o.preco_origem }, "Preço: " + o.preco_origem)),
       h("div", { class: "meta" }, h("span", { class: o.utilizavel ? "" : "custo" }, "Disponibilidade: " + traduz(o.disponibilidade)), h("span", {}, "✓ " + compat))),
-    h("div", { class: "linha-botoes" },
+    podeMexer ? h("div", { class: "linha-botoes" },
       o.chave.tem ? "" : h("button", { class: "botao pequeno", onclick: () => { const b = document.getElementById("conta-" + o.provider_id); b.scrollIntoView({ behavior: "smooth", block: "center" }); const i = b.querySelector("input"); if (i) i.focus({ preventScroll: true }); } }, "Conectar e testar"),
-      h("a", { class: "botao pequeno", href: o.obter_chave, target: "_blank", rel: "noopener" }, "Obter a chave")));
+      h("a", { class: "botao pequeno", href: o.obter_chave, target: "_blank", rel: "noopener" }, "Obter a chave")) : "");
 }
 
 // ── Configurações ───────────────────────────────────────────────────────────────────────
 function telaConfig() {
-  const c = S.estado.config;
+  const c = S.estado.config, w = S.estado.web;
+  if (w && !w.admin) return tela.replaceChildren(h("h1", {}, "Configurações"),
+    h("div", { class: "cartao dados", style: "max-width:640px" }, h("h2", {}, "Como este site funciona"),
+      h("ul", { class: "lista" },
+        h("li", {}, `Seus vídeos ficam guardados por ${w.ttl_horas} horas neste navegador. Baixe o MP4 antes disso.`),
+        h("li", {}, `Até ${w.max_videos} vídeos por vez. Ninguém mais vê os seus vídeos.`),
+        h("li", {}, `Limite de ${usd(w.limite_video)} em IA por vídeo e ${usd(w.limite_sessao)} por dia.`),
+        h("li", {}, `Seu uso hoje: ${usd(w.gastos.sessao)} de ${usd(w.limite_sessao)}.`))),
+    w.tem_admin ? blocoAdmin() : "");
   const orc = h("input", { type: "number", min: "0", max: "100", step: "0.5", value: c.orcamento, id: "orc" });
   const modo = h("select", { id: "modo" }, Object.entries(S.estado.modos).map(([m, n]) => h("option", { value: m, selected: m === c.modo }, n)));
   const voz = h("select", { id: "voz" }, h("option", { value: "feminina", selected: c.voz === "feminina" }, "Feminina"), h("option", { value: "masculina", selected: c.voz === "masculina" }, "Masculina"));
@@ -562,17 +698,22 @@ function telaConfig() {
   tela.replaceChildren(h("h1", {}, "Configurações"),
     h("div", { class: "cartao dados", style: "max-width:640px" },
       h("label", { class: "campo" }, "Modo automático padrão", modo),
-      h("label", { class: "campo" }, "Orçamento máximo por vídeo (US$)", orc, h("span", { class: "custo" }, "O app escolhe modelos que caibam neste valor. Antes de cobrar, ele sempre pede confirmação.")),
-      h("label", { class: "campo" }, "Voz da narração", voz),
+      h("label", { class: "campo" }, "Orçamento máximo por vídeo (US$)", orc, h("span", { class: "custo" }, w ? `O app escolhe modelos que caibam neste valor (no máximo ${usd(w.limite_video)}, o teto do servidor).` : "O app escolhe modelos que caibam neste valor. Antes de cobrar, ele sempre pede confirmação.")),
+      h("label", { class: "campo" }, "Voz padrão da narração", voz),
       h("label", { style: "display:flex;gap:10px;align-items:center" }, amb, "Manter o som ambiente das cenas, baixinho, por baixo da narração"),
       h("div", { class: "linha-botoes" }, h("button", { class: "botao principal", onclick: async () => {
         try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: modo.value, orcamento: Number(orc.value), voz: voz.value, som_ambiente: amb.checked } }); avisar("Configurações salvas."); }
         catch (e) { avisar(e.message); } } }, "Salvar"))),
-    h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
+    w ? h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Limites do servidor"),
+      h("p", { class: "custo" }, "Definidos nas variáveis de ambiente do servidor."),
+      h("ul", { class: "lista" }, h("li", {}, `Por vídeo: ${usd(w.limite_video)}`), h("li", {}, `Por visitante por dia: ${usd(w.limite_sessao)}`),
+        h("li", {}, `Do site por dia: ${usd(w.limite_dia)} (usado hoje: ${usd(w.gastos.site)})`), h("li", {}, `Arquivos guardados por ${w.ttl_horas} horas`))) : "",
+    w ? blocoAdmin() : "",
+    w ? "" : h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
       h("h2", {}, "Arquivos"),
       h("p", { class: "custo" }, "Vídeos, prints e cenas ficam nesta pasta do seu computador."),
       h("div", { class: "linha-botoes" }, h("button", { class: "botao", onclick: async () => { try { const r = await api("/api/v/abrir-pasta", { method: "POST" }); avisar("Pasta: " + r.pasta); } catch (e) { avisar(e.message); } } }, "Abrir pasta dos arquivos"))),
-    h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
+    w ? "" : h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
       h("h2", {}, "Ferramentas avançadas"),
       h("p", { class: "custo" }, "As ferramentas gerais herdadas do Open Higgsfield (imagens, vídeos, áudio, editor de cenas) continuam disponíveis para quem já conhece."),
       h("div", { class: "linha-botoes" }, h("a", { class: "botao", href: "/studio" }, "Abrir ferramentas avançadas"))),

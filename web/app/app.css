@@ -165,3 +165,25 @@ dialog td:last-child { text-align: right; white-space: nowrap; }
   main { padding: 22px 16px 60px; }
   .grade2 { grid-template-columns: 1fr; }
 }
+
+/* etapas do fluxo */
+.etapas { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 22px; }
+.etapas li { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--cartao);
+  border: 1px solid var(--linha); color: var(--suave); font-weight: 600; font-size: 14px; }
+.etapas li span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fundo); font-size: 13px; }
+.etapas li.agora { color: var(--acento); border-color: var(--acento); background: var(--acento-suave); }
+.etapas li.agora span { background: var(--acento); color: #fff; }
+.etapas li.feito { color: var(--ok); }
+.etapas li.feito span { background: var(--ok-suave); }
+.previa { display: grid; gap: 12px; justify-items: center; }
+.previa img { max-height: 460px; max-width: 100%; border-radius: 14px; border: 1px solid var(--linha); }
+.roteiro { position: relative; }
+.roteiro.ocupado > :not(.sobreposto) { opacity: .35; pointer-events: none; }
+.sobreposto { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; }
+.sobreposto .frase, .progresso-linha .frase { font: 600 18px "Poppins", var(--fonte); }
+.falas { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.falas > li { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--fundo); }
+.falas.resumo > li { padding: 8px 12px; }
+.progresso-linha { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
+.progresso-linha .girar { width: 32px; height: 32px; border-width: 4px; margin: 0; }
+.lista { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
