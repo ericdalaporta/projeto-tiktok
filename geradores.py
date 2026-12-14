@@ -185,7 +185,7 @@ async def runware(key: str, pedido: dict, parar: Callable[[], bool], tarefa: Opt
 
 # ── Magic Hour ─────────────────────────────────────────────────────────────────────────────
 async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: Callable[[], bool],
-                    tarefa: Optional[dict] = None, ao_enviar: Aviso = None) -> tuple[str, int]:
+                    tarefa: Optional[dict] = None, ao_enviar: Aviso = None, modelo: str = "ltx-2.5") -> tuple[str, int]:
     """(url, créditos Magic Hour cobrados). Só para teste pessoal (a licença gratuita não é comercial)."""
     cab = {"Authorization": f"Bearer {key}"}
     if (tarefa or {}).get("id"):
@@ -201,7 +201,7 @@ async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: C
     if envio.status_code >= 400:
         raise ProviderError("Não foi possível enviar a imagem para a Magic Hour.", 502)
     job = await kit.ok_json("Magic Hour", "POST", f"{MAGICHOUR}/image-to-video", headers=cab, json={
-        "name": "cena", "end_seconds": segundos, "model": "ltx-2.5", "resolution": "480p",
+        "name": "cena", "end_seconds": segundos, "model": modelo, "resolution": "480p",
         "style": {"prompt": prompt}, "assets": {"image_file_path": item["file_path"]}})
     if not job.get("id"):
         raise ProviderError("A Magic Hour não aceitou o pedido.", 502)
@@ -255,7 +255,7 @@ async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str
             return Output(url=url, content_type="video/mp4"), cobrado, cobrado * o["usd"], "custo estimado (sem cost)"
         return Output(url=url, content_type="video/mp4"), cobrado, custo, ""
     if pid == "magichour":
-        url, creditos = await magichour(key, imagem, prompt, int(cobrado), parar, tarefa, ao_enviar)
+        url, creditos = await magichour(key, imagem, prompt, int(cobrado), parar, tarefa, ao_enviar, o["id"])
         return Output(url=url, content_type="video/mp4"), cobrado, 0.0, f"{creditos} créditos Magic Hour (uso pessoal)"
     raise ProviderError("Provedor de vídeo desconhecido.", 500)
 

@@ -431,6 +431,8 @@ COMO O VÍDEO É FEITO (híbrido, estética POV/UGC de celular):
 INSTRUÇÕES PARA A IA DE VÍDEO (em inglês, campos "cena" e "movimento"):
 - Uma ação física contínua e simples que cabe em {clipe:g} segundos, com o produto sempre visível e reconhecível,
   filmada como celular na mão (POV ou selfie); diga o movimento da câmera (handheld push-in, top-down, slight orbit...).
+- Nas cenas com "ia": true o produto e a câmera se movem de verdade (mão girando, inclinando ou aproximando o produto);
+  nunca descreva foto estática, zoom digital, tela ou imagem do produto.
 - Ambientes e pessoas comuns do Brasil; luz natural; nada de texto, telas com texto, logotipos inventados ou outros
   produtos; mãos interagindo de forma plausível.
 

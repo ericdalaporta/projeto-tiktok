@@ -52,7 +52,7 @@ CONFERIDO = "13/12/2026"
 COTACAO = float(os.environ.get("COTACAO_USD_BRL", "5.40"))     # R$ por US$ (ajuste no servidor)
 
 # Plano híbrido por modo: quantas cenas usam vídeo de IA, segundos de cada clipe e quantas cenas iniciais editadas.
-PLANO = {"gratuito": {"ia_max": 2, "clipe": 4.0, "quadros": 0},
+PLANO = {"gratuito": {"ia_max": 3, "clipe": 4.0, "quadros": 0},       # limitado também pelo bônus/créditos
          "economico": {"ia_max": 2, "clipe": 3.0, "quadros": 0},     # a foto original, sem imagem intermediária
          "equilibrado": {"ia_max": 3, "clipe": 4.0, "quadros": 2},
          "premium": {"ia_max": 7, "clipe": 6.0, "quadros": 7}}
@@ -65,6 +65,7 @@ MODELOS = {
     "fal-ai/longcat-video/distilled/image-to-video/720p": ("fal", "LongCat Video 720p", "Meituan", "video", 0.01, "s", 0.01, "720p, 30 qps"),
     "minimax/h3-lite/image-to-video": ("wavespeed", "MiniMax H3 Lite (WaveSpeed)", "MiniMax", "video", 0.025, "s", 0.025, "480p"),
     "minimax:h3@lite": ("runware", "MiniMax H3 Lite (Runware)", "MiniMax", "video", 0.025, "s", 0.025, "480p"),
+    "minimax-h3": ("magichour", "MiniMax H3 (Magic Hour)", "MiniMax", "video", 0.0, "s", 0.0, "480p, 24 créditos Magic Hour/s"),
     "ltx-2.5": ("magichour", "LTX 2.5 (Magic Hour)", "Lightricks", "video", 0.0, "s", 0.0, "480p, 24 créditos Magic Hour/s"),
     "fal-ai/kling-video/v3/standard/image-to-video": ("fal", "Kling 3.0 Standard", "Kuaishou", "video", 0.084, "s", 0.14, "sem áudio"),
     "fal-ai/veo3.1/fast/image-to-video": ("fal", "Veo 3.1 Fast", "Google", "video", 0.10, "s", 0.15, "720p, sem áudio"),
@@ -91,7 +92,7 @@ OPENROUTER = {
 }
 POR_MODO = {
     "gratuito": {"texto": ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"], "quadro": [],
-                 "video": ["minimax:h3@lite", "ltx-2.5"], "voz": ["gemini-tts"]},
+                 "video": ["minimax:h3@lite", "minimax-h3", "ltx-2.5"], "voz": ["gemini-tts"]},
     "economico": {"texto": ["google/gemini-3.1-flash-lite", "google/gemini-3.8-flash"],
                   "quadro": [],                     # sem cena inicial criada: os clipes partem da foto original
                   "video": ["fal-ai/longcat-video/distilled/image-to-video/480p",

@@ -318,6 +318,28 @@ class PrimeiroVideoReal(unittest.TestCase):
             self.assertEqual(asyncio.run(criador.perguntar(v, {}, gemma, "p", "roteiro")), {"ok": True})
         self.assertEqual(usados, ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"])
 
+    def test_magic_hour_envia_o_modelo_escolhido_em_480p(self):
+        pedidos = []
+
+        async def falso_ok_json(_nome, metodo, url, **kw):
+            pedidos.append((url, kw.get("json")))
+            if url.endswith("/files/upload-urls"):
+                return {"items": [{"upload_url": "https://up", "file_path": "api-assets/x.png"}]}
+            if url.endswith("/image-to-video"):
+                return {"id": "job1", "credits_charged": 96}
+            return {"status": "complete", "downloads": [{"url": "https://video.mp4"}], "credits_charged": 96}
+
+        async def falso_call(*_a, **_k):
+            return Resposta(200, {})
+        img = Path(tempfile.mkdtemp(), "q.png")
+        img.write_bytes(b"\x89PNG\r\n\x1a\n")
+        with patch.object(geradores.kit, "ok_json", side_effect=falso_ok_json), \
+                patch.object(geradores.kit, "call", side_effect=falso_call):
+            url, cred = asyncio.run(geradores.magichour("k", img, "p", 4, lambda: False, modelo="minimax-h3"))
+        corpo = next(j for u, j in pedidos if u.endswith("/image-to-video"))
+        self.assertEqual((corpo["model"], corpo["resolution"], corpo["end_seconds"]), ("minimax-h3", "480p", 4))
+        self.assertEqual((url, cred), ("https://video.mp4", 96))
+
     def test_free_desliga_raciocinio(self):
         enviados = []
 
