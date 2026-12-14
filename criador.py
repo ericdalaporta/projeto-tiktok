@@ -977,8 +977,13 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     rot = v["roteiro"]
     estilo = rot.get("estilo") or "maos"
     ugc = estilo != "cinematico"
-    acao = (cena.get("movimento") or ("Slow handheld push-in" if i == 0 else "Hands turn the product to show a detail")).rstrip(". ")
-    camera_k = cena.get("camera") if cena.get("camera") in CAMERAS else ("push_in" if i == 0 else "orbit")
+    padrao = {"movimento": cena.get("movimento") or ("Slow handheld push-in" if i == 0 else "Hands turn the product to show a detail"),
+              "camera": cena.get("camera") if cena.get("camera") in CAMERAS else None, "correcao": cena.get("correcao")}
+    # risco do produto e correção pedida limitam ação e câmera também em roteiros anteriores a essas regras
+    acao, camera_k = direcao.direcao_do_clipe(padrao, entendimento(v)["risco"], "push_in" if i == 0 else "orbit",
+                                              (v.get("produto") or {}).get("aparencia") or "")
+    acao = acao.rstrip(". ")
+    camera_k = camera_k if camera_k in CAMERAS else "push_in"
     camera = CAMERAS[camera_k]
     quadro = (cena.get("enquadramento") or "close-up").rstrip(". ")
     lugar = (rot.get("continuidade") or "Same setting, surface, light and hands as the first frame").rstrip(". ")
@@ -1259,7 +1264,31 @@ async def revisar_cena(v: dict, cena: dict, cookies: dict) -> None:
         shutil.rmtree(work, ignore_errors=True)
     if local is not None:
         cena["qc"]["local"] = {**visao.combinar(cena["qc"], local["sinais"]), "medidas": local["medidas"]}
+        await medir_anteriores(cena, referencia)
     salvar(v)
+
+
+async def medir_anteriores(cena: dict, referencia: Optional[Path]) -> int:
+    """Versões guardadas revisadas antes da medição local não se comparam com a atual (o veredito de uma tem sinais
+    locais e o da outra não). Mede essas versões com o mesmo método, no computador e sem custo. Devolve quantas."""
+    feitas = 0
+    for a in cena.get("anteriores") or []:
+        qc, arquivo = a.get("qc"), library.file_path((a.get("clipe") or {}).get("url") or "")
+        if not qc or qc.get("local") or not arquivo or not referencia:
+            continue
+        work = tempfile.mkdtemp(prefix="revisao-")
+        try:
+            await quadros_para_revisao(arquivo, referencia, work)
+            local = await evidencias_locais(arquivo, referencia, [Path(work, f"q{k}.png") for k in range(3)])
+        except ProviderError:
+            local = None
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        if local is None:
+            break                                   # camada local indisponível: nenhuma outra vai dar certo agora
+        qc["local"] = {**visao.combinar(qc, local["sinais"]), "medidas": local["medidas"]}
+        feitas += 1
+    return feitas
 
 
 ANTERIORES = 3                                      # versões guardadas por cena (só o endereço: não custa nada)
@@ -1860,11 +1889,15 @@ def _reservar(v: dict, chave: str, escolha: dict, itens: list[dict], body: dict)
     try:
         creditos.reservar(conta(v), chave, t["creditos"])
         if t["precisa_confirmar"]:
-            try:
-                limite = int(body.get("max_creditos"))
-            except (TypeError, ValueError):
-                limite = -1
-            if body.get("confirmado") is not True or limite < t["creditos"]:
+            def teto(campo: str) -> int:
+                try:
+                    return int(body.get(campo))
+                except (TypeError, ValueError):
+                    return -1
+            # o que a pessoa viu e confirmou é o teto: créditos do app E créditos da conta do provedor; se o plano
+            # cresceu desde o diálogo (outra cena ficou desatualizada, por exemplo), nada é enviado
+            if body.get("confirmado") is not True or teto("max_creditos") < t["creditos"] or \
+                    (t.get("externo") and teto("max_externo") < t["externo"]):
                 raise hospedagem.Recusado(402, f"Esta etapa custa até {t['creditos']} créditos. Confirme para continuar."
                                           if t["creditos"] or not t.get("externo") else
                                           f"Esta etapa usa cerca de {t['externo']} {t['externo_unidade']}. "
@@ -1968,8 +2001,10 @@ def _cena_publica(c: dict) -> dict:
     out = {k: x for k, x in c.items() if k != "tarefa"}
     qc = c.get("qc") if (c.get("qc") or {}).get("sig") == (c.get("clipe") or {}).get("sig") else None
     out["veredito"] = direcao.veredito(qc)
+    out["conferencia"] = direcao.conferencia_local(qc)
     out["recomendacoes"] = direcao.recomendacoes(qc)
-    out["anteriores"] = [{**a, "veredito": direcao.veredito(a.get("qc"))} for a in c.get("anteriores") or []]
+    out["anteriores"] = [{**a, "veredito": direcao.veredito(a.get("qc")), "conferencia": direcao.conferencia_local(a.get("qc"))}
+                         for a in c.get("anteriores") or []]
     return out
 
 

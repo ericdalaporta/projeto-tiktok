@@ -99,17 +99,20 @@ POR_MODO = {
                   "quadro": [],                     # sem cena inicial criada: os clipes partem da foto original
                   "video": ["fal-ai/longcat-video/distilled/image-to-video/480p",
                             "fal-ai/longcat-video/distilled/image-to-video/720p", "minimax/h3-lite/image-to-video"],
-                  "voz": ["google/gemini-3.8-flash-lite-tts", "elevenlabs/tts/eleven-v4-turbo"]},
+                  "voz": ["google/gemini-3.8-flash-lite-tts", "elevenlabs/tts/eleven-v4-turbo", "gemini-tts"]},
     "equilibrado": {"texto": ["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"],
                     "quadro": ["bytedance/seedream/v5/flash/edit", "fal-ai/flux-2/flash/edit"],
                     "video": ["fal-ai/longcat-video/distilled/image-to-video/720p", "minimax/h3-lite/image-to-video",
                               "minimax:h3@lite"],
-                    "voz": ["elevenlabs/tts/eleven-v4-turbo", "google/gemini-3.8-flash-lite-tts"]},
+                    "voz": ["elevenlabs/tts/eleven-v4-turbo", "google/gemini-3.8-flash-lite-tts", "gemini-tts"]},
     "premium": {"texto": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
                 "quadro": ["fal-ai/nano-banana-2/edit", "bytedance/seedream/v5/flash/edit"],
                 "video": ["fal-ai/kling-video/v3/standard/image-to-video", "fal-ai/veo3.1/fast/image-to-video"],
-                "voz": ["elevenlabs/tts/eleven-v4", "elevenlabs/tts/eleven-v4-turbo"]},
+                "voz": ["elevenlabs/tts/eleven-v4", "elevenlabs/tts/eleven-v4-turbo", "gemini-tts"]},
 }
+# A narração não depende do provedor de vídeo: em todo modo, a última opção de voz é a API direta do Google (a mesma voz
+# Gemini aprovada), que só fica ativa com a cota gratuita confirmada (GEMINI_SEM_FATURAMENTO=1). Assim a falta de uma
+# chave opcional (ex.: FAL_KEY) não tira a narração do modo escolhido, e nunca cai num provedor pago sem aviso.
 # esquemas dos provedores fora do fal (lidos na documentação de cada um em CONFERIDO)
 DURACOES_FIXAS = {"wavespeed": list(range(4, 16)), "runware": list(range(4, 16)), "magichour": list(range(1, 61))}
 CHAVES = {"fal": "FAL_KEY", "openrouter": "OPENROUTER_API_KEY", "runware": "RUNWARE_API_KEY", "gemini": "GEMINI_API_KEY",
@@ -779,6 +782,10 @@ def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:
                 continue
             if not chave_de(cookies or {}, o["provider_id"]) or chave(cookies or {}, o["provider_id"])["estado"] == "recusada":
                 motivos.append(f"{o['rotulo']}: falta {CHAVES[o['provider_id']]} no servidor")
+                continue
+            if o["provider_id"] == "gemini" and modo != "gratuito" and (motivo := gratuidade(o)):
+                # a voz Gemini direta tem preço zero no app: só serve enquanto a cota gratuita estiver confirmada
+                motivos.append(f"{o['rotulo']}: {motivo}")
                 continue
             if modo == "gratuito":
                 if (motivo := gratuidade(o)) or not o.get("verificado", True):

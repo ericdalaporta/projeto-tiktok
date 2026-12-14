@@ -283,6 +283,22 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "") -> list[
     return mudancas
 
 
+def direcao_do_clipe(cena: dict, risco: dict, camera_padrao: str, objetos_visiveis: str = "") -> tuple[str, str]:
+    """(ação, câmera) que vão no pedido ao modelo de vídeo. As mesmas regras de `ajustar_cenas`, aplicadas na hora do
+    pedido (vale também para roteiros escritos antes delas), mais o que a correção pedida exige: "forma" e
+    "enquadramento" pedem câmera parada e nenhum giro; "salto", um único avanço lento. Não altera a cena."""
+    c = {"tipo": "ia", "movimento": cena.get("movimento") or "", "camera": cena.get("camera") or camera_padrao}
+    ajustar_cenas([c], risco, objetos_visiveis)
+    correcao = set(cena.get("correcao") or [])
+    if correcao & {"forma", "enquadramento"}:
+        if _GIRO.search(c["movimento"]):
+            c["movimento"] = SEGURA
+        c["camera"] = "estavel"
+    elif "salto" in correcao and c["camera"] not in ("estavel", "push_in"):
+        c["camera"] = "push_in"
+    return c["movimento"], c["camera"]
+
+
 def instrucoes_de_risco(risco: dict) -> str:
     """Trecho em inglês para o pedido ao modelo de vídeo, conforme o que pode estragar."""
     m = set(risco.get("motivos") or [])
@@ -541,6 +557,17 @@ IDENTIDADE = {"deformacao": "forma", "marca": "logotipo ou texto", "cor_proporca
 ROBUSTOS = {"salto", "corte", "cintilacao"}           # sinais locais confiáveis mesmo sem a revisão por IA
 
 
+def conferencia_local(qc: Optional[dict]) -> Optional[dict]:
+    """Quantos quadros revisados ainda casam com a foto do produto (medição local, a mesma em todas as versões) e a
+    semelhança média dos que casam. Ajuda a comparar versões de uma cena; não prova que uma é melhor."""
+    quadros = (((qc or {}).get("local") or {}).get("medidas") or {}).get("quadros") or []
+    if not quadros:
+        return None
+    casam = [q for q in quadros if q.get("alinhado") and q.get("ssim_local") is not None]
+    media = round(sum(q["ssim_local"] for q in casam) / len(casam), 2) if casam else None
+    return {"conferem": len(casam), "total": len(quadros), "semelhanca": media}
+
+
 def veredito(qc: Optional[dict]) -> Optional[dict]:
     """Uma de quatro conclusões, sem nota única e nunca como prova: provável defeito, resultado incerto, só variações
     legítimas (mão, ângulo, luz, ritmo) ou nenhum defeito detectado (o que não garante fidelidade). Problemas no
@@ -563,6 +590,9 @@ def veredito(qc: Optional[dict]) -> Optional[dict]:
     if any(x["tipo"] in ROBUSTOS for x in sinais):
         return defeito
     if sinais and llm and any(p.get("tipo") in IDENTIDADE for p in problemas):
+        return defeito
+    if duvida and llm and any(p.get("tipo") in IDENTIDADE for p in problemas):
+        # a IA viu o produto mudar e a medição nem consegue casar o quadro com a foto: duas fontes no mesmo sentido
         return defeito
     if (llm and not llm.get("ok")) or sinais or duvida or identidade:
         return {"chave": "incerto", "texto": "Possível alteração no produto" + onde + ": assista antes de usar"

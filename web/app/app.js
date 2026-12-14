@@ -265,7 +265,7 @@ async function comecar() {
     const p = await api("/api/v/videos/plano", { method: "POST", body: corpo });
     if (p.total.precisa_confirmar) {
       if (!(await confirmarCusto(p))) return;
-      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos };
+      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos, max_externo: p.total.externo || 0 };
     }
     S.video = await api("/api/v/videos", { method: "POST", body: corpo });
     S.print = null; S.info = "";
@@ -503,7 +503,7 @@ async function gerar(fase, etapas = []) {
     }
     if (p.total.precisa_confirmar) {
       if (!(await confirmarCusto(p))) return;
-      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos };
+      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos, max_externo: p.total.externo || 0 };
     }
     S.video = await api(`/api/v/videos/${v.id}/gerar`, { method: "POST", body: corpo });
     if (p.total.creditos > 0) api("/api/v/estado").then((e) => { S.estado = e; }).catch(() => {});
@@ -728,16 +728,19 @@ function revisao(c) {
 function versoes(v, c) {
   const lista = c.anteriores || [];
   if (!lista.length) return "";
-  const cartao = (clipe, rotulo, veredito, botao) => h("div", { class: "versao" + (botao ? "" : " atual") },
+  // medição local igual para todas as versões: quantos quadros ainda casam com a foto (ajuda a comparar, não prova)
+  const confere = (x) => x ? h("div", { class: "custo" }, `Confere com a foto em ${x.conferem} de ${x.total} quadros`) : "";
+  const cartao = (clipe, rotulo, veredito, botao, conf) => h("div", { class: "versao" + (botao ? "" : " atual") },
     h("video", { src: clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() }),
-    h("div", { class: "custo" }, rotulo), veredito ? h("div", { class: "custo" }, veredito.texto) : "", botao || h("span", { class: "etiqueta ok" }, c.so_foto ? "guardada" : "no vídeo"));
+    h("div", { class: "custo" }, rotulo), veredito ? h("div", { class: "custo" }, veredito.texto) : "", confere(conf),
+    botao || h("span", { class: "etiqueta ok" }, c.so_foto ? "guardada" : "no vídeo"));
   return h("details", {}, h("summary", { class: "custo" }, `Versões desta cena (${lista.length + 1}) · trocar não custa nada`),
     h("div", { class: "versoes" },
-      c.clipe ? cartao(c.clipe, "Atual", c.veredito, null) : "",
+      c.clipe ? cartao(c.clipe, "Atual", c.veredito, null, c.conferencia) : "",
       ...lista.map((a, k) => cartao(a.clipe, `Anterior ${k + 1}`, a.veredito, h("button", { class: "botao pequeno", onclick: async () => {
         try { S.video = await api(`/api/v/videos/${v.id}/cenas/${c.id}/restaurar`, { method: "POST", body: { url: a.clipe.url } });
           avisar("Versão trocada, sem custo. Clique em “Aplicar no vídeo (sem custo)” para montar com ela."); telaResultado(); }
-        catch (e) { avisar(e.message); } } }, "Usar esta versão")))));
+        catch (e) { avisar(e.message); } } }, "Usar esta versão"), a.conferencia))));
 }
 
 async function salvarTextos(atualizar) {
