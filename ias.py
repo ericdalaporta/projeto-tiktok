@@ -79,6 +79,8 @@ MODELOS = {
     "elevenlabs/tts/eleven-v4": ("fal", "ElevenLabs v4", "ElevenLabs", "voz", 0.08, "mil caracteres", 0.08, ""),
     "gemini-tts": ("gemini", "Gemini 3.8 Flash-Lite TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
 }
+# créditos da conta do provedor por segundo de vídeo (480p no plano Free): não viram US$, mas pedem confirmação
+CREDITOS_EXTERNOS = {"magichour": (24, "créditos Magic Hour")}
 # unidade em que cada preço de referência foi lido (o preço ao vivo só substitui o de referência na mesma unidade)
 UNIDADE_REF = {"fal-ai/flux-2/flash/edit": "mp", "bytedance/seedream/v5/flash/edit": "imagem",
                "fal-ai/nano-banana-2/edit": "imagem"}

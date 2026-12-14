@@ -354,7 +354,8 @@ function telaRoteiro() {
   const roteiro = h("div", { class: "cartao dados roteiro" + (escrevendo ? " ocupado" : "") },
     h("div", { class: "linha-botoes", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Roteiro"),
       rot.estrategia ? h("span", { class: "etiqueta cota" }, rot.estrategia) : ""),
-    h("p", { class: "custo" }, "Sugerido pela IA para prender nos primeiros segundos. Edite à vontade: as mudanças são salvas sozinhas."),
+    h("p", { class: "custo" }, rot.angulo ? "A ideia: " + rot.angulo.replace(/[.\s]*$/, ". ") + "Edite à vontade: as mudanças são salvas sozinhas."
+      : "Sugerido pela IA para prender nos primeiros segundos. Edite à vontade: as mudanças são salvas sozinhas."),
     h("label", { class: "campo" }, "Gancho na tela (começo do vídeo)", h("input", { type: "text", id: "gancho", value: rot.gancho || "", maxlength: 60, onchange: salvarRoteiro })),
     h("ol", { class: "falas" }, rot.cenas.map((c, i) => h("li", { "data-cena": c.id },
       h("div", { class: "num" }, i === 0 ? "Cena 1 · gancho" : `Cena ${i + 1}`),
@@ -472,12 +473,15 @@ function confirmarCusto(p) {
       h("h2", {}, "Confirme o custo"),
       h("p", {}, p.escolha.modo === "gratuito" ? "Uso de bônus promocional e créditos internos. O valor em reais é uma referência." :
         web ? "Créditos que esta etapa usa, no máximo. Se custar menos, você paga menos." : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores máximos estimados:"),
-      h("table", {}, h("tbody", {}, p.itens.filter((i) => i.creditos > 0).map((i) =>
-        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)), h("td", {}, cred(i.creditos)))),
-        h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)))))),
+      h("table", {}, h("tbody", {}, p.itens.filter((i) => i.creditos > 0 || i.externo > 0).map((i) =>
+        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)),
+          h("td", {}, i.creditos > 0 ? cred(i.creditos) : "", i.externo > 0 ? h("div", { class: "custo" }, `${i.externo} ${i.externo_unidade}`) : ""))),
+        h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)),
+          p.total.externo > 0 ? h("div", { class: "custo" }, `+ ${p.total.externo} ${p.total.externo_unidade} da sua conta`) : "")))),
       web ? h("p", { class: falta ? "msg erro" : "custo" }, falta ? `Saldo insuficiente: você tem ${cred(p.saldo.disponivel)}.` : `Seu saldo: ${cred(p.saldo.disponivel)}.`) : "",
       h("div", { class: "linha-botoes", style: "margin-top:16px" },
-        h("button", { class: "botao principal", disabled: falta, onclick: () => { d.returnValue = "sim"; d.close(); } }, `Gerar (${cred(p.total.creditos)})`),
+        h("button", { class: "botao principal", disabled: falta, onclick: () => { d.returnValue = "sim"; d.close(); } },
+          p.total.creditos > 0 || !p.total.externo ? `Gerar (${cred(p.total.creditos)})` : `Gerar (${p.total.externo} ${p.total.externo_unidade})`),
         h("button", { class: "botao", onclick: () => d.close() }, "Voltar")));
     d.addEventListener("close", () => ok(d.returnValue === "sim"));
   });
@@ -562,9 +566,19 @@ function cenaEditavel(v, c, i) {
       h("label", { class: "campo" }, "Texto na tela", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "" })),
       h("details", {}, h("summary", { class: "custo" }, "O que acontece na cena (para a IA)"), h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
       c.erro ? h("div", { class: "msg erro" }, traduz(c.erro)) : "",
+      revisao(c),
       h("div", { class: "linha-botoes" },
         h("button", { class: "botao pequeno", onclick: async () => { await salvarTextos(false); gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena"),
         h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
+}
+
+// parecer da revisão automática (gratuita) do clipe atual da cena; refazer continua sendo decisão da pessoa
+function revisao(c) {
+  const q = c.qc;
+  if (!q || !c.clipe || q.sig !== c.clipe.sig || q.estado !== "feita") return "";
+  const lista = (q.problemas || []).map((x) => x.descricao).join("; ");
+  return q.ok ? h("p", { class: "custo", style: "margin:0" }, `Revisão automática: produto fiel à foto (nota ${q.nota}/10)${lista ? ". Detalhes: " + lista : "."}`)
+    : h("div", { class: "msg erro" }, `Revisão automática (nota ${q.nota}/10): ${lista || q.resumo || "possível problema no produto"}. Vale refazer esta cena.`);
 }
 
 async function salvarTextos(atualizar) {

@@ -61,8 +61,9 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     corpo = {"model": opcao["id"], "temperature": temperatura, "max_tokens": ias.TEXTO_MAX_SAIDA,
              "response_format": {"type": "json_object"}, "usage": {"include": True},
              "messages": [{"role": "user", "content": conteudo}]}
-    if opcao["id"].endswith(":free"):        # modelos de raciocínio gastariam a saída limitada antes do JSON
-        corpo["reasoning"] = {"enabled": False}
+    if opcao["id"].endswith(":free"):        # modelos de raciocínio gastariam a saída limitada antes do JSON;
+        corpo["reasoning"] = {"enabled": False}     # sem raciocínio, o modo JSON faz alguns devolverem só "{}"
+        corpo.pop("response_format")              # (o JSON é extraído do texto da resposta)
     status, data = await PROVIDERS["openrouter"].chat(key, corpo)
     if status == 400 and "response_format" in json.dumps(data):          # modelo sem modo JSON: pede só no texto
         corpo.pop("response_format")
@@ -207,6 +208,14 @@ async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: C
         raise ProviderError("A Magic Hour não aceitou o pedido.", 502)
     _avisar(ao_enviar, {"prov": "magichour", "id": job["id"]})
     return await _magichour_espera(cab, job, parar)
+
+
+async def saldo_magichour(key: str) -> int:
+    """Créditos disponíveis na conta Magic Hour (GET /account, sem custo)."""
+    if not key:
+        raise ProviderError("Falta MAGIC_HOUR_API_KEY no servidor.", 401)
+    conta = await kit.ok_json("Magic Hour", "GET", f"{MAGICHOUR}/account", headers={"Authorization": f"Bearer {key}"})
+    return int(conta.get("credits") or 0)
 
 
 async def _magichour_espera(cab: dict, job: dict, parar: Callable[[], bool]) -> tuple[str, int]:
