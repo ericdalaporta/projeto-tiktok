@@ -21,6 +21,9 @@ jobs:
           for i in $(seq 1 40); do curl -fs localhost:8080/saude && break; sleep 1; done
           curl -fs localhost:8080/saude | grep -q '"ffmpeg":true'
 
+      - name: Testes de custo e créditos (sem rede)
+        run: docker exec -w /app tss python -m unittest discover -s tests -v
+
       - name: Rotas do site e bloqueios
         run: |
           codigo() { curl -s -o /dev/null -w '%{http_code}' "$@"; }

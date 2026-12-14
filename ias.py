@@ -1,23 +1,33 @@
-"""As inteligências artificiais do criador de vídeos, por finalidade: análise do produto, roteiro, geração de vídeo
-(com a cena inicial) e narração.
+"""As IAs do criador de vídeos e como o servidor escolhe entre elas (as chaves ficam só no servidor).
 
-Nada aqui é dado como funcionando sem prova: o estado de cada opção vem da chave (validada pelo provedor, não testada
-ou recusada) e do resultado da última geração real feita com ela (`registrar`). Os modelos do Google são descobertos
-com a chave da pessoa (lista de modelos da API); os preços do fal vêm da API de preços do fal quando há chave; os
-demais valores são estimativas marcadas como tal.
+  - OpenRouter: lê o print do produto, escreve roteiro, gancho e as instruções de cada cena;
+  - fal.ai, WaveSpeedAI e Runware (ou Magic Hour no modo gratuito): cenas curtas de vídeo a partir de uma imagem;
+  - fal.ai: cena inicial (edição de imagem com o produto como referência) e narração (Gemini TTS ou ElevenLabs);
+  - FFmpeg (no servidor): o resto do vídeo, com as fotos originais do produto em movimento, cortes, legendas e mixagem.
 
-Os três modos automáticos (econômico, equilibrado, máxima qualidade) escolhem, entre as opções com chave que não foi
-recusada, a que melhor serve ao modo e cabe no orçamento por vídeo."""
+Estratégia híbrida: só poucas cenas são geradas por IA (o gancho e uma demonstração, com 3 a 4 segundos cada); as
+outras usam a foto original do produto com zoom, panorâmica e cortes rápidos. Isso mantém a fidelidade ao produto e
+deixa o custo por vídeo em centavos.
+
+Cada modo (Gratuito, Econômico, Equilibrado, Premium) tem poucos modelos por finalidade, em ordem de preferência. O
+primeiro que passa na verificação é usado: existe e está ativo (fal: API de modelos, com licença comercial; OpenRouter
+e Runware: listas públicas), o fluxo consegue montar o pedido (fal: pelo esquema OpenAPI do modelo) e o preço é
+conhecido. Preços de referência foram lidos na documentação de cada provedor na data CONFERIDO; quando o provedor
+publica preço por API (fal com FAL_KEY, OpenRouter, Runware, WaveSpeed com chave), o valor ao vivo prevalece."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import math
+import os
 import re
 import threading
 import time
 from pathlib import Path
 from typing import Optional
+
+import httpx
 
 import hosted
 import hub
@@ -25,47 +35,113 @@ import keystore
 import library
 from common import key_source, seen_name
 from providers import PROVIDERS, ProviderError
-from providers import _kit as kit
 
-FINALIDADES = {
-    "analise": "Análise do produto",
-    "roteiro": "Roteiro",
-    "video": "Geração de vídeo",
-    "voz": "Narração",
-}
-MODOS = {
-    "economico": "Econômico",
-    "equilibrado": "Equilibrado",
-    "maxima": "Máxima qualidade",
-}
-CENAS = {15: 3, 30: 5, 45: 7}            # cenas por duração do vídeo
-GEMINI_API = "https://generativelanguage.googleapis.com/v1beta"
-FAL_PRICING = "https://api.fal.ai/v1/models/pricing"
+MODOS = {"gratuito": "Gratuito (teste)", "economico": "Econômico", "equilibrado": "Equilibrado", "premium": "Premium"}
+FINALIDADES = {"texto": "Análise e roteiro", "quadro": "Cena inicial", "video": "Vídeo", "voz": "Narração"}
+CENAS = {15: 3, 30: 5, 45: 7}                 # cenas por duração do vídeo
+CONFERIDO = "14/12/2026"
+COTACAO = float(os.environ.get("COTACAO_USD_BRL", "5.40"))     # R$ por US$ (ajuste no servidor)
 
-# vozes escolhidas para português do Brasil (o modelo segue o idioma do texto)
-VOZES = {
-    "gemini": {"feminina": "Aoede", "masculina": "Puck"},
-    "elevenlabs": {"feminina": "EXAVITQu4vr4xnSDxMaL", "masculina": "pNInz6obpgDQGcFmaJgB"},
-    "openai": {"feminina": "coral", "masculina": "ash"},
-}
+# Plano híbrido por modo: quantas cenas usam vídeo de IA, segundos de cada clipe e quantas cenas iniciais editadas.
+PLANO = {"gratuito": {"ia_max": 2, "clipe": 4.0, "quadros": 0},
+         "economico": {"ia_max": 2, "clipe": 3.0, "quadros": 1},
+         "equilibrado": {"ia_max": 3, "clipe": 4.0, "quadros": 2},
+         "premium": {"ia_max": 7, "clipe": 6.0, "quadros": 7}}
 
-# vídeos por imagem que o fal hospeda: (endpoint, nome, qualidade 1–5, velocidade, US$/s estimado, durações)
-FAL_VIDEO = [
-    ("fal-ai/bytedance/seedance/v1/lite/image-to-video", "Seedance 1 Lite", 3, "rápido", 0.036, [5, 10]),
-    ("fal-ai/kling-video/v2.1/standard/image-to-video", "Kling 2.1 Standard", 3.5, "médio", 0.05, [5, 10]),
-    ("fal-ai/minimax/hailuo-02/standard/image-to-video", "Hailuo 02 Standard", 3.5, "médio", 0.045, [6, 10]),
-    ("fal-ai/kling-video/v2.5-turbo/pro/image-to-video", "Kling 2.5 Turbo Pro", 4.5, "médio", 0.07, [5, 10]),
-    ("fal-ai/veo3.1/fast/image-to-video", "Veo 3.1 Fast", 4.5, "médio", 0.15, [4, 6, 8]),
-    ("bytedance/seedance-2.0/fast/image-to-video", "Seedance 2.0 Fast", 4.5, "lento", 0.242, [5, 10]),
-]
-# imagem de cena com o produto como referência
-FAL_QUADRO = ("fal-ai/nano-banana/edit", "Nano Banana (edição)", 4, 0.039)
+# id → (provedor, rótulo, criador, finalidade, US$ por unidade na configuração do app, unidade, preço-base que o
+#       provedor lista, configuração a que o preço se refere)
+MODELOS = {
+    # vídeo a partir de imagem
+    "fal-ai/longcat-video/distilled/image-to-video/480p": ("fal", "LongCat Video 480p", "Meituan", "video", 0.005, "s", 0.005, "480p, 15 qps"),
+    "fal-ai/longcat-video/distilled/image-to-video/720p": ("fal", "LongCat Video 720p", "Meituan", "video", 0.01, "s", 0.01, "720p, 30 qps"),
+    "minimax/h3-lite/image-to-video": ("wavespeed", "MiniMax H3 Lite (WaveSpeed)", "MiniMax", "video", 0.025, "s", 0.025, "480p"),
+    "minimax:h3@lite": ("runware", "MiniMax H3 Lite (Runware)", "MiniMax", "video", 0.025, "s", 0.025, "480p"),
+    "ltx-2.5": ("magichour", "LTX 2.5 (Magic Hour)", "Lightricks", "video", 0.0, "s", 0.0, "480p, 24 créditos Magic Hour/s"),
+    "fal-ai/kling-video/v3/standard/image-to-video": ("fal", "Kling 3.0 Standard", "Kuaishou", "video", 0.084, "s", 0.14, "sem áudio"),
+    "fal-ai/veo3.1/fast/image-to-video": ("fal", "Veo 3.1 Fast", "Google", "video", 0.10, "s", 0.15, "720p, sem áudio"),
+    # cena inicial (edição de imagem com o produto como referência)
+    "fal-ai/flux-2/flash/edit": ("fal", "FLUX.2 Flash Edit", "Black Forest Labs", "quadro", 0.01, "imagem", 0.005, "1 MP entrada + 1 MP saída"),
+    "bytedance/seedream/v5/flash/edit": ("fal", "Seedream 5 Flash", "ByteDance", "quadro", 0.027, "imagem", 0.027, "por imagem"),
+    "fal-ai/nano-banana-2/edit": ("fal", "Nano Banana 2", "Google", "quadro", 0.08, "imagem", 0.08, "1K, por imagem"),
+    # narração
+    "google/gemini-3.8-flash-lite-tts": ("fal", "Gemini 3.8 Flash Lite TTS", "Google", "voz", 0.03, "mil caracteres", 0.03, ""),
+    "elevenlabs/tts/eleven-v4-turbo": ("fal", "ElevenLabs v4 Turbo", "ElevenLabs", "voz", 0.04, "mil caracteres", 0.04, ""),
+    "elevenlabs/tts/eleven-v4": ("fal", "ElevenLabs v4", "ElevenLabs", "voz", 0.08, "mil caracteres", 0.08, ""),
+    "gemini-tts": ("gemini", "Gemini TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
+}
+# OpenRouter (texto com visão): o preço vem da lista pública do OpenRouter, ao vivo; ":free" não cobra (com limites)
+OPENROUTER = {
+    "google/gemma-4-31b-it:free": ("Gemma 4 31B (grátis)", "Google"),
+    "nvidia/nemotron-3.5-super-vl:free": ("Nemotron 3.5 Super VL (grátis)", "NVIDIA"),
+    "google/gemini-3.1-flash-lite": ("Gemini 3.1 Flash Lite", "Google"),
+    "google/gemini-3.8-flash": ("Gemini 3.8 Flash", "Google"),
+    "anthropic/claude-sonnet-5.5": ("Claude Sonnet 5.5", "Anthropic"),
+}
+POR_MODO = {
+    "gratuito": {"texto": ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"], "quadro": [],
+                 "video": ["minimax:h3@lite", "ltx-2.5"], "voz": ["gemini-tts"]},
+    "economico": {"texto": ["google/gemini-3.1-flash-lite", "google/gemini-3.8-flash"],
+                  "quadro": ["fal-ai/flux-2/flash/edit", "bytedance/seedream/v5/flash/edit"],
+                  "video": ["fal-ai/longcat-video/distilled/image-to-video/480p",
+                            "fal-ai/longcat-video/distilled/image-to-video/720p", "minimax/h3-lite/image-to-video"],
+                  "voz": ["google/gemini-3.8-flash-lite-tts", "elevenlabs/tts/eleven-v4-turbo"]},
+    "equilibrado": {"texto": ["google/gemini-3.8-flash", "google/gemini-3.1-flash-lite"],
+                    "quadro": ["bytedance/seedream/v5/flash/edit", "fal-ai/flux-2/flash/edit"],
+                    "video": ["fal-ai/longcat-video/distilled/image-to-video/720p", "minimax/h3-lite/image-to-video",
+                              "minimax:h3@lite"],
+                    "voz": ["elevenlabs/tts/eleven-v4-turbo", "google/gemini-3.8-flash-lite-tts"]},
+    "premium": {"texto": ["anthropic/claude-sonnet-5.5", "google/gemini-3.8-flash"],
+                "quadro": ["fal-ai/nano-banana-2/edit", "bytedance/seedream/v5/flash/edit"],
+                "video": ["fal-ai/kling-video/v3/standard/image-to-video", "fal-ai/veo3.1/fast/image-to-video"],
+                "voz": ["elevenlabs/tts/eleven-v4", "elevenlabs/tts/eleven-v4-turbo"]},
+}
+# esquemas dos provedores fora do fal (lidos na documentação de cada um em CONFERIDO)
+DURACOES_FIXAS = {"wavespeed": list(range(4, 16)), "runware": list(range(4, 16)), "magichour": list(range(1, 61))}
+CHAVES = {"fal": "FAL_KEY", "openrouter": "OPENROUTER_API_KEY", "runware": "RUNWARE_API_KEY", "gemini": "GEMINI_API_KEY",
+          "wavespeed": "WAVESPEED_API_KEY", "magichour": "MAGIC_HOUR_API_KEY"}
+VOZES = {"elevenlabs": {"feminina": "Jessica", "masculina": "Liam"},
+         "gemini": {"feminina": "Aoede", "masculina": "Puck"}}
+
+TEXTO_MAX_SAIDA = 2500
+TEXTO_ENTRADA_EST = 6000
+VALIDADE = 6 * 3600
+VALIDADE_DISCO = 7 * 24 * 3600
+FAL_MODELOS = "https://api.fal.ai/v1/models"
+FAL_PRECOS = "https://api.fal.ai/v1/models/pricing"
+OPENROUTER_MODELOS = "https://openrouter.ai/api/v1/models"
+RUNWARE_ESQUEMA = "https://runware.ai/docs/models/{}/schema.json"
+WAVESPEED_MODELOS = "https://api.wavespeed.ai/api/v3/models"
 
 _lock = threading.Lock()
-_cache: dict[str, tuple[float, object]] = {}
+_verificacao: dict = {}
+_verificando = asyncio.Lock()
 
 
-# ── estado real de cada opção ────────────────────────────────────────────────────────────
+class Incompativel(Exception):
+    """O esquema do modelo não tem o que o fluxo precisa."""
+
+
+# ── chaves e o resultado real de cada opção ───────────────────────────────────────────────
+def chave_de(cookies: dict, pid: str) -> str:
+    if pid in PROVIDERS:
+        return key_source(cookies or {}, pid)[0]
+    return "" if hosted.HOSTED else os.environ.get(CHAVES.get(pid, ""), "")
+
+
+def chave(cookies: dict, pid: str) -> dict:
+    """{tem, estado: validada | nao_testada | recusada | sem_chave, mensagem}."""
+    if pid not in PROVIDERS:
+        return {"tem": bool(chave_de(cookies, pid)), "estado": "nao_testada" if chave_de(cookies, pid) else "sem_chave",
+                "mensagem": ""}
+    key, source = key_source(cookies, pid)
+    if not key:
+        return {"tem": False, "estado": "sem_chave", "mensagem": ""}
+    info = keystore.info(pid) if source == "saved" and not hosted.HOSTED else hub.checks.get(seen_name(pid), {})
+    ok = info.get("ok")
+    estado = "validada" if ok is True else "recusada" if ok is False else "nao_testada"
+    return {"tem": True, "estado": estado, "mensagem": info.get("message") or ""}
+
+
 def _status_file() -> Path:
     return library.data_dir() / "ias_status.json"
 
@@ -78,7 +154,7 @@ def _lidos() -> dict:
 
 
 def registrar(opcao_id: str, ok: bool, mensagem: str = "") -> None:
-    """Guarda o resultado de uma geração real com esta opção (é o que permite dizer que ela funciona)."""
+    """Guarda o resultado de uma chamada real com esta opção (é o que permite dizer que ela funciona)."""
     with _lock:
         data = _lidos()
         data[opcao_id] = {"ok": ok, "em": int(time.time()), "mensagem": mensagem[:300]}
@@ -89,316 +165,521 @@ def registrar(opcao_id: str, ok: bool, mensagem: str = "") -> None:
         tmp.replace(path)
 
 
-def chave(cookies: dict, pid: str) -> dict:
-    """{tem, estado: validada | nao_testada | recusada | sem_chave, mensagem}."""
-    key, source = key_source(cookies, pid)
-    if not key:
-        return {"tem": False, "estado": "sem_chave", "mensagem": ""}
-    info = keystore.info(pid) if source == "saved" and not hosted.HOSTED else hub.checks.get(seen_name(pid), {})
-    ok = info.get("ok")
-    estado = "validada" if ok is True else "recusada" if ok is False else "nao_testada"
-    return {"tem": True, "estado": estado, "mensagem": info.get("message") or ""}
+# ── esquema de entrada (OpenAPI do fal) ────────────────────────────────────────────────────
+def _resolver(no: dict, schemas: dict, fundo: int = 0) -> dict:
+    """Junta $ref, allOf e anyOf num só dicionário com tipos, enum, default, limites e tipo dos itens."""
+    if fundo > 8 or not isinstance(no, dict):
+        return {}
+    out: dict = {}
+    if "$ref" in no:
+        out.update(_resolver(schemas.get(no["$ref"].split("/")[-1], {}), schemas, fundo + 1))
+    for parte in no.get("allOf") or []:
+        out.update(_resolver(parte, schemas, fundo + 1))
+    tipos = set(out.get("tipos") or [])
+    for parte in no.get("anyOf") or no.get("oneOf") or []:
+        p = _resolver(parte, schemas, fundo + 1)
+        tipos |= set(p.get("tipos") or [])
+        for k in ("enum", "min", "max", "itens"):
+            if p.get(k) is not None and out.get(k) is None:
+                out[k] = p[k]
+    if no.get("type"):
+        tipos.add(no["type"])
+    out["tipos"] = sorted(t for t in tipos if t and t != "null")
+    if no.get("enum"):
+        out["enum"] = list(no["enum"])
+    if "default" in no:
+        out["default"] = no["default"]
+    for de, para in (("minimum", "min"), ("maximum", "max")):
+        if no.get(de) is not None:
+            out[para] = no[de]
+    if isinstance(no.get("items"), dict):
+        out["itens"] = (_resolver(no["items"], schemas, fundo + 1).get("tipos") or ["string"])[0]
+    return out
 
 
-# ── descoberta ───────────────────────────────────────────────────────────────────────────
-def _memo(nome: str, segundos: float):
-    with _lock:
-        hit = _cache.get(nome)
-        return hit[1] if hit and time.time() - hit[0] < segundos else None
+def esquema_de(openapi: dict) -> dict:
+    """{post: caminho da fila, campos: {nome: spec}, obrigatorios: [...]} a partir do OpenAPI de um endpoint."""
+    schemas = (openapi.get("components") or {}).get("schemas") or {}
+    for caminho, ops in (openapi.get("paths") or {}).items():
+        post = (ops or {}).get("post") or {}
+        corpo = (((post.get("requestBody") or {}).get("content") or {}).get("application/json") or {}).get("schema")
+        if "/requests/" in caminho or not corpo:
+            continue
+        entrada = _resolver(corpo, schemas) if "$ref" not in corpo else None
+        bruto = schemas.get(corpo["$ref"].split("/")[-1], {}) if "$ref" in corpo else corpo
+        campos = {k: _resolver(v, schemas) for k, v in (bruto.get("properties") or {}).items()}
+        del entrada
+        return {"post": caminho.lstrip("/"), "campos": campos, "obrigatorios": list(bruto.get("required") or [])}
+    raise Incompativel("o fal não publicou o esquema de entrada")
 
 
-def _guardar(nome: str, valor) -> None:
-    with _lock:
-        _cache[nome] = (time.time(), valor)
+# ── montagem do pedido pelo esquema ────────────────────────────────────────────────────────
+CAMPOS_IMAGEM = ("image_url", "start_image_url", "first_frame_url", "first_frame_image_url", "input_image_url")
+CAMPOS_AUDIO = ("generate_audio", "audio", "with_audio", "enable_audio")
 
 
-def _versao(nome: str) -> float:
-    m = re.search(r"-(\d+(?:\.\d+)?)", nome)
-    return float(m.group(1)) if m else 0.0
+def _numero(valor) -> Optional[float]:
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*s?\s*", str(valor))
+    return float(m.group(1)) if m else None
 
 
-async def modelos_gemini(key: str) -> list[dict]:
-    """A lista de modelos que esta chave do Google pode usar (cache de 1 hora)."""
-    marca = "gemini:" + key[-6:]
-    if (hit := _memo(marca, 3600)) is not None:
-        return hit
-    data = await kit.ok_json("Google Gemini", "GET", f"{GEMINI_API}/models?pageSize=1000",
-                             headers={"x-goog-api-key": key})
-    found = [{"id": m["name"].split("/", 1)[-1], "metodos": m.get("supportedGenerationMethods") or [],
-              "nome": m.get("displayName") or ""} for m in data.get("models") or [] if m.get("name")]
-    _guardar(marca, found)
-    return found
+def duracoes(esq: dict) -> list[tuple[float, object]]:
+    """[(segundos, valor como o modelo aceita)] em ordem crescente; vazio se o modelo não deixa escolher."""
+    spec = esq["campos"].get("duration")
+    if not spec:                    # modelos que medem em quadros (LongCat): segundos = quadros / fps
+        nf = esq["campos"].get("num_frames")
+        fps = _numero((esq["campos"].get("fps") or esq["campos"].get("frames_per_second") or {}).get("default"))
+        if nf and fps and nf.get("min") is not None and nf.get("max") is not None:
+            return [(round(n / fps, 3), n) for n in range(int(nf["min"]), int(nf["max"]) + 1)]
+        return []
+    if spec.get("enum"):
+        pares = [(_numero(v), v) for v in spec["enum"]]
+        return sorted((s, v) for s, v in pares if s)
+    inteiro = "integer" in spec.get("tipos", [])
+    texto = spec.get("tipos") == ["string"]
+    lo, hi = spec.get("min"), spec.get("max")
+    if lo is None or hi is None:
+        d = _numero(spec.get("default"))
+        return [(d, spec["default"])] if d else []
+    valores = range(int(math.ceil(lo)), int(math.floor(hi)) + 1)
+    return [(float(s), str(s) if texto else s if inteiro else float(s)) for s in valores]
 
 
-def _melhor(nomes: list[str], filtro, prefere_estavel: bool = True) -> Optional[str]:
-    ok = [n for n in nomes if filtro(n)]
-    if not ok:
+def segundos_de_clipe(esq: dict, quer: float) -> tuple[float, object]:
+    """A menor duração aceita que cobre a cena (ou a maior que existe)."""
+    opcoes = duracoes(esq)
+    if not opcoes:
+        raise Incompativel("o modelo não informa a duração do vídeo")
+    return next((o for o in opcoes if o[0] >= quer - 0.25), opcoes[-1])
+
+
+def _escolher_enum(valores: list, preferidos: list[str]) -> Optional[object]:
+    baixos = {str(v).lower(): v for v in valores}
+    for p in preferidos:
+        if p.lower() in baixos:
+            return baixos[p.lower()]
+    return None
+
+
+def _resolucao(spec: dict, alvo: int) -> Optional[object]:
+    """O valor de resolução mais próximo de `alvo` (p) sem ficar abaixo, se possível."""
+    numeros = []
+    for v in spec.get("enum") or []:
+        s = str(v).lower()
+        n = 1000 * float(s[:-1]) if s.endswith("k") and _numero(s[:-1]) else _numero(s.rstrip("p"))
+        if n:
+            numeros.append((n, v))
+    if not numeros:
         return None
-    return max(ok, key=lambda n: (_versao(n), prefere_estavel and "preview" not in n and "exp" not in n, -len(n)))
+    acima = sorted(x for x in numeros if x[0] >= alvo)
+    return (acima[0] if acima else max(numeros))[1]
 
 
-def escolhas_gemini(modelos: list[dict]) -> dict:
-    """Os melhores modelos do Google para cada parte do fluxo, entre os que a chave enxerga."""
-    gen = [m["id"] for m in modelos if "generateContent" in m["metodos"]]
-    longos = [m["id"] for m in modelos if "predictLongRunning" in m["metodos"]]
-    texto = _melhor(gen, lambda n: re.fullmatch(r"gemini-\d+(\.\d+)?-flash(-preview)?(-\d{2}-\d{4})?", n) is not None)
-    voz = _melhor(gen, lambda n: "tts" in n and "flash" in n) or _melhor(gen, lambda n: "tts" in n)
-    voz_pro = _melhor(gen, lambda n: "tts" in n and "pro" in n)
-    quadro = _melhor(gen, lambda n: "image" in n and "flash" in n and "gemini" in n)
-    quadro_pro = _melhor(gen, lambda n: "image" in n and "pro" in n and "gemini" in n)
-    veo = [n for n in longos if n.startswith("veo-")]
-    return {"texto": texto, "voz": voz, "voz_pro": voz_pro, "quadro": quadro, "quadro_pro": quadro_pro,
-            "veo_lite": _melhor(veo, lambda n: "lite" in n),
-            "veo_fast": _melhor(veo, lambda n: "fast" in n),
-            "veo": _melhor(veo, lambda n: "fast" not in n and "lite" not in n)}
+def _completar(esq: dict, entrada: dict) -> dict:
+    """Preenche obrigatórios que faltam com o padrão do modelo; recusa se não houver como."""
+    for campo in esq["obrigatorios"]:
+        if campo in entrada:
+            continue
+        spec = esq["campos"].get(campo) or {}
+        if "default" in spec and spec["default"] is not None:
+            entrada[campo] = spec["default"]
+        elif spec.get("enum"):
+            entrada[campo] = spec["enum"][0]
+        else:
+            raise Incompativel(f"o modelo exige o campo “{campo}”, que o app não sabe preencher")
+    return entrada
 
 
-async def precos_fal(key: str, endpoints: list[str]) -> dict:
-    """{endpoint: (preço, unidade)} pela API de preços do fal; os endpoints que não existem não voltam."""
-    marca = "fal:" + key[-6:]
-    if (hit := _memo(marca, 3600)) is not None:
-        return hit
-    data = await kit.ok_json("fal.ai", "GET", FAL_PRICING, headers={"Authorization": f"Key {key}"},
-                             params=[("endpoint_id", e) for e in endpoints])
-    found = {}
-    for item in data.get("prices") or data.get("data") or []:
-        if isinstance(item, dict) and item.get("endpoint_id") and item.get("unit_price") is not None:
-            found[item["endpoint_id"]] = (float(item["unit_price"]), str(item.get("unit") or ""))
-    _guardar(marca, found)
-    return found
+def pedido_video(esq: dict, prompt: str, imagem: str, segundos: float, negativo: str = "") -> tuple[dict, float]:
+    """(entrada do fal, segundos cobrados) para animar `imagem` por pelo menos `segundos`."""
+    c = esq["campos"]
+    entrada: dict = {}
+    if "prompt" not in c:
+        raise Incompativel("o modelo não recebe prompt")
+    entrada["prompt"] = prompt
+    campo_img = next((k for k in CAMPOS_IMAGEM if k in c), None)
+    if campo_img:
+        entrada[campo_img] = imagem
+    elif "image_urls" in c:
+        entrada["image_urls"] = [imagem]
+    else:
+        raise Incompativel("o modelo não recebe imagem inicial")
+    cobrado, valor = segundos_de_clipe(esq, segundos)
+    if "duration" in c:
+        entrada["duration"] = valor
+    else:
+        entrada["num_frames"] = valor
+        for k in ("fps", "frames_per_second"):
+            if k in c and c[k].get("default") is not None:
+                entrada[k] = c[k]["default"]       # o preço é calculado nesta taxa de quadros
+    if c.get("aspect_ratio", {}).get("enum"):
+        ar = _escolher_enum(c["aspect_ratio"]["enum"], ["9:16", "auto", "adaptive"])
+        if ar is not None:
+            entrada["aspect_ratio"] = ar
+    if c.get("resolution", {}).get("enum"):
+        res = _resolucao(c["resolution"], 720)
+        if res is not None:
+            entrada["resolution"] = res
+    for k in CAMPOS_AUDIO:
+        if "boolean" in (c.get(k) or {}).get("tipos", []):
+            entrada[k] = False                  # a narração é nossa; áudio do modelo custa mais
+    if negativo and "negative_prompt" in c:
+        entrada["negative_prompt"] = negativo
+    return _completar(esq, entrada), cobrado
 
 
-def _qualidade_video(nome: str) -> float:
-    n = nome.lower()
-    if "veo" in n:
-        return 3.5 if "lite" in n else 4.5 if "fast" in n else 5
-    if "sora" in n:
-        return 5 if "pro" in n else 4
-    if "kling" in n:
-        return 4.5 if any(v in n for v in ("2.5", "2.6", "3.", "master", "pro")) else 3.5
-    if "seedance" in n:
-        return 4.5 if "2." in n else 4 if "pro" in n else 3
-    if "hailuo" in n or "minimax" in n:
-        return 3.5
-    return 3
+def pedido_quadro(esq: dict, prompt: str, imagem: str) -> dict:
+    c = esq["campos"]
+    if "prompt" not in c:
+        raise Incompativel("o modelo não recebe prompt")
+    entrada: dict = {"prompt": prompt}
+    if "image_urls" in c:
+        entrada["image_urls"] = [imagem]
+    else:
+        campo = next((k for k in CAMPOS_IMAGEM if k in c), None)
+        if not campo:
+            raise Incompativel("o modelo não recebe imagem de referência")
+        entrada[campo] = imagem
+    if c.get("aspect_ratio", {}).get("enum") and "9:16" in c["aspect_ratio"]["enum"]:
+        entrada["aspect_ratio"] = "9:16"
+    elif c.get("image_size", {}).get("enum") and "portrait_16_9" in c["image_size"]["enum"]:
+        entrada["image_size"] = "portrait_16_9"
+    if c.get("resolution", {}).get("enum") and "1K" in c["resolution"]["enum"]:
+        entrada["resolution"] = "1K"            # o preço de referência é o de 1K
+    for k in ("num_images", "max_images"):
+        if k in c:
+            entrada[k] = 1
+    return _completar(esq, entrada)
 
 
-def _veo_preco(nome: str) -> float:
-    """US$/s (720p) da tabela pública do Google; estimativa: a conta da pessoa mostra o valor real."""
-    n = nome.lower()
-    if "lite" in n:
-        return 0.05
-    if "fast" in n:
-        return 0.10 if "3.1" in n or _versao(n) >= 3.1 else 0.15
-    return 0.40
+def pedido_voz(esq: dict, texto: str, voz: str, estilo: str = "") -> dict:
+    c = esq["campos"]
+    campo = "text" if "text" in c else "prompt" if "prompt" in c else None
+    if not campo:
+        raise Incompativel("o modelo não recebe texto")
+    entrada: dict = {campo: texto}
+    if "voice" in c and voz:
+        if c["voice"].get("enum") and voz not in c["voice"]["enum"]:
+            raise Incompativel(f"a voz {voz} não existe neste modelo")
+        entrada["voice"] = voz
+    for k in ("language_code", "language", "language_boost"):
+        spec = c.get(k)
+        if not spec:
+            continue
+        if spec.get("enum"):
+            valor = next((v for v in spec["enum"] if re.search(r"pt-BR|Brazil", str(v), re.I)), None) or \
+                next((v for v in spec["enum"] if re.fullmatch(r"pt|Portuguese", str(v), re.I)), None)
+            if valor is not None:
+                entrada[k] = valor
+        elif "string" in spec.get("tipos", []):
+            entrada[k] = "pt"
+    if estilo and "style_instructions" in c:
+        entrada["style_instructions"] = estilo
+    if c.get("output_format", {}).get("enum") and "url" in c["output_format"]["enum"]:
+        entrada["output_format"] = "url"
+    return _completar(esq, entrada)
 
 
-def _duracoes_veo(nome: str) -> list[int]:
-    return [8] if nome.startswith("veo-3.0") else [5, 6, 7, 8] if nome.startswith("veo-2") else [4, 6, 8]
+def arquivo_do_resultado(resultado: dict) -> tuple[str, str]:
+    """(url, tipo) do arquivo que o fal devolveu (vídeo, áudio ou imagem)."""
+    for k in ("video", "audio", "image", "audio_file", "audio_url"):
+        x = resultado.get(k)
+        if isinstance(x, dict) and x.get("url"):
+            return x["url"], x.get("content_type") or ""
+        if isinstance(x, str) and x.startswith("http"):
+            return x, ""
+    for k in ("images", "videos"):
+        lista = resultado.get(k)
+        if isinstance(lista, list) and lista and isinstance(lista[0], dict) and lista[0].get("url"):
+            return lista[0]["url"], lista[0].get("content_type") or ""
+    raise ProviderError("O fal não devolveu arquivo.", 502)
 
 
-def _base(pid: str, cookies: dict) -> dict:
-    p = PROVIDERS[pid]
-    return {"provider_id": pid, "provedor": p.name, "obter_chave": p.key_url, "chave": chave(cookies, pid)}
-
-
-async def opcoes(cookies: dict) -> dict:
-    """{finalidade: [opção]}: tudo o que pode servir ao fluxo, com chave e estado, mesmo sem chave (para mostrar)."""
-    lidos = _lidos()
-    out: dict[str, list] = {f: [] for f in FINALIDADES}
-    avisos: list[str] = []
-
-    def add(fin: str, pid: str, model: str, rotulo: str, **extra) -> None:
-        oid = f"{pid}:{model}"
-        out[fin].append({"id": oid, "finalidade": fin, "modelo": model, "rotulo": rotulo, **_base(pid, cookies),
-                         "ultima": lidos.get(oid), **extra})
-
-    # Google Gemini: análise, roteiro, quadros, Veo e voz numa chave só
-    g_key = key_source(cookies, "gemini")[0]
-    g = {"texto": "gemini-2.5-flash", "voz": "gemini-2.5-flash-preview-tts", "voz_pro": None,
-         "quadro": "gemini-2.5-flash-image", "quadro_pro": None, "veo_lite": None,
-         "veo_fast": "veo-3.0-fast-generate-001", "veo": "veo-3.0-generate-001"}
-    g_descoberto = False
-    if g_key:
-        try:
-            g = {**g, **{k: v for k, v in escolhas_gemini(await modelos_gemini(g_key)).items()}}
-            g_descoberto = True
-        except ProviderError as exc:
-            avisos.append(f"Google Gemini: não foi possível listar os modelos ({exc.message}).")
-    origem = "lista de modelos da sua chave" if g_descoberto else "padrão (confirmado quando houver chave)"
-    if g.get("texto"):
-        for fin in ("analise", "roteiro"):
-            add(fin, "gemini", g["texto"], f"Gemini {g['texto'].split('-')[1]} Flash", tipo="cota", qualidade=4,
-                velocidade="rápido", usd=0.002, unidade="vídeo", preco_origem="cota gratuita; centavos com faturamento",
-                visao=True, origem=origem)
-    if g.get("voz"):
-        add("voz", "gemini", g["voz"], "Voz do Gemini (TTS)", tipo="cota", qualidade=4, velocidade="rápido",
-            usd=0.0, unidade="vídeo", preco_origem="cota gratuita do Google AI Studio", origem=origem)
-    if g.get("voz_pro"):
-        add("voz", "gemini", g["voz_pro"], "Voz do Gemini Pro (TTS)", tipo="pago", qualidade=4.5, velocidade="médio",
-            usd=0.02, unidade="vídeo", preco_origem="estimativa", origem=origem)
-    for slot in ("veo_lite", "veo_fast", "veo"):
-        nome = g.get(slot)
-        if nome:
-            add("video", "gemini", nome, nome.replace("-generate", "").replace("-preview", "").replace("-001", "")
-                .replace("veo-", "Veo ").replace("-", " ").title(), tipo="pago", qualidade=_qualidade_video(nome),
-                velocidade="médio" if "fast" in nome or "lite" in nome else "lento", usd=_veo_preco(nome), unidade="s",
-                preco_origem="estimativa pela tabela do Google (720p)", duracoes=_duracoes_veo(nome), audio=True,
-                quadro=g.get("quadro"), quadro_usd=0.039 if g.get("quadro") else None,
-                origem=origem)
-
-    # fal.ai: vídeos por imagem com preço real quando há chave
-    f_key = key_source(cookies, "fal")[0]
-    precos: dict = {}
-    if f_key:
-        try:
-            precos = await precos_fal(f_key, [e for e, *_ in FAL_VIDEO] + [FAL_QUADRO[0]])
-        except ProviderError as exc:
-            avisos.append(f"fal.ai: não foi possível consultar os preços ({exc.message}).")
-    for endpoint, rotulo, q, vel, usd, dur in FAL_VIDEO:
-        real = precos.get(endpoint)
-        if f_key and precos and not real:
-            continue                       # o fal não conhece mais este endpoint
-        por_s, origem_p = usd, "estimativa"
-        if real:
-            valor, unidade = real
-            por_s = valor if "sec" in unidade else valor / min(dur)
-            origem_p = f"API de preços do fal (US$ {valor} por {unidade or 'unidade'})"
-        add("video", "fal", endpoint, rotulo, tipo="pago", qualidade=q, velocidade=vel, usd=round(por_s, 4), unidade="s",
-            preco_origem=origem_p, duracoes=dur, audio="veo" in endpoint,
-            quadro=FAL_QUADRO[0], quadro_usd=(precos.get(FAL_QUADRO[0]) or (FAL_QUADRO[3],))[0])
-
-    # OpenAI: análise, roteiro, Sora 2 e voz com instrução de tom
-    for fin in ("analise", "roteiro"):
-        add(fin, "openai", "gpt-4.1-mini", "GPT-4.1 mini", tipo="pago", qualidade=4, velocidade="rápido", usd=0.003,
-            unidade="vídeo", preco_origem="estimativa (poucos milhares de tokens)", visao=True)
-    add("video", "openai", "sora-2", "Sora 2", tipo="pago", qualidade=4, velocidade="lento", usd=0.10, unidade="s",
-        preco_origem="tabela da OpenAI", duracoes=[4, 8, 12], audio=True, quadro="gpt-image-1", quadro_usd=0.063)
-    add("voz", "openai", "gpt-4o-mini-tts", "Voz da OpenAI", tipo="pago", qualidade=4, velocidade="rápido", usd=0.015,
-        unidade="min", preco_origem="tabela da OpenAI")
-
-    # ElevenLabs: voz mais natural; cota gratuita mensal
-    add("voz", "elevenlabs", "eleven_multilingual_v2", "ElevenLabs Multilingual v2", tipo="cota", qualidade=5,
-        velocidade="rápido", usd=0.0, unidade="vídeo", preco_origem="cota mensal gratuita, depois créditos do plano")
-
-    # Replicate: Kling 2.1 por imagem
-    add("video", "replicate", "kwaivgi/kling-v2.1", "Kling 2.1 (Replicate)", tipo="pago", qualidade=3.5, velocidade="médio",
-        usd=0.05, unidade="s", preco_origem="estimativa", duracoes=[5, 10], audio=False,
-        quadro="black-forest-labs/flux-kontext-pro", quadro_usd=0.04)
-
-    # OpenRouter: catálogo de vídeo ao vivo (preço por segundo do próprio OpenRouter); texto pago barato
-    o_key = key_source(cookies, "openrouter")[0]
-    if o_key:
-        try:
-            linhas = await asyncio.to_thread(PROVIDERS["openrouter"].catalog, "video")
-            for row in linhas:
-                for host in row["providers"]:
-                    if "image_to_video" in host["modes"] and host.get("price_value"):
-                        add("video", "openrouter", host["slug"], f"{row['label']} (OpenRouter)", tipo="pago",
-                            qualidade=_qualidade_video(row["label"] + host["slug"]), velocidade="médio",
-                            usd=float(host["price_value"]), unidade="s", preco_origem="catálogo do OpenRouter",
-                            duracoes=[int(d) for d in host.get("durations") or [5]], audio=False)
-        except ProviderError as exc:
-            avisos.append(f"OpenRouter: {exc.message}")
-    for fin in ("analise", "roteiro"):
-        add(fin, "openrouter", "google/gemini-2.5-flash", "Gemini Flash (OpenRouter)", tipo="pago", qualidade=4,
-            velocidade="rápido", usd=0.003, unidade="vídeo", preco_origem="estimativa", visao=True)
-    add("roteiro", "groq", "llama-3.3-70b-versatile", "Llama 3.3 70B (Groq)", tipo="cota", qualidade=3,
-        velocidade="muito rápido", usd=0.0, unidade="vídeo", preco_origem="plano gratuito com limites")
-
-    for lista in out.values():
-        for o in lista:
-            o["compativel"] = True
-            o["utilizavel"] = o["chave"]["tem"] and o["chave"]["estado"] != "recusada"
-            o["disponibilidade"] = _disponibilidade(o)
-    return {"finalidades": out, "avisos": avisos}
-
-
-def _disponibilidade(o: dict) -> str:
-    c, ultima = o["chave"], o.get("ultima")
-    if not c["tem"]:
-        return "Sem chave"
-    if c["estado"] == "recusada":
-        return "Chave recusada pelo provedor"
-    if ultima and ultima.get("ok"):
-        return "Funcionou na última geração"
-    if ultima and not ultima.get("ok"):
-        return "Falhou na última geração: " + (ultima.get("mensagem") or "")
-    return "Chave validada (ainda não usada aqui)" if c["estado"] == "validada" else "Chave salva, não testada"
-
-
-# ── modos ────────────────────────────────────────────────────────────────────────────────
-def segundos_de_clipe(duracoes: Optional[list], quer: float) -> float:
-    ds = sorted(float(d) for d in duracoes or [5])
-    return next((d for d in ds if d >= quer - 0.25), ds[-1])
-
-
-def custo_video(o: dict, duracao: int, com_quadros: bool) -> float:
-    n = CENAS.get(duracao, 3)
-    clipe = segundos_de_clipe(o.get("duracoes"), duracao / n + 0.3)
-    total = n * clipe * float(o.get("usd") or 0)
-    if com_quadros and o.get("quadro") and o.get("quadro_usd"):
-        total += n * float(o["quadro_usd"])
-    return round(total, 3)
-
-
-def custo(o: Optional[dict], duracao: int, com_quadros: bool = False) -> float:
-    if not o:
-        return 0.0
-    if o["finalidade"] == "video":
-        return custo_video(o, duracao, com_quadros)
-    if o.get("unidade") == "min":
-        return round(float(o["usd"]) * duracao / 60, 4)
-    return float(o.get("usd") or 0)
-
-
-def _ordem(modo: str, fin: str):
+def _usavel(fin: str, esq: dict) -> None:
+    """Confere, sem gastar, que o fluxo consegue montar um pedido para este modelo."""
     if fin == "video":
-        if modo == "economico":
-            return lambda o: (o["chave"]["estado"] != "validada", o["usd"] if o["qualidade"] >= 3 else 99, -o["qualidade"])
-        if modo == "maxima":
-            return lambda o: (-o["qualidade"], o["usd"])
-        return lambda o: (-(o["qualidade"] >= 4), o["usd"], -o["qualidade"])
-    if fin == "voz":
-        pref = {"economico": ["gemini", "elevenlabs", "openai"], "equilibrado": ["elevenlabs", "gemini", "openai"],
-                "maxima": ["elevenlabs", "openai", "gemini"]}[modo]
-        return lambda o: (pref.index(o["provider_id"]) if o["provider_id"] in pref else 9, o["usd"])
-    pref = ["gemini", "openai", "openrouter", "groq"]
-    return lambda o: (pref.index(o["provider_id"]) if o["provider_id"] in pref else 9, -o["qualidade"])
+        pedido_video(esq, "teste", "https://example.com/a.png", 5, "texto")
+    elif fin == "quadro":
+        pedido_quadro(esq, "teste", "https://example.com/a.png")
+    else:
+        pedido_voz(esq, "teste", "")
 
 
-def escolher(cat: dict, modo: str, duracao: int, orcamento: Optional[float], fixos: Optional[dict] = None) -> dict:
-    """{finalidade: opção | None, quadros: bool, custo: total, avisos}: o que o modo usa, dentro do orçamento."""
-    modo = modo if modo in MODOS else "equilibrado"
-    fixos = fixos or {}
-    fins = cat["finalidades"]
-    escolha: dict = {"modo": modo, "avisos": []}
-    for fin in ("analise", "roteiro", "voz"):
-        lista = [o for o in fins[fin] if o["utilizavel"]]
-        fixo = next((o for o in lista if o["id"] == fixos.get(fin)), None)
-        escolha[fin] = fixo or (sorted(lista, key=_ordem(modo, fin))[0] if lista else None)
-    quadros = modo != "economico"
-    videos = [o for o in fins["video"] if o["utilizavel"]]
-    fixo = next((o for o in videos if o["id"] == fixos.get("video")), None)
-    candidatos = [fixo] if fixo else sorted(videos, key=_ordem(modo, "video"))
-    resto = sum(custo(escolha[f], duracao) for f in ("analise", "roteiro", "voz"))
-    escolhido = None
-    for o in candidatos:
-        for q in ([quadros, False] if quadros else [False]):
-            if orcamento is None or custo(o, duracao, q) + resto <= orcamento + 1e-9 or fixo:
-                escolhido, quadros = o, q
-                break
-        if escolhido:
+# ── verificação ao vivo ────────────────────────────────────────────────────────────────────
+def _arquivo_verificacao() -> Path:
+    return library.data_dir() / "ias_verificacao.json"
+
+
+async def _get(url: str, **kwargs) -> object:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(40.0, connect=10.0), follow_redirects=True) as client:
+        r = await client.get(url, **kwargs)
+    if r.status_code >= 400:
+        raise ProviderError(f"{url.split('/')[2]} respondeu {r.status_code}", r.status_code)
+    return r.json()
+
+
+def _base(mid: str) -> dict:
+    prov, rotulo, criador, fin, usd, unidade, base, config = MODELOS[mid]
+    return {"prov": prov, "rotulo": rotulo, "criador": criador, "finalidade": fin, "unidade": unidade, "config": config,
+            "usd_ref": usd, "base_ref": base, "usd": usd, "ativo": False, "erro": "", "preco_api": None}
+
+
+def _ajustar(r: dict, preco: float, unidade: str) -> None:
+    r["preco_api"] = [preco, unidade]
+    if r["base_ref"] and abs(preco - r["base_ref"]) > 1e-9:
+        r["usd"] = round(r["usd_ref"] * preco / r["base_ref"], 6)
+        r["preco_mudou"] = f"o provedor lista agora US$ {preco} por {unidade or 'unidade'} (era US$ {r['base_ref']})"
+
+
+async def _verificar_fal(key: str) -> dict:
+    ids = [m for m, x in MODELOS.items() if x[0] == "fal"]
+    data = await _get(FAL_MODELOS, params=[("endpoint_id", e) for e in ids] + [("expand", "openapi-3.0"),
+                                                                              ("limit", str(len(ids)))])
+    achados = {m.get("endpoint_id"): m for m in data.get("models") or []}
+    precos: dict = {}
+    aviso = ""
+    if key:
+        try:
+            p = await _get(FAL_PRECOS, params=[("endpoint_id", e) for e in ids], headers={"Authorization": f"Key {key}"})
+            precos = {i["endpoint_id"]: i for i in p.get("prices") or [] if i.get("endpoint_id")}
+        except (ProviderError, httpx.HTTPError, ValueError) as exc:
+            aviso = f"API de preços do fal: {exc}"
+    out = {}
+    for e in ids:
+        r, m = _base(e), achados.get(e)
+        if not m:
+            r["erro"] = "não encontrado no fal"
+        else:
+            meta = m.get("metadata") or {}
+            r["licenca"] = meta.get("license_type") or ""
+            aposenta = m.get("retires_at") or meta.get("retires_at")
+            try:
+                esq = esquema_de(m.get("openapi") or {})
+                _usavel(r["finalidade"], esq)
+                r["esquema"] = esq
+                r["ativo"] = meta.get("status") == "active" and r["licenca"] == "commercial"
+                if meta.get("status") != "active":
+                    r["erro"] = f"status no fal: {meta.get('status')}"
+                elif r["licenca"] != "commercial":
+                    r["erro"] = f"licença {r['licenca'] or 'não informada'} (precisa ser comercial)"
+            except Incompativel as exc:
+                r["erro"] = str(exc)
+            if aposenta and str(aposenta)[:10] <= time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7 * 86400)):
+                r["ativo"], r["erro"] = False, f"será aposentado em {str(aposenta)[:10]}"
+        if e in precos and precos[e].get("unit_price") is not None:
+            _ajustar(r, float(precos[e]["unit_price"]), str(precos[e].get("unit") or ""))
+        out[e] = r
+    if aviso:
+        out["_aviso"] = aviso
+    return out
+
+
+async def _verificar_openrouter() -> dict:
+    data = await _get(OPENROUTER_MODELOS)
+    vivos = {m["id"]: m for m in data.get("data") or [] if m.get("id")}
+    out = {}
+    for mid, (rotulo, criador) in OPENROUTER.items():
+        m = vivos.get(mid)
+        r: dict = {"prov": "openrouter", "rotulo": rotulo, "criador": criador, "finalidade": "texto", "ativo": False,
+                   "erro": "", "gratis": mid.endswith(":free")}
+        if not m:
+            r["erro"] = "não está mais no OpenRouter"
+        else:
+            p = m.get("pricing") or {}
+            try:
+                r["in"], r["out"], r["imagem"] = (float(p.get(k) or 0) for k in ("prompt", "completion", "image"))
+            except ValueError:
+                r["in"] = r["out"] = r["imagem"] = -1.0
+            visao = "image" in ((m.get("architecture") or {}).get("input_modalities") or [])
+            precificado = r["in"] >= 0 and (r["gratis"] or (r["in"] > 0 and r["out"] > 0))
+            r["ativo"] = visao and precificado
+            r["erro"] = "" if r["ativo"] else "não lê imagens" if not visao else "preço não informado"
+        out[mid] = r
+    return out
+
+
+async def _verificar_outros(cookies: dict) -> dict:
+    """Runware: preço público por modelo (JSON da documentação); WaveSpeed: preço pela API, com chave; Magic Hour e
+    Gemini: referência da documentação (créditos promocionais / cota gratuita)."""
+    out = {}
+    for mid, x in MODELOS.items():
+        if x[0] in ("fal",):
+            continue
+        r = _base(mid)
+        r["ativo"], r["licenca"] = True, "commercial"
+        try:
+            if x[0] == "runware":
+                esq = await _get(RUNWARE_ESQUEMA.format("minimax-h3-lite"))
+                rates = ((esq.get("info") or {}).get("x-pricing") or {}).get("rates") or []
+                taxa = next((t for t in rates if t.get("label") == "480p" and t.get("unit") == "durationSecond"), None)
+                if taxa:
+                    _ajustar(r, float(taxa["amount"]), "segundo")
+                else:
+                    r["ativo"], r["erro"] = False, "preço de 480p não encontrado na Runware"
+            elif x[0] == "wavespeed" and chave_de(cookies, "wavespeed"):
+                lista = await _get(WAVESPEED_MODELOS, headers={"Authorization": f"Bearer {chave_de(cookies, 'wavespeed')}"})
+                m = next((m for m in lista.get("data") or [] if m.get("model_id") == mid), None)
+                if not m:
+                    r["ativo"], r["erro"] = False, "não está mais na WaveSpeed"
+        except (ProviderError, httpx.HTTPError, ValueError) as exc:
+            r["erro"] = f"não foi possível confirmar agora ({exc}); usando o preço da documentação"
+        out[mid] = r
+    return out
+
+
+async def verificar(cookies: Optional[dict] = None, forcar: bool = False) -> dict:
+    """Disponibilidade, esquema e preço de cada modelo do catálogo (cache de 6 horas; última boa no disco)."""
+    async with _verificando:
+        if _verificacao and not forcar and time.time() - _verificacao.get("em", 0) < VALIDADE:
+            return _verificacao
+        novo: dict = {"em": int(time.time()), "avisos": []}
+        try:
+            anterior = json.loads(_arquivo_verificacao().read_text("utf-8"))
+        except (OSError, ValueError):
+            anterior = {}
+        for nome, tarefa in (("fal", _verificar_fal(chave_de(cookies or {}, "fal"))),
+                             ("openrouter", _verificar_openrouter()), ("outros", _verificar_outros(cookies or {}))):
+            try:
+                novo[nome] = await tarefa
+                novo[nome + "_em"] = novo["em"]
+            except (ProviderError, httpx.HTTPError, ValueError) as exc:
+                quando = anterior.get(nome + "_em", 0)
+                if anterior.get(nome) and time.time() - quando < VALIDADE_DISCO:
+                    novo[nome], novo[nome + "_em"] = anterior[nome], quando
+                    novo["avisos"].append(f"{nome}: sem resposta agora ({exc}); usando a verificação de "
+                                          f"{time.strftime('%d/%m %H:%M', time.localtime(quando))}.")
+                else:
+                    novo[nome] = {}
+                    novo["avisos"].append(f"Não foi possível verificar os modelos de {nome} ({exc}).")
+        if (aviso := (novo.get("fal") or {}).pop("_aviso", None)):
+            novo["avisos"].append(aviso)
+        if novo.get("fal") or novo.get("openrouter"):
+            try:
+                _arquivo_verificacao().parent.mkdir(parents=True, exist_ok=True)
+                _arquivo_verificacao().write_text(json.dumps(novo, ensure_ascii=False), "utf-8")
+            except OSError:
+                pass
+        _verificacao.clear()
+        _verificacao.update(novo)
+        return _verificacao
+
+
+# ── opções e modos ─────────────────────────────────────────────────────────────────────────
+def _fonte(r: dict) -> str:
+    if r["prov"] == "openrouter":
+        return "lista pública do OpenRouter (ao vivo); cobrança pelo custo informado em cada resposta"
+    if r["prov"] == "magichour":
+        return f"créditos promocionais da Magic Hour (300 no cadastro + 100/dia); documentação conferida em {CONFERIDO}"
+    if r["prov"] == "gemini":
+        return f"cota gratuita da API do Google; cobra se a chave tiver faturamento ativo (conferido em {CONFERIDO})"
+    f = f"documentação do provedor ({r['config']}), conferida em {CONFERIDO}"
+    if r.get("preco_api"):
+        f += f"; confirmado ao vivo: US$ {r['preco_api'][0]} por {r['preco_api'][1]}"
+    if r.get("preco_mudou"):
+        f += f"; ajustado: {r['preco_mudou']}"
+    return f
+
+
+def _opcao(ver: dict, mid: str) -> Optional[dict]:
+    r = (ver.get("openrouter") or {}).get(mid) or (ver.get("fal") or {}).get(mid) or (ver.get("outros") or {}).get(mid)
+    if not r:
+        return None
+    o = {"id": mid, "finalidade": r["finalidade"], "provider_id": r["prov"], "provedor": PROVEDORES[r["prov"]],
+         "rotulo": r["rotulo"], "criador": r["criador"], "ativo": r["ativo"], "erro": r["erro"], "fonte": _fonte(r),
+         "ultima": _lidos().get(f"{r['prov']}:{mid}")}
+    if r["prov"] == "openrouter":
+        o.update({"in": r.get("in", 0), "out": r.get("out", 0), "imagem": r.get("imagem", 0), "unidade": "chamada",
+                  "gratis": r.get("gratis", False)})
+        o["usd"] = custo_texto(o)
+        return o
+    o.update({"usd": r["usd"], "unidade": r["unidade"], "esquema": r.get("esquema")})
+    if r["finalidade"] == "video":
+        o["duracoes"] = ([s for s, _ in duracoes(r["esquema"])] if r.get("esquema")
+                         else [float(s) for s in DURACOES_FIXAS.get(r["prov"], [])])
+    return o
+
+
+PROVEDORES = {"fal": "fal.ai", "openrouter": "OpenRouter", "runware": "Runware", "wavespeed": "WaveSpeedAI",
+              "magichour": "Magic Hour", "gemini": "Google Gemini"}
+
+
+def custo_texto(o: dict, chamadas: int = 1) -> float:
+    """Teto de uma chamada de texto (entrada estimada com folga + resposta no limite máximo)."""
+    return round(chamadas * (TEXTO_ENTRADA_EST * o.get("in", 0) + TEXTO_MAX_SAIDA * o.get("out", 0) + o.get("imagem", 0)), 6)
+
+
+def custo_voz(o: dict, caracteres: int) -> float:
+    return round(float(o["usd"]) * max(caracteres, 1) / 1000, 6)
+
+
+def segundos_cobrados(o: dict, segundos: float) -> float:
+    if o.get("esquema"):
+        return segundos_de_clipe(o["esquema"], segundos)[0]
+    ds = o.get("duracoes") or [5.0]
+    return next((d for d in ds if d >= segundos - 0.25), ds[-1])
+
+
+def custo_cena(o: dict, segundos: float) -> tuple[float, float]:
+    """(segundos cobrados, US$) de um clipe de IA com este modelo."""
+    cobrado = segundos_cobrados(o, segundos)
+    return cobrado, round(cobrado * float(o["usd"]), 6)
+
+
+CARACTERES_POR_SEGUNDO = 16          # fala em português no ritmo do TikTok, com folga
+
+
+def estimar(escolha: dict, duracao: int) -> dict:
+    """Custo estimado de um vídeo inteiro (US$ e R$), por parte, para comparar os modos."""
+    plano = PLANO[escolha["modo"]]
+    n = CENAS.get(duracao, 3)
+    ia = min(plano["ia_max"], n)
+    partes = {"texto": custo_texto(escolha["texto"], 2) if escolha.get("texto") else 0.0,
+              "voz": custo_voz(escolha["voz"], duracao * CARACTERES_POR_SEGUNDO) if escolha.get("voz") else 0.0,
+              "quadro": min(plano["quadros"], ia) * float(escolha["quadro"]["usd"]) if escolha.get("quadro") else 0.0,
+              "video": ia * custo_cena(escolha["video"], min(plano["clipe"], duracao / n))[1] if escolha.get("video") else 0.0}
+    usd = round(sum(partes.values()), 5)
+    return {"partes": {k: round(v, 5) for k, v in partes.items()}, "usd": usd, "brl": round(usd * COTACAO, 3),
+            "cotacao": COTACAO, "cenas_ia": ia if escolha.get("video") else 0, "cenas": n}
+
+
+def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:
+    """{modo, plano, texto, quadro, video, voz, falta, avisos}: o primeiro modelo de cada lista do modo que passou na
+    verificação e tem chave no servidor. Sem modelo de vídeo, o vídeo sai só com as fotos do produto em movimento."""
+    modo = modo if modo in MODOS else "economico"
+    escolha: dict = {"modo": modo, "plano": PLANO[modo], "avisos": [], "falta": []}
+    for fin, lista in POR_MODO[modo].items():
+        escolhido, motivos = None, []
+        for mid in lista:
+            o = _opcao(ver, mid)
+            if not o or not o["ativo"]:
+                motivos.append(f"{(o or {}).get('rotulo', mid)}: {(o or {}).get('erro') or 'sem verificação'}")
+                continue
+            if not chave_de(cookies or {}, o["provider_id"]) or chave(cookies or {}, o["provider_id"])["estado"] == "recusada":
+                motivos.append(f"{o['rotulo']}: falta {CHAVES[o['provider_id']]} no servidor")
+                continue
+            escolhido = o
             break
-    if candidatos and not escolhido:
-        barato = min(candidatos, key=lambda o: custo(o, duracao))
-        escolha["avisos"].append(f"Nenhum modelo de vídeo cabe no orçamento de US$ {orcamento:.2f}. O mais barato "
-                                 f"conectado ({barato['rotulo']}) custa cerca de US$ {custo(barato, duracao) + resto:.2f}.")
-        escolhido, quadros = barato, False
-        escolha["acima_do_orcamento"] = True
-    escolha["video"] = escolhido
-    escolha["quadros"] = bool(escolhido and quadros and escolhido.get("quadro"))
-    escolha["custo"] = round(resto + custo(escolhido, duracao, escolha["quadros"]), 3)
-    falta = [FINALIDADES[f] for f in ("analise", "roteiro", "video", "voz") if not escolha.get(f)]
-    escolha["falta"] = falta
+        escolha[fin] = escolhido
+        if lista and not escolhido:
+            escolha["falta"].append(FINALIDADES[fin])
+        if motivos and lista:
+            escolha["avisos"].append(f"{FINALIDADES[fin]}: " + "; ".join(motivos))
     return escolha
+
+
+def catalogo(ver: dict, cookies: Optional[dict] = None) -> dict:
+    """Todas as opções do catálogo com estado, para o administrador."""
+    out: dict = {f: [] for f in FINALIDADES}
+    vistos = set()
+    for fins in POR_MODO.values():
+        for fin, lista in fins.items():
+            for mid in lista:
+                if mid in vistos or not (o := _opcao(ver, mid)):
+                    continue
+                vistos.add(mid)
+                o = {k: v for k, v in o.items() if k != "esquema"}
+                o["modos"] = [MODOS[m] for m, f in POR_MODO.items() if mid in f[fin]]
+                o["chave"] = CHAVES[o["provider_id"]]
+                o["tem_chave"] = bool(chave_de(cookies or {}, o["provider_id"]))
+                out[fin].append(o)
+    return out

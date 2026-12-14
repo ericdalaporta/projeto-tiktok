@@ -4,8 +4,8 @@
   para o navegador. Visitantes não colam chaves.
 - Cada navegador recebe uma sessão anônima (cookie aleatório de 128 bits, HttpOnly): só vê os próprios vídeos.
 - Armazenamento temporário: vídeos e arquivos são apagados `TTL_HORAS` depois da última alteração.
-- Controle de custos: teto por vídeo, por sessão por dia e do site por dia (em US$, estimado pelos preços das IAs),
-  produções simultâneas limitadas e chamadas às IAs de texto e voz limitadas por hora.
+- Controle de custos: cada sessão gasta só os próprios créditos (creditos.py); o site tem um teto diário em US$
+  (LIMITE_DIA_USD), produções simultâneas limitadas e chamadas às IAs de texto e voz limitadas por hora.
 - Só o aplicativo novo fica exposto: as ferramentas antigas (/studio) e as rotas que gastam sem controle não respondem.
 - Administração (trocar chaves, modo e orçamento): quem souber o `ADMIN_TOKEN`."""
 
@@ -36,8 +36,6 @@ def _num(nome: str, padrao: float) -> float:
         return padrao
 
 
-LIMITE_VIDEO = _num("LIMITE_VIDEO_USD", 2.0)
-LIMITE_SESSAO = _num("LIMITE_SESSAO_DIA_USD", 4.0)
 LIMITE_DIA = _num("LIMITE_DIA_USD", 20.0)
 TTL_HORAS = _num("TTL_HORAS", 24)
 MAX_VIDEOS = int(_num("MAX_VIDEOS_SESSAO", 10))
@@ -127,7 +125,7 @@ def contar_chamada(sid: str) -> None:
 
 # ── gastos ───────────────────────────────────────────────────────────────────────────────
 _trava = threading.Lock()
-_reservas: dict[str, tuple[str, float]] = {}       # produção → (sessão, US$ reservado)
+_reservas: dict[str, float] = {}       # produção → US$ reservado
 
 
 def _arquivo_gastos() -> Path:
@@ -167,23 +165,16 @@ def registrar(sid: str, usd: float) -> None:
         tmp.replace(_arquivo_gastos())
 
 
-def reservar(producao: str, sid: str, gasto_do_video: float, usd: float) -> None:
-    """Antes de uma produção paga: recusa se ela passaria de algum teto; senão reserva o valor até ela terminar."""
+def reservar(producao: str, usd: float) -> None:
+    """Antes de uma produção paga: recusa se o site passaria do teto diário ou se já há produções demais."""
     if not ATIVO:
         return
     with _trava:
-        if gasto_do_video + usd > LIMITE_VIDEO + 1e-6:
-            raise Recusado(429, f"Este vídeo passaria do limite de {brl(LIMITE_VIDEO)} por vídeo "
-                                f"(estimado: {brl(gasto_do_video + usd)}).")
-        if sum(1 for p in _reservas.values() if p[1] > 0) >= MAX_PRODUCOES and usd > 0:
+        if sum(1 for u in _reservas.values() if u > 0) >= MAX_PRODUCOES and usd > 0:
             raise Recusado(429, "Muitos vídeos sendo produzidos agora. Tente de novo em alguns minutos.")
-        data = _ler()
-        da_sessao = data["sessoes"].get(sid, 0.0) + sum(u for s, u in _reservas.values() if s == sid)
-        if da_sessao + usd > LIMITE_SESSAO + 1e-6:
-            raise Recusado(429, f"Você atingiu o limite de produção de hoje ({brl(LIMITE_SESSAO)}). Volte amanhã.")
-        if data["total"] + sum(u for _, u in _reservas.values()) + usd > LIMITE_DIA + 1e-6:
+        if _ler()["total"] + sum(_reservas.values()) + usd > LIMITE_DIA + 1e-6:
             raise Recusado(429, "O limite de produção do site por hoje foi atingido. Tente amanhã.")
-        _reservas[producao] = (sid, usd)
+        _reservas[producao] = usd
 
 
 def liberar(producao: str) -> None:

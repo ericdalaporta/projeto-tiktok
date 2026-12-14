@@ -2,7 +2,7 @@
 "use strict";
 
 const tela = document.getElementById("tela");
-const S = { estado: null, video: null, timer: null, estilo: "auto", duracao: 15, print: null, info: "", editar: false };
+const S = { estado: null, video: null, timer: null, estilo: "auto", duracao: 15, modo: null, print: null, info: "", editar: false };
 
 // ── utilidades ──────────────────────────────────────────────────────────────────────────
 function h(tag, attrs, ...filhos) {
@@ -17,7 +17,30 @@ function h(tag, attrs, ...filhos) {
   for (const f of filhos.flat(Infinity)) if (f !== null && f !== undefined && f !== false) el.append(f.nodeType ? f : String(f));
   return el;
 }
-const usd = (x) => "US$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = (x, casas = 2) => "US$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: Math.max(casas, 2) });
+const brl = (x) => "R$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const cred = (n) => `${Number(n || 0).toLocaleString("pt-BR")} crédito${n === 1 ? "" : "s"}`;
+const DESCRICAO_MODO = { gratuito: "Para testar sem gastar: modelos gratuitos e créditos promocionais dos provedores.",
+  economico: "Cenas curtas de IA e fotos do produto em movimento. O menor custo.",
+  equilibrado: "Mais cenas de IA, em 720p, e voz mais natural.",
+  premium: "Os modelos mais caros (Kling, Veo, ElevenLabs). Para vídeos especiais." };
+const modoAtual = (v) => (v && v.modo) || S.modo || S.estado.config.modo;
+function saldoTexto() {
+  return S.estado.web ? `Seu saldo: ${cred(S.estado.saldo.disponivel)}` : "";
+}
+// escolha da qualidade (modo), com o custo estimado para a duração escolhida
+function seletorQualidade(atual, duracao, aoMudar) {
+  const modos = S.estado.modos;
+  return h("div", {}, h("div", { class: "grupo-titulo" }, "Qualidade"),
+    h("div", { class: "escolhas", role: "radiogroup", "aria-label": "Qualidade" }, Object.entries(modos).map(([m, x]) => {
+      const c = x.custo[duracao] || x.custo[15];
+      const preco = !x.disponivel ? "indisponível agora" : m === "gratuito" ? (c.usd > 0 ? `usa ≈ ${usd(c.usd)} do bônus dos provedores` : "sem custo")
+        : c.creditos > 0 ? `≈ ${brl(c.brl)} · ${cred(c.creditos)}` : "sem custo";
+      return h("label", { title: DESCRICAO_MODO[m] || "" }, h("input", { type: "radio", name: "modo", value: m, checked: m === atual, disabled: !x.disponivel,
+        onchange: () => aoMudar(m) }), h("span", {}, h("strong", {}, x.nome), " · ", h("small", { class: "custo" }, preco + (x.so_fotos && x.disponivel ? " · só fotos" : ""))));
+    })),
+    h("p", { class: "custo", style: "margin:6px 0 0" }, DESCRICAO_MODO[atual] || ""));
+}
 const TRADUZ = [
   [/^(.*) did not accept this key.*$/i, "$1 não aceitou esta chave."],
   [/^Could not reach (.*)$/i, "Não foi possível falar com $1. Confira a internet."],
@@ -164,9 +187,10 @@ function telaInicio() {
         h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
           radios("estilo", Object.entries(e.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), S.estilo, (x) => { S.estilo = x; })),
         h("div", {}, h("div", { class: "grupo-titulo" }, "Duração"),
-          radios("duracao", e.duracoes.map((d) => [d, d + " segundos"]), S.duracao, (x) => { S.duracao = Number(x); })),
+          radios("duracao", e.duracoes.map((d) => [d, d + " segundos"]), S.duracao, (x) => { S.duracao = Number(x); telaInicio(); })),
+        seletorQualidade(modoAtual(), S.duracao, (m) => { S.modo = m; telaInicio(); }),
         botao,
-        h("p", { class: "custo" }, "Você revisa o roteiro e ouve a narração antes de gerar o vídeo."))));
+        h("p", { class: "custo" }, "Você revisa o roteiro e ouve a narração antes de gerar o vídeo.", e.web ? " " + saldoTexto() + "." : ""))));
 }
 
 function previaPrint() {
@@ -217,7 +241,7 @@ async function receberPrint(arquivo) {
 async function comecar() {
   if (!S.print || !S.print.url) return;
   try {
-    S.video = await api("/api/v/videos", { method: "POST", body: { print: S.print.url, info: S.info || "", estilo: S.estilo, duracao: S.duracao } });
+    S.video = await api("/api/v/videos", { method: "POST", body: { print: S.print.url, info: S.info || "", estilo: S.estilo, duracao: S.duracao, modo: modoAtual() } });
     S.print = null; S.info = "";
     history.pushState({}, "", "/video/" + S.video.id);
     telaCriar(); acompanhar();
@@ -245,7 +269,8 @@ function telaProduto() {
         h("div", {}, h("div", { class: "grupo-titulo" }, "Estilo do vídeo"),
           radios("estilo", Object.entries(S.estado.estilos).map(([k, n]) => [k, k === "auto" ? "Automático (recomendado)" : n]), v.estilo, (x) => mudar({ estilo: x }))),
         h("div", {}, h("div", { class: "grupo-titulo" }, "Duração"),
-          radios("duracao", S.estado.duracoes.map((d) => [d, d + " segundos"]), v.duracao, (x) => mudar({ duracao: Number(x) }))),
+          radios("duracao", S.estado.duracoes.map((d) => [d, d + " segundos"]), v.duracao, async (x) => { await mudar({ duracao: Number(x) }); telaProduto(); })),
+        seletorQualidade(modoAtual(v), v.duracao, async (m) => { await mudar({ modo: m }); telaProduto(); }),
         h("button", { class: "botao principal grande", onclick: () => gerar("roteiro") }, "Escrever roteiro"))));
 }
 
@@ -366,7 +391,8 @@ function telaVideo() {
         h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro"))),
       h("div", { class: "cartao opcoes" },
         h("h2", { style: "margin:0" }, "Gerar o vídeo"),
-        h("p", {}, "A IA cria as cenas a partir da foto do produto e monta o vídeo 1080×1920 com a narração e as legendas."),
+        h("p", {}, "Cenas curtas de IA a partir da foto do produto, intercaladas com a foto em movimento, narração e legendas (1080×1920)."),
+        seletorQualidade(modoAtual(v), v.duracao, async (m) => { await mudar({ modo: m }); telaVideo(); }),
         j.erro ? h("div", { class: "msg erro" }, traduz(j.erro)) : "",
         h("button", { class: "botao principal grande", onclick: () => gerar("video") }, "Gerar meu vídeo"), custo)));
   estimar(v, custo);
@@ -375,12 +401,9 @@ function telaVideo() {
 async function estimar(v, el) {
   try {
     const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase: "video" } });
-    if (!p.escolha.video) {
-      el.replaceChildren("Nenhuma IA de vídeo disponível agora. ", h("a", { href: "/ias", "data-link": true }, "Ver inteligências artificiais"));
-      return;
-    }
-    el.replaceChildren(p.total.usd > 0 ? `Custo estimado: cerca de ${usd(p.total.usd)} (${p.escolha.video})` : `Sem custo (${p.escolha.video}).`,
-      p.escolha.acima ? h("span", { class: "etiqueta erro", style: "margin-left:6px" }, "acima do orçamento") : "");
+    const custo = p.total.creditos > 0 ? `Custo: até ${cred(p.total.creditos)} (≈ ${brl(p.total.brl)})` : "Sem custo";
+    el.replaceChildren(p.escolha.video ? `${custo} · cenas de IA com ${p.escolha.video}.` : "Sem IA de vídeo agora: o vídeo sai com as fotos do produto em movimento, sem custo.",
+      S.estado.web ? ` Saldo: ${cred(p.saldo.disponivel)}.` : "");
   } catch (e) { el.textContent = e.message; }
 }
 
@@ -393,9 +416,10 @@ async function gerar(fase, etapas = []) {
     let corpo = { fase, etapas };
     if (p.total.precisa_confirmar) {
       if (!(await confirmarCusto(p))) return;
-      corpo = { ...corpo, confirmado: true, max_usd: p.total.usd };
+      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos };
     }
     S.video = await api(`/api/v/videos/${v.id}/gerar`, { method: "POST", body: corpo });
+    if (p.total.creditos > 0) api("/api/v/estado").then((e) => { S.estado = e; }).catch(() => {});
     if (fase === "video") S.editar = false;
     telaCriar(); acompanhar();
   } catch (e) {
@@ -408,17 +432,17 @@ async function gerar(fase, etapas = []) {
 
 function confirmarCusto(p) {
   const web = S.estado.web;
+  const falta = web && p.saldo.bloqueia && p.saldo.disponivel < p.total.creditos;
   return new Promise((ok) => {
     const d = janela(
       h("h2", {}, "Confirme o custo"),
-      h("p", {}, web ? "Estimativa do que esta etapa custa nas IAs:" : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores estimados:"),
-      h("table", {}, h("tbody", {}, p.itens.filter((i) => i.usd > 0 || i.tipo !== "local").map((i) =>
-        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)), h("td", {}, i.usd > 0 ? "≈ " + usd(i.usd) : "grátis"))),
-        h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, "≈ " + usd(p.total.usd)))))),
-      p.escolha.acima ? h("p", { class: "msg" }, `Acima do orçamento de ${usd(p.orcamento)} por vídeo.`) : "",
-      (p.escolha.avisos || []).map((a) => h("p", { class: "msg" }, a)),
+      h("p", {}, web ? "Créditos que esta etapa usa, no máximo. Se custar menos, você paga menos." : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores máximos estimados:"),
+      h("table", {}, h("tbody", {}, p.itens.filter((i) => i.creditos > 0).map((i) =>
+        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)), h("td", {}, cred(i.creditos)))),
+        h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)))))),
+      web ? h("p", { class: falta ? "msg erro" : "custo" }, falta ? `Saldo insuficiente: você tem ${cred(p.saldo.disponivel)}.` : `Seu saldo: ${cred(p.saldo.disponivel)}.`) : "",
       h("div", { class: "linha-botoes", style: "margin-top:16px" },
-        h("button", { class: "botao principal", onclick: () => { d.returnValue = "sim"; d.close(); } }, web ? `Gerar (≈ ${usd(p.total.usd)})` : `Gerar e pagar ≈ ${usd(p.total.usd)}`),
+        h("button", { class: "botao principal", disabled: falta, onclick: () => { d.returnValue = "sim"; d.close(); } }, `Gerar (${cred(p.total.creditos)})`),
         h("button", { class: "botao", onclick: () => d.close() }, "Voltar")));
     d.addEventListener("close", () => ok(d.returnValue === "sim"));
   });
@@ -578,50 +602,85 @@ async function telaVideos() {
 }
 
 // ── Inteligências artificiais ──────────────────────────────────────────────────────────
-const PROVEDORES = ["gemini", "fal", "openai", "elevenlabs", "replicate", "openrouter", "groq"];
-const DICAS = { gemini: "Recomendado para começar: lê o produto, escreve o roteiro e narra com cota gratuita. Vídeo (Veo) e cenas são pagos.",
-  fal: "Vários modelos de vídeo a partir da imagem (Kling, Seedance, Hailuo, Veo). Pago por uso.",
-  openai: "Análise, roteiro, voz com controle de tom e vídeo Sora 2. Pago por uso.",
-  elevenlabs: "A voz mais natural. Plano gratuito com cota mensal.",
-  replicate: "Kling 2.1 a partir da imagem. Pago por uso.",
-  openrouter: "Muitos modelos de texto e vídeo numa conta só. Pago por uso.",
-  groq: "Roteiros rápidos com plano gratuito (não lê imagens)." };
+// Contas que podem ser conectadas por aqui (no app de computador). WaveSpeedAI e Magic Hour só por variável de ambiente.
+const PROVEDORES = ["openrouter", "fal", "gemini", "runware"];
+const DICAS = { openrouter: "Analisa o produto e escreve roteiro, ganchos e prompts. Tem modelos gratuitos (com limites).",
+  fal: "Cenas de vídeo (LongCat, Kling, Veo), imagem da cena e narração (Gemini TTS, ElevenLabs). Pago por uso.",
+  gemini: "Narração com a cota gratuita do Google AI Studio (modo Gratuito).",
+  runware: "MiniMax H3 Lite a partir da imagem. Cadastro com e-mail comercial ganha US$ 2 de teste." };
+const UNIDADE = { s: "segundo", imagem: "imagem", "mil caracteres": "mil caracteres", chamada: "chamada" };
+
+function cartaoModo(m, x, podeMexer) {
+  const e = S.estado;
+  const linha = (f) => [h("dt", {}, e.finalidades[f]), h("dd", {}, x.modelos[f] ? `${x.modelos[f]} · ${x.provedores[f]}` : f === "quadro" ? "foto do produto" : "falta chave")];
+  return h("label", { class: "modo" }, h("input", { type: "radio", name: "modo", value: m, checked: e.config.modo === m, disabled: !podeMexer,
+    onchange: async () => { try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: m } }); avisar("Qualidade padrão: " + x.nome + "."); } catch (er) { avisar(er.message); } } }),
+    h("div", { class: "cartao" }, h("h3", {}, x.nome, x.disponivel ? "" : h("span", { class: "etiqueta erro", style: "margin-left:6px" }, "indisponível")),
+      h("p", { class: "custo" }, DESCRICAO_MODO[m] || ""),
+      h("dl", {}, ["texto", "quadro", "video", "voz"].map(linha),
+        Object.entries(x.custo).map(([d, c]) => [h("dt", {}, `Vídeo de ${d} s`), h("dd", {}, c.creditos > 0 ? `≈ ${brl(c.brl)} · ${cred(c.creditos)}` : "sem custo",
+          h("span", { class: "custo" }, ` (${c.cenas_ia} de ${c.cenas} cenas com IA)`))]))));
+}
 
 async function telaIAs() {
   const e = S.estado;
   const podeMexer = !e.web || e.web.admin;
-  const hub = podeMexer ? await api("/studio/api/hub") : { providers: [] };
+  const hub = podeMexer && !e.web ? await api("/studio/api/hub") : { providers: [] };
   const provs = Object.fromEntries(hub.providers.map((p) => [p.id, p]));
-  const fins = e.ias.finalidades;
-  const usadoPara = (pid) => Object.keys(fins).filter((f) => fins[f].some((o) => o.provider_id === pid)).map((f) => e.finalidades[f].toLowerCase());
-  const modos = h("div", { class: "modos", role: "radiogroup", "aria-label": "Modo automático" }, Object.entries(e.modos).map(([m, nome]) => {
-    const esc = e.escolhas[m];
-    return h("label", { class: "modo" }, h("input", { type: "radio", name: "modo", value: m, checked: e.config.modo === m, disabled: !podeMexer,
-      onchange: async () => { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: m } }); avisar("Modo " + nome + " escolhido."); } }),
-      h("div", { class: "cartao" }, h("h3", {}, nome),
-        h("p", { class: "custo" }, { economico: "O menor custo, com qualidade aceitável.", equilibrado: "Boa qualidade com custo moderado. Recomendado.", maxima: "Os melhores modelos que você conectou." }[m]),
-        h("dl", {}, ["analise", "roteiro", "video", "voz"].map((f) => [h("dt", {}, e.finalidades[f]), h("dd", {}, esc[f] ? esc[f].rotulo : "Falta conectar")]),
-          h("dt", {}, "Vídeo de 15 s"), h("dd", {}, esc.video ? "≈ " + usd(esc.custo) : "—"))));
-  }));
-  const conexoes = podeMexer ? h("div", { class: "cartao" }, PROVEDORES.filter((id) => provs[id]).map((id) => blocoConexao(provs[id], usadoPara(id))))
-    : h("div", { class: "cartao" }, h("p", { style: "margin:0" }, "As chaves das IAs ficam no servidor deste site e são configuradas pelo administrador. Nenhuma chave passa pelo seu navegador."));
-  const secoes = ["analise", "roteiro", "video", "voz"].map((f) => h("section", { class: "secao" }, h("h2", {}, e.finalidades[f]),
-    h("div", { class: "cartao" }, fins[f].map((o) => linhaIA(o, f, podeMexer)))));
+  const modos = h("div", { class: "modos", role: "radiogroup", "aria-label": "Qualidade padrão" }, Object.entries(e.modos).map(([m, x]) => cartaoModo(m, x, podeMexer)));
+  const cot = e.cobranca;
   tela.replaceChildren(h("h1", {}, "Inteligências artificiais"),
-    h("p", { class: "sub" }, e.web ? "As IAs que este site usa em cada etapa. Elas são escolhidas sozinhas conforme o modo, as chaves que funcionam e o orçamento."
-      : "Conecte suas contas. O app escolhe sozinho as IAs de cada etapa conforme o modo, as chaves que funcionam e o seu orçamento."),
-    (e.ias.avisos || []).map((a) => h("p", { class: "msg" }, a)),
-    h("section", { class: "secao" }, h("h2", {}, "Modo automático"), modos,
-      h("p", { class: "custo", style: "margin-top:8px" }, `Orçamento máximo por vídeo: ${usd(e.config.orcamento)} (mude em `, h("a", { href: "/configuracoes", "data-link": true }, "Configurações"), ").")),
-    h("section", { class: "secao", id: "conexoes" }, h("h2", {}, e.web ? "Contas das IAs" : "Suas contas"), conexoes),
-    secoes, e.web && e.web.tem_admin ? blocoAdmin() : "");
+    h("p", { class: "sub" }, "O app escolhe sozinho os modelos de cada etapa conforme a qualidade, os modelos disponíveis agora e as chaves do servidor."),
+    h("section", { class: "secao" }, h("h2", {}, "Qualidade"), modos,
+      h("p", { class: "custo", style: "margin-top:8px" }, `Estimativas máximas com US$ 1 = ${brl(cot.cotacao)}; 1 crédito = ${brl(cot.credito_brl)}; margem de ${Math.round(cot.margem * 100)}% sobre o custo das IAs.`)),
+    e.catalogo ? blocoCatalogo() : h("div", { class: "cartao" }, h("p", { style: "margin:0" }, "As chaves das IAs ficam no servidor deste site. Nenhuma chave passa pelo seu navegador.")),
+    podeMexer && !e.web ? h("section", { class: "secao", id: "conexoes" }, h("h2", {}, "Suas contas"),
+      h("div", { class: "cartao" }, PROVEDORES.filter((id) => provs[id]).map((id) => blocoConexao(provs[id])),
+        h("p", { class: "custo" }, "WaveSpeedAI e Magic Hour: defina WAVESPEED_API_KEY e MAGIC_HOUR_API_KEY nas variáveis de ambiente."))) : "",
+    e.web && e.web.tem_admin ? blocoAdmin() : "");
+}
+
+function blocoCatalogo() {
+  const e = S.estado;
+  const verificar = h("button", { class: "botao pequeno", onclick: async () => {
+    verificar.disabled = true; verificar.textContent = "Verificando...";
+    try { await api("/api/v/ias/verificar", { method: "POST" }); S.estado = await api("/api/v/estado"); telaIAs(); avisar("Modelos verificados."); }
+    catch (er) { avisar(er.message); verificar.disabled = false; verificar.textContent = "Verificar de novo"; } } }, "Verificar de novo");
+  return h("div", {},
+    h("section", { class: "secao" }, h("h2", {}, "Modelos"),
+      h("p", { class: "custo" }, `Disponibilidade, licença e preço conferidos nas APIs públicas dos provedores${e.verificado_em ? " em " + new Date(e.verificado_em * 1000).toLocaleString("pt-BR") : ""}. `, verificar),
+      (e.avisos || []).map((a) => h("p", { class: "msg" }, a)),
+      ["texto", "quadro", "video", "voz"].map((f) => h("div", { class: "cartao", style: "margin-top:12px" }, h("h3", {}, e.finalidades[f]), e.catalogo[f].map(linhaIA)))),
+    h("section", { class: "secao" }, h("h2", {}, "Custo real por vídeo"), blocoCustos(e.custos || [])));
+}
+
+function linhaIA(o) {
+  const preco = o.unidade === "chamada" ? (o.gratis ? "grátis (com limites de uso)" : `até ${usd(o.usd, 4)} por chamada`)
+    : o.usd > 0 ? `${usd(o.usd, 3)} por ${UNIDADE[o.unidade] || o.unidade}` : "sem custo em dinheiro (créditos promocionais ou cota)";
+  return h("div", { class: "ia" },
+    h("div", {}, h("div", { class: "linha-botoes", style: "gap:8px" }, h("strong", {}, o.rotulo), h("span", { class: "custo" }, `${o.criador} · ${o.provedor}`),
+      o.ativo ? h("span", { class: "etiqueta gratis" }, "Disponível") : h("span", { class: "etiqueta erro" }, "Indisponível"),
+      o.tem_chave ? "" : h("span", { class: "etiqueta" }, "Falta " + o.chave)),
+      h("div", { class: "meta" }, h("span", {}, preco), o.duracoes && o.duracoes.length ? h("span", {}, `clipes de ${o.duracoes[0]} a ${o.duracoes[o.duracoes.length - 1]} s`) : "",
+        h("span", {}, "Modos: " + o.modos.join(", "))),
+      h("div", { class: "meta" }, h("span", { class: "custo" }, "Fonte: " + o.fonte), o.erro ? h("span", { class: "custo" }, traduz(o.erro)) : "")));
+}
+
+function blocoCustos(lista) {
+  if (!lista.length) return h("p", { class: "custo" }, "Nenhuma geração cobrada ainda. Aqui aparece o custo real de cada vídeo, para conferir a média.");
+  const media = lista.reduce((a, r) => a + r.brl, 0) / lista.length;
+  return h("div", { class: "cartao" }, h("p", {}, `Média dos últimos ${lista.length} vídeos: ${brl(media)} por vídeo.`),
+    h("table", {}, h("thead", {}, h("tr", {}, ["Vídeo", "US$", "R$", "Créditos", "Chamadas", "Refeitas", "Falhas", "Modelos"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, lista.map((r) => h("tr", {}, h("td", {}, h("a", { href: "/video/" + r.video, "data-link": true }, r.video.slice(0, 6))),
+        h("td", {}, usd(r.usd, 4)), h("td", {}, brl(r.brl)), h("td", {}, r.creditos), h("td", {}, r.chamadas), h("td", {}, r.regeneracoes), h("td", {}, r.falhas),
+        h("td", { class: "custo" }, r.modelos.join(", ")))))));
 }
 
 function blocoAdmin() {
   const w = S.estado.web;
   const recarregar = async () => { S.estado = await api("/api/v/estado"); mostrar(); };
   if (w.admin) return h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Administração"),
-    h("p", { class: "custo" }, "Você está como administrador neste navegador: pode trocar as chaves, o modo e o orçamento."),
+    h("p", { class: "custo" }, "Você está como administrador neste navegador: vê os modelos, os custos reais e pode adicionar créditos."),
     h("div", { class: "linha-botoes" }, h("button", { class: "botao", onclick: async () => { await api("/api/v/admin", { method: "DELETE" }); recarregar(); } }, "Sair da administração")));
   const token = h("input", { type: "password", autocomplete: "current-password", "aria-label": "Token do administrador", placeholder: "Token do administrador" });
   return h("form", { class: "cartao dados", style: "max-width:640px;margin-top:20px", onsubmit: async (ev) => {
@@ -632,12 +691,13 @@ function blocoAdmin() {
   h("div", { class: "linha-botoes" }, token, h("button", { class: "botao", type: "submit" }, "Entrar")));
 }
 
-function blocoConexao(p, usos) {
+function blocoConexao(p) {
   const ok = p.status && p.status.ok;
   const estado = !p.connected ? h("span", { class: "etiqueta" }, "Sem chave")
     : ok === true ? h("span", { class: "etiqueta gratis" }, "Chave validada")
       : ok === false ? h("span", { class: "etiqueta erro" }, "Chave recusada") : h("span", { class: "etiqueta cota" }, "Chave salva, não testada");
   const entrada = h("input", { type: "password", name: "chave-" + p.id, placeholder: p.placeholder || "Cole a chave da API", autocomplete: "off", "aria-label": "Chave da API de " + p.name });
+  const recarregar = async () => { S.estado = await api("/api/v/estado"); telaIAs(); };
   const form = h("form", { hidden: p.connected, onsubmit: async (ev) => {
     ev.preventDefault();
     const key = entrada.value.trim();
@@ -645,39 +705,24 @@ function blocoConexao(p, usos) {
     const botao = form.querySelector("button"); botao.disabled = true; botao.textContent = "Testando...";
     try {
       await api("/studio/api/hub/key", { method: "POST", body: { provider: p.id, key } });
-      avisar(p.name + " conectado e validado."); S.estado = await api("/api/v/estado"); telaIAs();
+      avisar(p.name + " conectado e validado."); await recarregar();
     } catch (e) {
       if (e.code === "unchecked" && confirm(`Não foi possível testar a chave agora (${e.message}). Salvar mesmo assim? Ela aparecerá como "não testada".`)) {
         await api("/studio/api/hub/key", { method: "POST", body: { provider: p.id, key, save_unchecked: true } });
-        S.estado = await api("/api/v/estado"); telaIAs();
+        await recarregar();
       } else avisar(e.message);
     } finally { botao.disabled = false; botao.textContent = "Conectar e testar"; }
   } }, entrada, h("button", { class: "botao principal", type: "submit" }, "Conectar e testar"));
   return h("div", { class: "conexao", id: "conta-" + p.id },
     h("div", {}, h("div", { class: "linha-botoes", style: "gap:8px" }, h("h3", { style: "margin:0" }, p.name), estado),
-      h("p", { class: "custo", style: "margin:4px 0 0" }, DICAS[p.id] || "", usos.length ? ` Usado para: ${usos.join(", ")}.` : ""),
+      h("p", { class: "custo", style: "margin:4px 0 0" }, DICAS[p.id] || ""),
       p.status && p.status.message && ok !== true ? h("p", { class: "custo", style: "margin:2px 0 0" }, traduz(p.status.message)) : ""),
     h("div", { class: "linha-botoes" },
       h("a", { class: "botao pequeno", href: p.key_url, target: "_blank", rel: "noopener" }, "Obter a chave"),
       p.connected ? [h("button", { class: "botao pequeno", onclick: () => { form.hidden = !form.hidden; if (!form.hidden) entrada.focus(); } }, "Trocar chave"),
-        h("button", { class: "botao pequeno", onclick: async () => { await api("/studio/api/hub/check", { method: "POST", body: { provider: p.id } }).catch((e) => avisar(e.message)); S.estado = await api("/api/v/estado"); telaIAs(); } }, "Testar de novo"),
-        h("button", { class: "botao pequeno perigo", onclick: async () => { if (!confirm("Remover a chave de " + p.name + "?")) return; await api("/studio/api/hub/key/" + p.id, { method: "DELETE" }); S.estado = await api("/api/v/estado"); telaIAs(); } }, "Remover")] : ""),
+        h("button", { class: "botao pequeno", onclick: async () => { await api("/studio/api/hub/check", { method: "POST", body: { provider: p.id } }).catch((e) => avisar(e.message)); await recarregar(); } }, "Testar de novo"),
+        h("button", { class: "botao pequeno perigo", onclick: async () => { if (!confirm("Remover a chave de " + p.name + "?")) return; await api("/studio/api/hub/key/" + p.id, { method: "DELETE" }); await recarregar(); } }, "Remover")] : ""),
     form);
-}
-
-function linhaIA(o, fin, podeMexer = true) {
-  const custo = fin === "video" ? `≈ ${usd(o.custo15)} por vídeo de 15 s` + (o.custo15_quadros > o.custo15 ? ` (${usd(o.custo15_quadros)} com cenas compostas)` : "")
-    : o.tipo === "pago" ? `≈ ${usd(o.custo15)} por vídeo` : "sem custo dentro da cota";
-  const compat = fin === "analise" ? "Lê o print (imagem)" : fin === "video" ? "Anima a imagem do produto" : fin === "voz" ? "Fala português do Brasil" : "Escreve em português";
-  return h("div", { class: "ia" },
-    h("div", {}, h("div", { class: "linha-botoes", style: "gap:8px" }, h("strong", {}, o.rotulo), h("span", { class: "custo" }, o.provedor), etiquetaTipo(o.tipo),
-      o.chave.tem ? "" : h("span", { class: "etiqueta" }, "Precisa de chave de API")),
-      h("div", { class: "meta" }, h("span", {}, "Qualidade ", estrelas(o.qualidade)), h("span", {}, "Velocidade: " + o.velocidade),
-        h("span", {}, custo), h("span", { title: o.preco_origem }, "Preço: " + o.preco_origem)),
-      h("div", { class: "meta" }, h("span", { class: o.utilizavel ? "" : "custo" }, "Disponibilidade: " + traduz(o.disponibilidade)), h("span", {}, "✓ " + compat))),
-    podeMexer ? h("div", { class: "linha-botoes" },
-      o.chave.tem ? "" : h("button", { class: "botao pequeno", onclick: () => { const b = document.getElementById("conta-" + o.provider_id); b.scrollIntoView({ behavior: "smooth", block: "center" }); const i = b.querySelector("input"); if (i) i.focus({ preventScroll: true }); } }, "Conectar e testar"),
-      h("a", { class: "botao pequeno", href: o.obter_chave, target: "_blank", rel: "noopener" }, "Obter a chave")) : "");
 }
 
 // ── Configurações ───────────────────────────────────────────────────────────────────────
@@ -686,28 +731,31 @@ function telaConfig() {
   if (w && !w.admin) return tela.replaceChildren(h("h1", {}, "Configurações"),
     h("div", { class: "cartao dados", style: "max-width:640px" }, h("h2", {}, "Como este site funciona"),
       h("ul", { class: "lista" },
+        h("li", {}, saldoTexto() + ". Cada etapa mostra quantos créditos usa, no máximo, antes de gerar."),
+        h("li", {}, "Se uma geração falhar, os créditos dela não são cobrados."),
         h("li", {}, `Seus vídeos ficam guardados por ${w.ttl_horas} horas neste navegador. Baixe o MP4 antes disso.`),
-        h("li", {}, `Até ${w.max_videos} vídeos por vez. Ninguém mais vê os seus vídeos.`),
-        h("li", {}, `Limite de ${usd(w.limite_video)} em IA por vídeo e ${usd(w.limite_sessao)} por dia.`),
-        h("li", {}, `Seu uso hoje: ${usd(w.gastos.sessao)} de ${usd(w.limite_sessao)}.`))),
+        h("li", {}, `Até ${w.max_videos} vídeos por vez. Ninguém mais vê os seus vídeos.`))),
     w.tem_admin ? blocoAdmin() : "");
-  const orc = h("input", { type: "number", min: "0", max: "100", step: "0.5", value: c.orcamento, id: "orc" });
-  const modo = h("select", { id: "modo" }, Object.entries(S.estado.modos).map(([m, n]) => h("option", { value: m, selected: m === c.modo }, n)));
+  const modo = h("select", { id: "modo" }, Object.entries(S.estado.modos).map(([m, x]) => h("option", { value: m, selected: m === c.modo }, x.nome)));
   const voz = h("select", { id: "voz" }, h("option", { value: "feminina", selected: c.voz === "feminina" }, "Feminina"), h("option", { value: "masculina", selected: c.voz === "masculina" }, "Masculina"));
   const amb = h("input", { type: "checkbox", id: "amb", checked: c.som_ambiente });
+  const qtd = h("input", { type: "number", min: "1", max: "100000", step: "1", value: "100", id: "qtd", "aria-label": "Créditos" });
   tela.replaceChildren(h("h1", {}, "Configurações"),
     h("div", { class: "cartao dados", style: "max-width:640px" },
-      h("label", { class: "campo" }, "Modo automático padrão", modo),
-      h("label", { class: "campo" }, "Orçamento máximo por vídeo (US$)", orc, h("span", { class: "custo" }, w ? `O app escolhe modelos que caibam neste valor (no máximo ${usd(w.limite_video)}, o teto do servidor).` : "O app escolhe modelos que caibam neste valor. Antes de cobrar, ele sempre pede confirmação.")),
+      h("label", { class: "campo" }, "Qualidade padrão", modo, h("span", { class: "custo" }, "Pode ser trocada em cada vídeo. Antes de cobrar, o app sempre pede confirmação.")),
       h("label", { class: "campo" }, "Voz padrão da narração", voz),
       h("label", { style: "display:flex;gap:10px;align-items:center" }, amb, "Manter o som ambiente das cenas, baixinho, por baixo da narração"),
       h("div", { class: "linha-botoes" }, h("button", { class: "botao principal", onclick: async () => {
-        try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: modo.value, orcamento: Number(orc.value), voz: voz.value, som_ambiente: amb.checked } }); avisar("Configurações salvas."); }
+        try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: modo.value, voz: voz.value, som_ambiente: amb.checked } }); avisar("Configurações salvas."); }
         catch (e) { avisar(e.message); } } }, "Salvar"))),
-    w ? h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Limites do servidor"),
-      h("p", { class: "custo" }, "Definidos nas variáveis de ambiente do servidor."),
-      h("ul", { class: "lista" }, h("li", {}, `Por vídeo: ${usd(w.limite_video)}`), h("li", {}, `Por visitante por dia: ${usd(w.limite_sessao)}`),
-        h("li", {}, `Do site por dia: ${usd(w.limite_dia)} (usado hoje: ${usd(w.gastos.site)})`), h("li", {}, `Arquivos guardados por ${w.ttl_horas} horas`))) : "",
+    w ? h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Créditos e limites"),
+      h("p", {}, saldoTexto() + "."),
+      h("form", { class: "linha-botoes", onsubmit: async (ev) => {
+        ev.preventDefault();
+        try { await api("/api/v/creditos", { method: "POST", body: { creditos: Number(qtd.value) } }); S.estado = await api("/api/v/estado"); telaConfig(); avisar("Créditos adicionados."); }
+        catch (e) { avisar(e.message); } } }, qtd, h("button", { class: "botao", type: "submit" }, "Adicionar créditos a este navegador")),
+      h("ul", { class: "lista" }, h("li", {}, `Gasto do site com IAs hoje: ${usd(w.gasto_site)} de ${usd(w.limite_dia)}`),
+        h("li", {}, `Arquivos guardados por ${w.ttl_horas} horas`))) : "",
     w ? blocoAdmin() : "",
     w ? "" : h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
       h("h2", {}, "Arquivos"),
