@@ -92,6 +92,17 @@ class Vozes(unittest.TestCase):
         self.assertEqual(vozes.pode_produzir("clara", simulado=True, desenvolvimento_autorizado=True), "")
         self.assertEqual(vozes.modelo_de("clara"), "gemini-tts")
 
+    def test_pedido_elevenlabs_vai_em_portugues_com_a_voz_exata(self):
+        import ias
+        # esquema do Eleven v4 Turbo no fal (text obrigatório, voice e language_code livres), como ias.verificar o lê
+        esq = {"campos": {"text": {"tipos": ["string"]}, "voice": {"tipos": ["string"], "default": "Rachel"},
+                          "language_code": {"tipos": ["string"]}}, "obrigatorios": ["text"]}
+        for vid in ("julia", "sara", "gui", "bruno"):
+            pedido = ias.pedido_voz(esq, vozes.FRASE, vozes.VOZES[vid]["voz"])
+            self.assertEqual(pedido, {"text": vozes.FRASE, "voice": vozes.VOZES[vid]["voz"], "language_code": "pt"})
+        self.assertEqual({vozes.VOZES[v]["genero"] for v in ("julia", "sara")}, {"feminina"})
+        self.assertEqual({vozes.VOZES[v]["genero"] for v in ("gui", "bruno")}, {"masculina"})
+
 
 if __name__ == "__main__":
     unittest.main()

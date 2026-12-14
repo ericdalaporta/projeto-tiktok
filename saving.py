@@ -1,4 +1,4 @@
-"""Copy results into the library."""
+"""Guarda na pasta do app o resultado de um provedor (arquivo ou link baixado)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ from urllib.parse import urlparse
 import httpx
 
 import library
-from providers import Provider, ProviderError
+from providers import ProviderError
 from providers.base import Output
 
 log = logging.getLogger("open-higgsfield")
-_collecting: dict[str, asyncio.Lock] = {}
 
 
 MAX_DOWNLOAD = 400 * 1024 * 1024      # a result bigger than this is refused (no provider here makes files this big)
@@ -55,39 +54,3 @@ async def keep(output: Output, fallback_ext: str, strict: bool = False) -> str:
     ext = Path(urlparse(output.url).path).suffix.lstrip(".").lower()
     return library.save_file(content, kind, ext if re.fullmatch(r"[a-z0-9]{2,5}", ext) else fallback_ext)
 
-
-async def collect_video(provider: Provider, key: str, job_id: str) -> dict:
-    """Ask the provider about a video job and save what finished. Returns what the page shows."""
-    async with _collecting.setdefault(job_id, asyncio.Lock()):
-        creation = library.creation_by_job(provider.id, job_id)
-        if creation and creation["media"]:
-            return {"id": job_id, "status": "completed", "data": [{"url": u} for u in creation["media"]]}
-        ask = {"lip_sync": provider.lipsync_status, "face_swap": provider.face_swap_status}.get(
-            creation["tool"] if creation else "", provider.video_status)
-        status = await ask(key, job_id)
-        if status.state == "failed":
-            if creation:
-                library.finish_creation(creation["id"], error=status.error or "Generation failed")
-            return {"id": job_id, "status": "failed", "error": status.error}
-        if status.state == "done":
-            urls = [await keep(o, "mp4") for o in status.outputs]
-            if creation:
-                library.finish_creation(creation["id"], media=urls)
-            return {"id": job_id, "status": "completed", "data": [{"url": u} for u in urls], **status.extra}
-        return {"id": job_id, "status": "queued", **status.extra}
-
-
-async def publish_local(provider: Provider, key: str, value, cache: dict):
-    """Swap this app's own `/files/...` links in a request for links the provider's models can read."""
-    if isinstance(value, dict):
-        return {k: await publish_local(provider, key, v, cache) for k, v in value.items()}
-    if isinstance(value, list):
-        return [await publish_local(provider, key, v, cache) for v in value]
-    if isinstance(value, str) and re.match(r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?)?/files/", value):
-        if value not in cache:
-            path = library.file_path(value)
-            if not path:
-                raise ProviderError("A reference file is no longer in your library. Add it again.", 400)
-            cache[value] = await provider.publish_file(key, path, library.content_type_of(path))
-        return cache[value]
-    return value

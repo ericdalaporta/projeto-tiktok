@@ -105,6 +105,7 @@ Leitura:
 - **Pro e Premium** dão prejuízo com uso total.
 - Um aumento de 25% no preço do provedor já deixa o Essencial negativo no uso máximo.
 - Tudo depende de três números que só o piloto mede: a qualidade dos modelos baratos, a taxa de refação real e o uso médio.
+- Depois do piloto, o simulador aceita o custo medido por tentativa (`video_medido_usd`, `voz_medida_usd`) e a refação observada. O laboratório calcula esses valores no razão real ("Simular com o medido") e o resultado diz de onde veio cada custo. Os preços dos planos não mudam com base só em estimativa.
 
 Com qualidade insuficiente nos modelos baratos (o próximo degrau é Wan 2.2 ou Hailuo, ≈ US$ 0,41 por anúncio), nenhum plano de 60 vídeos se sustenta nesses preços. Seria preciso reduzir a franquia (por exemplo, 20–30 vídeos) ou subir o preço.
 
@@ -136,14 +137,14 @@ Com qualidade insuficiente nos modelos baratos (o próximo degrau é Wan 2.2 ou 
   - a pronúncia das vozes ElevenLabs em português;
   - marca d'água e latência;
   - a duração real do Wan 2.2 Turbo;
-  - o mínimo de recarga do fal (US$ 5 é dado de terceiros);
+  - o mínimo de recarga da sua conta fal (o guia oficial cita US$ 1; a FAQ não cita mínimo; confirmar no painel);
   - impostos e taxas reais de um meio de pagamento brasileiro;
   - uso médio e refação.
 
 ## 8. Como verificar
 
 ```
-python -m unittest discover -s tests                         # com o ffmpeg no PATH (242 testes)
+python -m unittest discover -s tests                         # com o ffmpeg no PATH
 <venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente, 12 passos
 <venv com playwright>/python tests/e2e/fluxo.py <python do app> 8799     # estúdio técnico
 python docs/pesquisa/precos_fal.py                           # confere preços e licenças de novo (só leitura)

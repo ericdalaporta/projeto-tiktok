@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 import zlib
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -274,6 +275,126 @@ class Recusas(Base):
         self.assertEqual(self.cliente("GET", "/api/c/anuncios/" + "a" * 32).status_code, 404)
 
 
+class Piloto(Base):
+    """O piloto real do fal: os três modelos baratos, 10 s gerados por anúncio, cabe em ~US$ 2, travado por padrão e
+    com a mesma foto, roteiro, instruções e voz para todos os modelos."""
+
+    def test_configuracao_e_estimativa(self):
+        import piloto
+        import planos
+        import registro
+        self.assertEqual(piloto.MODELOS, ["tbc/mischief-1/image-to-video@480p",
+                                          "fal-ai/longcat-video/distilled/image-to-video/480p",
+                                          "fal-ai/longcat-video/distilled/image-to-video/720p"])
+        p = piloto.plano_de_teste()
+        self.assertEqual((p["duracao_s"], p["min_generativo_s"], p["voz_modelo"]),
+                         (15, 10, "elevenlabs/tts/eleven-v4-turbo"))
+        por_cena = p["duracao_s"] / planos.cenas(p)
+        for mid in piloto.MODELOS:
+            self.assertTrue(planos.custo_previsto(p, mid)["total_usd"].is_finite(), mid)
+            self.assertGreaterEqual(registro.cobertura(mid, por_cena + 0.6 - 1.2) * planos.cenas(p), 10, mid)
+        e = piloto.estimativa()
+        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "narração"), 1)       # paga uma vez
+        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "anúncio"), 3)
+        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "prévia de voz"), 4)
+        self.assertTrue(e["cabe_no_alvo"])
+        self.assertLessEqual(float(e["teto_usd"]), 2.0)
+        self.assertEqual(e["deposito_minimo_usd"], "1")
+        self.assertIn("minimum top-up is $1", e["deposito_fonte"])
+        self.assertIn("painel", e["deposito_fonte"])                      # documentação, não a regra da conta
+
+    def test_travado_por_padrao_nao_reserva_nada(self):
+        import piloto
+        teto = piloto.estimativa()["teto_brl"]
+        with patch.dict(os.environ, {"PILOTO_AUTORIZADO": "1"}):          # só a autorização não basta
+            r = self.c.post("/api/lab/piloto/executar", json={"confirmacao": teto, "foto": self.foto()})
+        self.assertEqual(r.status_code, 403, r.text)
+        self.assertIn("Piloto travado", r.json()["error"]["message"])
+        self.assertNotIn("piloto", criador._running)
+        self.assertEqual(self.lab("GET", "/api/lab/painel")["financeiro"]["pedidos"], [])
+
+    def _projetos(self, n: int) -> list[dict]:
+        itens = []
+        for k in range(n):
+            v = criador.novo(self.foto())
+            criador.salvar(v)
+            itens.append({"video": v["id"], "pedido": f"ped-{k}"})
+        return itens
+
+    def test_primeiro_prepara_e_os_outros_usam_o_mesmo(self):
+        itens, chamadas = self._projetos(3), []
+
+        async def produzir(vid, pedido, cookies, preparo=None):
+            v = criador.carregar(vid)
+            chamadas.append((vid, preparo is not None, v.get("roteiro"), v.get("narracao")))
+            if preparo:
+                v.update(produto={**v["produto"], "nome": "Garrafa"}, analise={"modelo": "m"},
+                         roteiro={"cenas": [{"narracao": "Fala um."}, {"narracao": "Fala dois."}]},
+                         narracao={"url": "/files/" + "a" * 32 + ".mp3", "dur": 14.0, "sig": "s"})
+                criador.salvar(v)
+                preparo(v)
+                v["roteiro"]["cenas"][0]["clipe"] = {"url": "so-do-primeiro"}  # cenas não passam para os outros
+                criador.salvar(v)
+        with patch.object(comercial, "produzir", produzir):
+            criador._running["piloto"] = None
+            asyncio.run(comercial.produzir_piloto(itens, {}))
+        self.assertEqual([c[1] for c in chamadas], [True, False, False])
+        self.assertIsNone(chamadas[0][2])
+        for vid, _, roteiro, narracao in chamadas[1:]:
+            self.assertEqual(roteiro, {"cenas": [{"narracao": "Fala um."}, {"narracao": "Fala dois."}]})
+            self.assertEqual(narracao["url"], "/files/" + "a" * 32 + ".mp3")
+            v = criador.carregar(vid)
+            self.assertEqual((v["produto"]["nome"], v["preparo_de"]), ("Garrafa", itens[0]["video"]))
+        self.assertNotIn("piloto", criador._running)
+
+    def test_medicoes_do_piloto_vem_so_do_razao_real(self):
+        import laboratorio
+        import piloto
+        financeiro.definir("teto_mensal_micro", str(financeiro.usd_micro("5")))
+        cid = financeiro.criar_cliente("Piloto do laboratório", simulado=False)["id"]
+        financeiro.definir("piloto_cliente", cid)
+        financeiro.pagar_simulado(cid, {**piloto.plano_de_teste(), "preco_centavos": 0, "videos_mes": 6}, "p-1")
+        mid = piloto.MODELOS[1]
+        ok, ruim = (criador.novo(self.foto()) for _ in range(2))
+        for v in (ok, ruim):
+            v["producao"] = {"forcado": mid}
+        ok["roteiro"] = {"cenas": [{"clipe": {"url": "/files/a.mp4", "arquivo": False}},
+                                   {"clipe": {"url": "/files/b.mp4", "arquivo": False}}, {"tipo": "foto"}]}
+        for v in (ok, ruim):
+            criador.salvar(v)
+        p1 = financeiro.reservar_pedido(cid, ok["id"], "k1", financeiro.usd_micro("0.4"), False)["id"]
+        p2 = financeiro.reservar_pedido(cid, ruim["id"], "k2", financeiro.usd_micro("0.4"), False)["id"]
+        for pid, etapa, usd, sim in ((p1, "narracao", "0.012", False), (p1, "cena", "0.025", False),
+                                     (p1, "cena", "0.025", False), (p1, "cena", "0.025", False),   # 1 refeita
+                                     (p1, "cena", "9", True),                                        # simulado: fora
+                                     (p2, "cena", "0.025", False)):                                  # pedido que falhou
+            financeiro.registrar_gasto(pid, cid, etapa, "fal", mid, financeiro.usd_micro(usd), "tabela", sim)
+        financeiro.concluir_pedido(p1)
+        financeiro.falhar_pedido(p2, "teste")
+        [m] = laboratorio.medicoes_piloto()
+        self.assertEqual((m["modelo"], m["entregues"], m["falhas"], m["cenas_cobradas"], m["cenas_ia"]),
+                         (mid, 1, 1, 4, 2))
+        e = m["entrada_simulador"]
+        self.assertEqual(e["taxa_refacao"], "1.00")                      # 4 cobradas para 2 cenas usadas
+        self.assertEqual(Decimal(e["video_medido_usd"]), Decimal("0.05"))  # 0,025 por cena × 2 cenas
+        self.assertEqual(Decimal(e["voz_medida_usd"]), Decimal("0.006"))   # narração única ÷ 2 anúncios
+        r = self.lab("POST", "/api/lab/simular", json=e)
+        self.assertEqual(r["anuncio"]["fonte_video"], "medido no piloto")
+
+    def test_preparacao_que_falha_encerra_os_outros_sem_gerar(self):
+        itens, chamadas, falhas = self._projetos(3), [], []
+
+        async def produzir(vid, pedido, cookies, preparo=None):
+            chamadas.append(vid)                              # a leitura falhou: o preparo nunca é chamado
+        with patch.object(comercial, "produzir", produzir), \
+                patch.object(financeiro, "falhar_pedido", lambda pid, motivo: falhas.append((pid, motivo))):
+            asyncio.run(comercial.produzir_piloto(itens, {}))
+        self.assertEqual(chamadas, [itens[0]["video"]])
+        self.assertEqual([f[0] for f in falhas], ["ped-1", "ped-2"])
+        for item in itens[1:]:
+            self.assertEqual(criador.carregar(item["video"])["job"]["erro"], comercial.FALHOU)
+
+
 class Fatos(unittest.TestCase):
     """O que a IA viu, o que o vendedor informou e o que foi só deduzido ficam separados."""
     DADOS = {"e_produto": True, "nome": "Garrafa", "preco": "R$ 10,00", "categoria": "garrafa térmica",
@@ -330,6 +451,34 @@ class Separacao(Base):
     def test_site_publico_nao_tem_area_nova_nem_laboratorio(self):
         with patch.object(hospedagem, "ATIVO", True):
             self.assertFalse(laboratorio_permitido(self.c))
+
+    def test_ferramentas_retiradas_do_open_higgsfield_nao_respondem(self):
+        """Troca de rosto, sincronização labial, trocador de voz, música, influenciador, estúdios de anúncios,
+        marketing, shorts e faceless, recortes, Vibe Motion, fluxos, modelos locais e a biblioteca genérica."""
+        gets = ["/studio", "/studio/apps", "/studio/create/image", "/studio/library", "/studio/tiktok-shop",
+                "/studio/tools", "/studio/tools/face-swap", "/studio/agent", "/studio/influencer", "/studio/vibe-motion",
+                "/studio/clipping", "/studio/workflows", "/studio/mcp-cli", "/settings", "/ads-studio",
+                "/marketing-studio", "/shorts-studio", "/faceless-studio", "/oh.py", "/samples/shorts-preset-1.mp4",
+                "/studio/api/catalog", "/studio/api/providers", "/studio/api/history", "/studio/api/workflows",
+                "/studio/api/uploads", "/studio/api/folders", "/studio/api/voices", "/studio/api/music/options",
+                "/studio/api/local/models/wan", "/studio/api/hub/chat-models", "/js/face-swap.js", "/pages/home.html",
+                "/index.html", "/base.css"]
+        posts = ["/studio/api/generate/image", "/studio/api/generate/video", "/studio/api/generate/lipsync",
+                 "/studio/api/generate/face-swap", "/studio/api/generate/ai-influencer", "/studio/api/pet-lipsync/tts",
+                 "/studio/api/voice-changer/convert", "/studio/api/music/generate", "/studio/api/ads/generate",
+                 "/studio/api/marketing/generate", "/studio/api/shorts/generate", "/studio/api/faceless/channels",
+                 "/studio/api/clipping/jobs", "/studio/api/vibe/generate", "/studio/api/local/engine/install",
+                 "/studio/api/key", "/studio/api/hub/default", "/studio/api/uploads"]
+        for caminho in gets:
+            self.assertEqual(self.c.get(caminho).status_code, 404, caminho)
+        for caminho in posts:
+            self.assertIn(self.c.post(caminho, json={}).status_code, (404, 405), caminho)
+        # as conexões das chaves (usadas pelo estúdio técnico) continuam; chamá-las buscaria listas na rede
+        import hub_routes
+        rotas = {(m, r.path) for r in hub_routes.router.routes for m in r.methods}
+        self.assertEqual(rotas, {("GET", "/studio/api/hub"), ("POST", "/studio/api/hub/key"),
+                                 ("POST", "/studio/api/hub/check"), ("DELETE", "/studio/api/hub/key/{provider_id}")})
+        self.assertEqual(self.c.get("/laboratorio/estudio/configuracoes").status_code, 200)
 
     def test_paginas_do_cliente_e_enderecos_antigos(self):
         for caminho in ("/", "/criar", "/meus-videos", "/meu-plano", "/minha-conta", "/anuncio/" + "b" * 32):

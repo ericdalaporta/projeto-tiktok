@@ -17,7 +17,6 @@ gera a mais do que a cena usa é descartado, mas é cobrado, e entra na conta.
 from __future__ import annotations
 
 import json
-import math
 import os
 import time
 from decimal import ROUND_CEILING, Decimal

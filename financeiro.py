@@ -420,6 +420,10 @@ def pedidos_do_cliente(cid: str) -> list[dict]:
     return _ler("SELECT * FROM pedidos WHERE cliente = ? ORDER BY criado DESC", (cid,))
 
 
+def gastos_do_pedido(pid: str) -> list[dict]:
+    return _ler("SELECT * FROM gastos WHERE pedido = ? ORDER BY id", (pid,))
+
+
 # ── saldo do provedor (só leitura) ────────────────────────────────────────────────────────
 def registrar_saldo(provedor: str, valor: str, unidade: str, fonte: str, agora: Optional[float] = None) -> None:
     with transacao() as con:

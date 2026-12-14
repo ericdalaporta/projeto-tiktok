@@ -24,12 +24,21 @@ D = Decimal
 COTACAO_REF = D(os.environ.get("COTACAO_USD_BRL", "5.40"))
 SPREAD_CARTAO = D("0.035")          # IOF de compra internacional no cartão (3,5%), sem contar o spread do banco
 ORCAMENTO_BRL = (D("10"), D("15"))
-MODELOS = ["fal-ai/longcat-video/distilled/image-to-video/480p", "fal-ai/longcat-video/distilled/image-to-video/720p",
-           "tbc/mischief-1/image-to-video", "fal-ai/minimax/hailuo-02-fast/image-to-video"]
-VOZES = ["julia", "gui", "sara", "bruno"]           # 4 vozes ElevenLabs para comparar com a mesma frase
+ALVO_USD = D("2")                   # o menor piloto útil deve caber em cerca de US$ 2
+# os três modelos baratos primeiro (os caros só depois que estes forem avaliados)
+MODELOS = ["tbc/mischief-1/image-to-video@480p", "fal-ai/longcat-video/distilled/image-to-video/480p",
+           "fal-ai/longcat-video/distilled/image-to-video/720p"]
+# 2 femininas e 2 masculinas de estilos opostos, para ouvir o contraste com a mesma frase em pt-BR
+VOZES = ["julia", "sara", "gui", "bruno"]
+VOZ_DO_ANUNCIO = "julia"            # a narração dos anúncios (paga uma vez e copiada para os três modelos)
 ANUNCIO_S = 15
 MIN_GERADO_S = 10
-DEPOSITO_MINIMO_USD = D("5")        # informado por terceiros; o fal não publica o mínimo: confirmar no painel
+# Guia oficial do fal ("How to generate AI videos with an API", atualizado em 18/10/2026): "the minimum top-up is $1".
+# É documentação geral, não o que a sua conta pede: o painel de cobrança pode exigir outro valor.
+DEPOSITO_MINIMO_USD = D("1")
+DEPOSITO_FONTE = ("guia oficial do fal (fal.ai/learn/tools/how-to-generate-ai-videos-with-an-api, atualizado em "
+                  "18/10/2026): \"the minimum top-up is $1\". A FAQ de cobrança do fal não cita mínimo. Confirme no "
+                  "painel de cobrança da sua conta antes de depositar.")
 
 
 def plano_de_teste() -> dict:
@@ -40,16 +49,22 @@ def plano_de_teste() -> dict:
 
 
 def estimativa() -> dict:
-    """Custo previsto do piloto inteiro, item a item, com refação de 1 cena por anúncio."""
+    """Custo previsto do piloto inteiro, item a item: uma narração (copiada para os três anúncios), as cenas de cada
+    modelo com 1 cena refeita, e as prévias de voz. Texto só em modelo gratuito (US$ 0)."""
     p = plano_de_teste()
     itens = []
     total = D(0)
+    narr = registro.custo_voz(registro.VOZ_PADRAO, planos.caracteres_previstos(p))
+    itens.append({"tipo": "narração", "modelo": "Eleven v4 Turbo", "id": VOZ_DO_ANUNCIO, "usd": str(narr),
+                  "detalhe": f"uma vez ({planos.caracteres_previstos(p)} caracteres no máximo), usada nos três anúncios"})
+    total += narr
     for mid in MODELOS:
         c = planos.custo_previsto(p, mid)
         cena = registro.custo_clipe(mid, ANUNCIO_S / planos.cenas(p) + 0.6)["usd"]
-        usd = c["total_usd"] + cena                # um anúncio completo + uma cena refeita
-        itens.append({"tipo": "anúncio", "modelo": registro.VIDEO[mid]["nome"], "id": mid, "usd": str(usd.quantize(D("0.0001"))),
-                      "detalhe": f"{planos.cenas(p)} cenas de IA, voz Eleven v4 Turbo, 1 cena refeita"})
+        usd = c["video_usd"] + cena                # as cenas de um anúncio completo + uma cena refeita
+        itens.append({"tipo": "anúncio", "modelo": registro.VIDEO[mid]["nome"], "id": mid,
+                      "usd": str(usd.quantize(D("0.0001"))),
+                      "detalhe": f"{planos.cenas(p)} cenas de IA (pior caso: cada cena inteira), 1 cena refeita"})
         total += usd
     for v in VOZES:
         usd = registro.custo_voz(registro.VOZ_PADRAO, 80)
@@ -60,21 +75,24 @@ def estimativa() -> dict:
     deposito_brl = (DEPOSITO_MINIMO_USD * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
     return {"itens": itens, "total_usd": str(total.quantize(D("0.0001"))), "teto_usd": str(usd_teto.quantize(D("0.0001"))),
             "teto_brl": str(brl), "faixa_autorizavel_brl": [str(x) for x in ORCAMENTO_BRL],
-            "cabe_na_faixa": brl <= ORCAMENTO_BRL[1],
+            "cabe_na_faixa": brl <= ORCAMENTO_BRL[1], "alvo_usd": str(ALVO_USD), "cabe_no_alvo": usd_teto <= ALVO_USD,
             "deposito_minimo_usd": str(DEPOSITO_MINIMO_USD), "deposito_minimo_brl": str(deposito_brl),
-            "deposito_fonte": "valor citado por terceiros; o fal não publica o mínimo de recarga. Confirme no painel "
-                              "de cobrança antes de depositar.",
+            "deposito_fonte": DEPOSITO_FONTE,
             "cotacao": str(COTACAO_REF), "iof": str(SPREAD_CARTAO)}
 
 
 SEQUENCIA = [
     "Criar a conta no fal.ai e gerar uma chave com permissão de inferência (sem cartão salvo, sem recarga automática).",
-    "Depositar o mínimo que o painel pedir (estimativa: US$ 5, cerca de R$ 28 com IOF) e colocar FAL_KEY no .env.",
+    "Depositar o mínimo que o painel pedir e que cubra o piloto (cerca de US$ 2; o guia do fal cita mínimo de US$ 1) "
+    "e colocar FAL_KEY no .env.",
     "No laboratório: ler o saldo da conta (consulta gratuita) e conferir os preços de novo (precos_fal.py).",
     "Escolher uma foto de produto real e comercialmente utilizável (ex.: o módulo de memória do anúncio aprovado).",
     "Definir o teto mensal de gasto real igual ao orçamento do piloto (R$ 10–15) e PILOTO_AUTORIZADO=1.",
-    "Gerar as 4 prévias de voz (mesma frase) e ouvir no laboratório; aprovar as que soarem naturais.",
-    "Executar 1 anúncio de 15 s por modelo (mesma foto, mesmo roteiro, mesma voz), todos com 10 s gerados.",
+    "Gerar as 4 prévias de voz (Júlia, Sara, Gui e Bruno, mesma frase) e ouvir no laboratório; aprovar as naturais.",
+    "Executar 1 anúncio de 15 s por modelo, um de cada vez: o primeiro lê a foto, escreve o roteiro e grava a narração; "
+    "os outros usam exatamente o mesmo (foto, roteiro, instruções e voz). Cada um com pelo menos 10 s gerados.",
+    "Se sobrar saldo, repetir uma vez com um segundo produto de outro tipo (ex.: embalagem com texto ou peça com "
+    "conectores): a mesma configuração, outro teto de cerca de US$ 0,58. O piloto cabe em duas rodadas por mês.",
     "Avaliar lado a lado no laboratório: realismo, fidelidade, movimento, nitidez, apelo e preferência.",
     "Registrar o custo real de cada anúncio (o razão mostra por chamada) e comparar com a estimativa.",
     "Aprovar para produção só o que passou; recalcular o simulador com o custo real e a taxa de refação medida.",

@@ -24,7 +24,6 @@ import criador
 import financeiro
 import hospedagem
 import ias
-import library
 import planos
 import piloto
 import registro
@@ -128,7 +127,8 @@ async def painel(request: Request):
             "config": {"producao_simulada": comercial.simulado(), "vozes_desenvolvimento": comercial.vozes_dev(),
                        "teto_mensal_usd": financeiro.micro_em_usd(financeiro.teto_mensal_micro())},
             "piloto": piloto.resumo(financeiro.teto_mensal_micro(), saldo, bool(ias.chave_de(cookies, "fal"))),
-            "anuncios": _anuncios(), "conferido": registro.CONFERIDO, "simulador_padrao": simulador.PADRAO}
+            "anuncios": _anuncios(), "conferido": registro.CONFERIDO, "simulador_padrao": simulador.PADRAO,
+            "medicoes_piloto": medicoes_piloto()}
 
 
 def _anuncios() -> list[dict]:
@@ -154,6 +154,54 @@ def _anuncios() -> list[dict]:
                     "gasto_micro": financeiro.gasto_do_pedido(ped["id"]) if ped else 0,
                     "erro_interno": (v.get("job") or {}).get("erro_interno") or "", "cenas": cenas,
                     "avaliacao": v.get("avaliacao_dono")})
+    return out
+
+
+def medicoes_piloto() -> list[dict]:
+    """O que o piloto mediu de verdade, por modelo, já no formato do simulador. Só gastos reais do razão (nunca
+    simulados). Refação observada = cenas cobradas ÷ cenas de IA nos anúncios entregues − 1 (inclui pedidos que
+    falharam: o que se gastou neles também é desperdício). Custo de uma tentativa = custo médio por cena cobrada ×
+    cenas de IA de um anúncio entregue. A narração do piloto é paga uma vez e dividida pelos anúncios da rodada."""
+    cid = financeiro.config("piloto_cliente", "")
+    if not cid:
+        return []
+    por: dict[str, dict] = {}
+    narracao_micro, pedidos_reais = 0, 0
+    for ped in financeiro.pedidos_do_cliente(cid):
+        if ped["simulado"]:
+            continue
+        try:
+            v = criador.carregar(ped["video"])
+        except Exception:                                  # noqa: BLE001 — projeto apagado: só o razão conta
+            v = {}
+        mid = (v.get("producao") or {}).get("forcado") or "?"
+        reais = [g for g in financeiro.gastos_do_pedido(ped["id"]) if not g["simulado"]]
+        pedidos_reais += 1
+        narracao_micro += sum(g["usd_micro"] for g in reais if g["etapa"] == "narracao")
+        m = por.setdefault(mid, {"cenas_cobradas": 0, "video_micro": 0, "entregues": 0, "falhas": 0, "cenas_ia": 0})
+        cenas = [g for g in reais if g["etapa"] == "cena"]
+        m["cenas_cobradas"] += len(cenas)
+        m["video_micro"] += sum(g["usd_micro"] for g in cenas)
+        if ped["estado"] == "entregue":
+            m["entregues"] += 1
+            m["cenas_ia"] += sum(1 for c in (v.get("roteiro") or {}).get("cenas") or []
+                                 if (c.get("clipe") or {}).get("url") and not c["clipe"].get("arquivo")
+                                 and not c["clipe"].get("simulado"))
+        elif ped["estado"] == "falhou":
+            m["falhas"] += 1
+    voz_usd = financeiro.micro_em_usd(narracao_micro // max(1, pedidos_reais)) if narracao_micro else ""
+    out = []
+    for mid, m in por.items():
+        pronto = m["entregues"] > 0 and m["cenas_ia"] > 0 and m["cenas_cobradas"] > 0
+        por_cena = m["video_micro"] / m["cenas_cobradas"] if m["cenas_cobradas"] else 0
+        tentativa = int(round(por_cena * m["cenas_ia"] / m["entregues"])) if pronto else 0
+        refacao = max(0.0, m["cenas_cobradas"] / m["cenas_ia"] - 1) if pronto else None
+        out.append({"modelo": mid, "nome": (registro.VIDEO.get(mid) or {}).get("nome", mid), **m,
+                    "gasto_video_usd": financeiro.micro_em_usd(m["video_micro"]),
+                    "suficiente": pronto,
+                    "entrada_simulador": {"modelo_video": mid, "video_medido_usd": financeiro.micro_em_usd(tentativa),
+                                          "voz_medida_usd": voz_usd, "taxa_refacao": f"{refacao:.2f}"}
+                    if pronto and mid in registro.VIDEO else None})
     return out
 
 
@@ -378,6 +426,8 @@ async def executar_piloto(request: Request):
     r = piloto.resumo(financeiro.teto_mensal_micro(), financeiro.ultimo_saldo("fal"), bool(ias.chave_de(cookies, "fal")))
     if not r["liberado"]:
         return error(403, "Piloto travado: " + "; ".join(t["trava"] for t in r["travas"] if not t["ok"]) + ".")
+    if "piloto" in criador._running:
+        return error(409, "O piloto já está rodando.")
     if str(body.get("confirmacao") or "").strip().replace(",", ".") != r["estimativa"]["teto_brl"]:
         return error(402, f"Digite {r['estimativa']['teto_brl']} para confirmar o orçamento do piloto.")
     foto = str(body.get("foto") or "")
@@ -406,8 +456,11 @@ async def executar_piloto(request: Request):
         ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
                                          json.dumps(prod["config"]))
         v["pedido"] = ped["id"]
+        v["job"] = {"rodando": True, "etapa": "fila", "mensagem": "Na fila do piloto"}
         criador.salvar(v)
         criador._dono[v["id"]] = ""
-        criador._iniciar(v["id"], comercial.produzir(v["id"], ped["id"], cookies))
-        criados.append({"modelo": mid, "video": v["id"]})
-    return {"ok": True, "anuncios": criados}
+        criados.append({"modelo": mid, "video": v["id"], "pedido": ped["id"]})
+    fila = [c for c in criados if c.get("video")]
+    if fila:                     # um anúncio por vez; o primeiro prepara leitura, roteiro e narração para todos
+        criador._iniciar("piloto", comercial.produzir_piloto(fila, cookies))
+    return {"ok": True, "anuncios": [{k: x for k, x in c.items() if k != "pedido"} for c in criados]}

@@ -1,7 +1,9 @@
 """Simulador comercial das assinaturas: quanto custa um anúncio que dá certo e se o plano se sustenta.
 
-Tudo em Decimal (nada de float em dinheiro). As premissas são explícitas e editáveis no laboratório; nenhuma é
-dado medido: a taxa de refação, o uso médio da franquia e os custos fixos são hipóteses até o piloto real.
+Tudo em Decimal (nada de float em dinheiro). As premissas são explícitas e editáveis no laboratório. Até o piloto
+real, a taxa de refação, o uso médio da franquia e os custos fixos são hipóteses e o custo vem da tabela de preços.
+Depois do piloto, `video_medido_usd` e `voz_medida_usd` (custo real de UMA tentativa completa do anúncio, lido no
+razão) substituem a tabela, e `taxa_refacao` recebe a refação observada; o resultado diz de onde veio cada custo.
 
 Contas:
   custo de um anúncio que deu certo (US$) = (vídeo + voz + texto) × (1 + taxa de refação)
@@ -29,6 +31,7 @@ PADRAO = {
     "cotacao": "5.40", "spread_cambio": "0.06", "taxa_pagamento": "0.0499", "tarifa_fixa_brl": "0.40",
     "impostos": "0.06", "hospedagem_mes_brl": "150", "armazenamento_video_brl": "0.02", "suporte_cliente_brl": "1.50",
     "reserva": "0.10", "margem_alvo": "0.30", "clientes": 100, "aumento_preco_provedor": "0",
+    "video_medido_usd": "", "voz_medida_usd": "",          # vazio: tabela de preços; preenchido: medido no piloto
 }
 CENARIOS = (100, 1000, 10000)
 # hospedagem estimada por faixa de clientes (R$/mês): servidor de montagem (ffmpeg, legendas) e banco. Hipótese.
@@ -62,15 +65,19 @@ def custo_anuncio_usd(e: dict) -> dict:
     cenas_ia = min(n, int((alvo * D("1.1") / cobre).to_integral_value(rounding="ROUND_CEILING")))
     clipe = registro.custo_clipe(e["modelo_video"], cena)
     fator = 1 + _d(e.get("aumento_preco_provedor", 0), "aumento_preco_provedor")
-    video = clipe["usd"] * cenas_ia * fator
-    voz = registro.custo_voz(e["modelo_voz"], int(e["caracteres"])) * fator
+    medido_video = str(e.get("video_medido_usd") or "").strip()
+    medida_voz = str(e.get("voz_medida_usd") or "").strip()
+    video = (_d(medido_video, "video_medido_usd") if medido_video else clipe["usd"] * cenas_ia) * fator
+    voz = (_d(medida_voz, "voz_medida_usd") if medida_voz else registro.custo_voz(e["modelo_voz"], int(e["caracteres"]))) * fator
     texto = _d(e["texto_usd"], "texto_usd")
     tentativa = video + voz + texto
     refacao = _d(e["taxa_refacao"], "taxa_refacao")
     sucesso = video * (1 + refacao) + voz + texto            # refação refaz cenas; a voz e o roteiro são reaproveitados
     return {"cenas_ia": cenas_ia, "cobrado_por_cena_s": clipe["cobrado_s"],
             "gerado_s": float(min(cobre * cenas_ia, D(int(e["duracao_s"])))),
-            "video_usd": video, "voz_usd": voz, "texto_usd": texto, "tentativa_usd": tentativa, "sucesso_usd": sucesso}
+            "video_usd": video, "voz_usd": voz, "texto_usd": texto, "tentativa_usd": tentativa, "sucesso_usd": sucesso,
+            "fonte_video": "medido no piloto" if medido_video else "tabela de preços",
+            "fonte_voz": "medido no piloto" if medida_voz else "tabela de preços"}
 
 
 def simular(entrada: dict) -> dict:
@@ -128,7 +135,8 @@ def simular(entrada: dict) -> dict:
                     "video_usd": str(ca["video_usd"].quantize(D("0.0001"))), "voz_usd": str(ca["voz_usd"].quantize(D("0.0001"))),
                     "texto_usd": str(ca["texto_usd"]), "tentativa_usd": str(ca["tentativa_usd"].quantize(D("0.0001"))),
                     "sucesso_usd": str(ca["sucesso_usd"].quantize(D("0.0001"))), "sucesso_brl": _brl(anuncio_brl),
-                    "por_video_com_reserva_brl": _brl(por_video_brl)},
+                    "por_video_com_reserva_brl": _brl(por_video_brl),
+                    "fonte_video": ca["fonte_video"], "fonte_voz": ca["fonte_voz"]},
         "receita_liquida_cliente_brl": _brl(receita),
         "provedor_mes_uso_medio_brl": _brl((D(videos) * uso).to_integral_value(rounding=ROUND_HALF_UP) * anuncio_brl),
         "provedor_mes_uso_maximo_brl": _brl(D(videos) * anuncio_brl),

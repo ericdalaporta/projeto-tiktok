@@ -68,11 +68,6 @@ def default_provider(cookies: dict) -> Provider:
     return PROVIDERS.get(cookies.get("oh_provider", ""), PROVIDERS[DEFAULT])
 
 
-def provider_and_key(cookies: dict) -> tuple[Provider, str]:
-    provider = default_provider(cookies)
-    return provider, key_of(cookies, provider.id)
-
-
 # ── several providers at once ────────────────────────────────────────────────────────────
 # A model of any provider other than the default one travels as "<provider id>:<its own id>", e.g.
 # "fal:fal-ai/flux/schnell". The prefix picks the provider and key; the provider gets its own id back.
@@ -86,23 +81,11 @@ def split_model(model: object) -> tuple[str, str]:
     return (head, rest) if sep and head in PROVIDERS and rest else ("", text)
 
 
-def public_id(provider: Provider, model: str, default: Provider) -> str:
-    return model if provider.id == default.id or not model else f"{provider.id}{SEP}{model}"
-
-
 def route(cookies: dict, model: object) -> tuple[Provider, str, str]:
     """(provider, key, the provider's own model id) for a model id the page sent."""
     pid, raw = split_model(model)
     provider = PROVIDERS[pid] if pid else default_provider(cookies)
     return provider, key_of(cookies, provider.id), raw
-
-
-def route_request(request: Request, body: dict) -> tuple[Provider, str]:
-    """Picks the provider from `body["model"]` and puts the provider's own id back in the body."""
-    provider, key, raw = route(request.cookies, body.get("model"))
-    if body.get("model"):
-        body["model"] = raw
-    return provider, key
 
 
 def connected(cookies: dict) -> list[tuple[Provider, str]]:
@@ -124,25 +107,6 @@ def pick(cookies: dict, able) -> tuple[Provider, str]:
         if able(provider):
             return provider, key
     raise ProviderError("Connect a provider that can do this in Connections (Settings).", 401)
-
-
-def need_any(cookies: dict) -> tuple[Provider, str]:
-    """The first connected provider and its key (for work that only needs to know whose it is)."""
-    found = connected(cookies)
-    if not found:
-        raise ProviderError("Add your API key first.", 401)
-    return found[0]
-
-
-def current(request: Request) -> tuple[Provider, str]:
-    return provider_and_key(request.cookies)
-
-
-def need_key(request: Request) -> tuple[Provider, str]:
-    provider, key = current(request)
-    if not key:
-        raise ProviderError("Add your API key first.", 401)
-    return provider, key
 
 
 async def json_body(request: Request) -> dict:

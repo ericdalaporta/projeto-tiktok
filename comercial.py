@@ -21,13 +21,14 @@ SIMULADO (cookie tss_cliente), até existir login de verdade."""
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
 import re
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import APIRouter, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -224,7 +225,10 @@ def _etapa(v: dict, etapa: str) -> None:
     criador._job(v, rodando=True, etapa=etapa, mensagem=dict(ETAPAS)[etapa], erro="", erro_interno="")
 
 
-async def produzir(vid: str, pedido_id: str, cookies: dict) -> None:
+async def produzir(vid: str, pedido_id: str, cookies: dict,
+                   preparo: Optional[Callable[[dict], None]] = None) -> None:
+    """Produz um anúncio pedido. `preparo` (só o piloto) recebe o projeto quando leitura, roteiro e narração estão
+    prontos, antes de qualquer cena: os outros anúncios do piloto partem exatamente disso."""
     v = criador.carregar(vid)
     try:
         if v["producao"].get("forcado"):
@@ -252,6 +256,8 @@ async def produzir(vid: str, pedido_id: str, cookies: dict) -> None:
             await criador.narrar(v, cookies, escolha)
         v["narracao"]["aprovada"] = True              # o cliente aprovou a voz pela prévia; sem tela de aprovação
         criador.salvar(v)
+        if preparo:
+            preparo(v)
         previsto = planejar_cobertura(v, p["min_generativo_s"], v["producao"]["modelo_video"])
         if previsto < p["min_generativo_s"]:
             raise financeiro.Recusa(503, FALHOU, f"a narração ficou curta: {previsto} s de cenas para "
@@ -303,6 +309,39 @@ async def produzir(vid: str, pedido_id: str, cookies: dict) -> None:
         criador._running.pop(vid, None)
         criador._dono.pop(vid, None)
         criador._parar.discard(vid)
+
+
+# o que a preparação comum do piloto escreve no projeto (foto tratada, leitura, roteiro e narração)
+PREPARO_PILOTO = ("print", "caixa", "foto", "produto", "produto_img", "quadro_base", "analise", "roteiro", "narracao")
+
+
+async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
+    """Os anúncios do piloto, um modelo depois do outro (contas novas do fal rodam 2 pedidos por vez). O primeiro lê a
+    foto, escreve o roteiro e grava a narração; os outros recebem cópia exata disso e só geram as cenas com o próprio
+    modelo. Assim a comparação é justa (mesma foto, mesmo roteiro, mesmas instruções, mesma voz) e a narração é paga
+    uma vez. Se a preparação comum falhar, os outros pedidos são encerrados sem gasto."""
+    base: dict = {}
+
+    def guardar(v: dict) -> None:
+        base.update(copy.deepcopy({k: v.get(k) for k in PREPARO_PILOTO}))
+    try:
+        for n, item in enumerate(itens):
+            if n and not base:
+                v = criador.carregar(item["video"])
+                financeiro.falhar_pedido(item["pedido"], "a preparação comum do piloto (leitura, roteiro ou narração) "
+                                                         "falhou no primeiro anúncio")
+                criador._job(v, rodando=False, erro=FALHOU, erro_interno="preparação comum do piloto falhou",
+                             mensagem="")
+                criador._dono.pop(item["video"], None)
+                continue
+            if n:
+                v = criador.carregar(item["video"])
+                v.update(copy.deepcopy(base))
+                v["preparo_de"] = itens[0]["video"]       # a narração foi paga no primeiro anúncio
+                criador.salvar(v)
+            await produzir(item["video"], item["pedido"], cookies, preparo=None if n else guardar)
+    finally:
+        criador._running.pop("piloto", None)
 
 
 def _legenda_do_post(v: dict) -> None:

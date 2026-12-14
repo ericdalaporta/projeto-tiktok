@@ -199,11 +199,6 @@ def _ja_aberto() -> bool:
 
 
 def main() -> None:
-    if sys.argv[1:3] == ["-m", "localgen.worker"]:        # o motor local reabre este executável como worker
-        import runpy
-        sys.argv = [sys.argv[0]] + sys.argv[3:]
-        runpy.run_module("localgen.worker", run_name="__main__")
-        return
     home = user_folder()
     home.mkdir(parents=True, exist_ok=True)
     teste = os.environ.get("TSS_TESTE") == "1"

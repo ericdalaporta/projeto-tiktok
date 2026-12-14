@@ -166,6 +166,19 @@ class Planos(unittest.TestCase):
 
 
 class Simulador(unittest.TestCase):
+    def test_custo_medido_no_piloto_substitui_a_tabela_e_diz_a_fonte(self):
+        base = simulador.simular({})
+        self.assertEqual((base["anuncio"]["fonte_video"], base["anuncio"]["fonte_voz"]),
+                         ("tabela de preços", "tabela de preços"))
+        medido = simulador.simular({"video_medido_usd": "0.08", "voz_medida_usd": "0.012", "taxa_refacao": "0.5"})
+        self.assertEqual(medido["anuncio"]["fonte_video"], "medido no piloto")
+        self.assertEqual(medido["anuncio"]["video_usd"], "0.0800")
+        # sucesso = vídeo × (1 + refação) + voz + texto
+        self.assertEqual(Decimal(medido["anuncio"]["sucesso_usd"]),
+                         (Decimal("0.08") * Decimal("1.5") + Decimal("0.012") + Decimal("0.003")).quantize(Decimal("0.0001")))
+        with self.assertRaises(ValueError):
+            simulador.simular({"video_medido_usd": "-1"})
+
     def test_essencial_com_longcat_480p(self):
         r = simulador.simular(simulador.plano_para_entrada(planos.PADRAO["essencial"] | {"orcamento_video_micro": 1}, LONGCAT480))
         self.assertGreaterEqual(r["anuncio"]["gerado_s"], 10)

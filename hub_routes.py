@@ -103,16 +103,3 @@ async def disconnect(request: Request, provider_id: str):
     response.delete_cookie(f"oh_key_{provider.id}", path=COOKIE["path"])
     return response
 
-
-@router.post("/studio/api/hub/default")
-async def make_default(request: Request):
-    """The provider tried first (its model ids carry no prefix)."""
-    provider = _provider(await json_body(request))
-    response = JSONResponse({"ok": True})
-    response.set_cookie("oh_provider", provider.id, **COOKIE)
-    return response
-
-
-@router.get("/studio/api/hub/chat-models")
-async def chat_models(request: Request):
-    return {"models": await run_in_threadpool(hub.chat_models, dict(request.cookies))}

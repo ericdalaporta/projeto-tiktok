@@ -2,7 +2,7 @@
 
 Cole o print de um produto do TikTok Shop e receba um vídeo vertical de venda (1080×1920) com cenas em movimento, narração em português e legendas, pronto para baixar em MP4.
 
-Feito sobre o [Open Higgsfield](https://github.com/synvia-corp/Open-Higgsfield) (licença MIT).
+Feito sobre o [Open Higgsfield](https://github.com/synvia-corp/Open-Higgsfield) (licença MIT, aviso em [`LICENSE`](LICENSE)). As ferramentas genéricas dele (troca de rosto, música, trocador de voz, estúdios de shorts, marketing e influenciador, recortes, Vibe Motion, editor de fluxos e modelos locais) foram retiradas; o código antigo fica no ramo `arquivo/open-higgsfield-legado` e o que ficou está em [`docs/LEGADO.md`](docs/LEGADO.md).
 
 ![Criar vídeo](docs/prints/1-criar.png)
 
@@ -39,7 +39,7 @@ A imagem já traz ffmpeg, fontes e dependências. Em qualquer serviço que rode 
 
 Num VPS: `cp .env.example .env`, preencha, rode `docker compose up -d --build` e aponte seu domínio com HTTPS para `127.0.0.1:8080` (a porta não fica aberta para fora).
 
-No site, cada visitante tem uma sessão anônima e só vê os próprios vídeos e arquivos (outra sessão recebe 404 mesmo com o link), que são apagados depois de `TTL_HORAS`. Os envios são conferidos pelo conteúdo (assinatura, decodificação, pixels e duração) e limitados por tamanho, quantidade por hora e volume por dia. As chaves ficam só no servidor. Cada visitante gasta créditos (sem saldo, nada é gerado) e o site tem teto de gasto por dia. As ferramentas antigas (`/studio`) ficam desligadas. Para ver os modelos e o custo real e adicionar créditos, entre em **Configurações → Administração** com o `ADMIN_TOKEN`.
+No site, cada visitante tem uma sessão anônima e só vê os próprios vídeos e arquivos (outra sessão recebe 404 mesmo com o link), que são apagados depois de `TTL_HORAS`. Os envios são conferidos pelo conteúdo (assinatura, decodificação, pixels e duração) e limitados por tamanho, quantidade por hora e volume por dia. As chaves ficam só no servidor. Cada visitante gasta créditos (sem saldo, nada é gerado) e o site tem teto de gasto por dia. As ferramentas antigas do Open Higgsfield não existem mais no app. Para ver os modelos e o custo real e adicionar créditos, entre em **Configurações → Administração** com o `ADMIN_TOKEN`.
 
 ## Instalar no Windows
 
@@ -57,6 +57,6 @@ pip install -r requirements.txt pywebview
 python desktop.py
 ```
 
-`python app.py` também funciona: abra http://localhost:8787 no navegador. As ferramentas antigas do Open Higgsfield continuam em `/studio`.
+`python app.py` também funciona: abra http://localhost:8787 no navegador. A área do cliente fica em `/`; o laboratório (só neste computador) em `/laboratorio`, com o estúdio técnico de anúncios em `/laboratorio/estudio`.
 
 **Tecnologias:** Python + FastAPI, HTML/CSS/JavaScript puros, ffmpeg (montagem e legendas), pywebview (janela), PyInstaller + Inno Setup (instalador).

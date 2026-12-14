@@ -209,12 +209,21 @@ function secSimulador() {
   const r = ULTIMA_SIM;
   return h("section", { id: "simulador" }, h("h2", {}, "E. Simulador de planos", h("small", {}, "margem de contribuição estimada; hipóteses até o piloto real")),
     h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, D.planos.map((p) => h("button", { class: "botao pequeno", onclick: () => usarPlano(p) }, "Carregar " + p.nome))),
+    h("div", { class: "cartao", style: "margin-bottom:10px" }, h("h3", {}, "Medido no piloto (razão real)"),
+      D.medicoes_piloto.length ? tabela(["Modelo", "Entregues / falhas", "Cenas cobradas / de IA", "Gasto em vídeo", ""], D.medicoes_piloto.map((m) => h("tr", {},
+        h("td", {}, m.nome), h("td", { class: "n" }, `${m.entregues} / ${m.falhas}`), h("td", { class: "n" }, `${m.cenas_cobradas} / ${m.cenas_ia}`),
+        h("td", { class: "n" }, usd(m.gasto_video_usd)),
+        h("td", {}, m.entrada_simulador ? h("button", { class: "botao pequeno", onclick: async () => {
+          try { ULTIMA_SIM = await api("/api/lab/simular", { method: "POST", body: { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])), ...m.entrada_simulador } }); carregar(); }
+          catch (e) { avisar(e.message); } } }, "Simular com o medido") : h("span", { class: "mini" }, "sem anúncio entregue"))))) :
+        h("p", { class: "mini" }, "Nada medido ainda: o piloto real não foi executado. Até lá, o custo vem da tabela de preços e a refação é hipótese.")),
     h("div", { class: "cartao" }, h("div", { class: "form" }, campos,
       h("button", { class: "botao principal pequeno", onclick: async () => {
         try { ULTIMA_SIM = await api("/api/lab/simular", { method: "POST", body: Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])) }); carregar(); }
         catch (e) { avisar(e.message); }
       } }, "Simular"))),
     r ? h("div", { style: "margin-top:14px" },
+      h("p", { class: "mini" }, `Custo do vídeo: ${r.anuncio.fonte_video}. Custo da voz: ${r.anuncio.fonte_voz}. Refação: ${r.entrada.taxa_refacao}.`),
       h("dl", { class: "kpis" }, kpi("Anúncio que deu certo", `${usd(r.anuncio.sucesso_usd)} · ${brl(r.anuncio.sucesso_brl)}`),
         kpi("Cenas de IA / gerado", `${r.anuncio.cenas_ia} cenas · ${r.anuncio.gerado_s} s`),
         kpi("Receita líquida/cliente", brl(r.receita_liquida_cliente_brl)), kpi("Margem (uso médio)", brl(r.margem_uso_medio_brl)),

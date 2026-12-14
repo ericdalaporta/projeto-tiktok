@@ -1027,10 +1027,6 @@ function telaConfig() {
       h("h2", {}, "Arquivos"),
       h("p", { class: "custo" }, "Vídeos, prints e cenas ficam nesta pasta do seu computador."),
       h("div", { class: "linha-botoes" }, h("button", { class: "botao", onclick: async () => { try { const r = await api("/api/v/abrir-pasta", { method: "POST" }); avisar("Pasta: " + r.pasta); } catch (e) { avisar(e.message); } } }, "Abrir pasta dos arquivos"))),
-    w ? "" : h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" },
-      h("h2", {}, "Ferramentas avançadas"),
-      h("p", { class: "custo" }, "As ferramentas gerais herdadas do Open Higgsfield (imagens, vídeos, áudio, editor de cenas) continuam disponíveis para quem já conhece."),
-      h("div", { class: "linha-botoes" }, h("a", { class: "botao", href: "/studio" }, "Abrir ferramentas avançadas"))),
     S.estado.ffmpeg ? "" : h("p", { class: "msg erro", style: "max-width:640px;margin-top:20px" }, "O ffmpeg não foi encontrado. Sem ele o vídeo não pode ser montado."));
 }
 
