@@ -15,7 +15,7 @@ Medições objetivas feitas no próprio computador, que somam à revisão por IA
 | U²-Netp (pesos do rembg) | **Mantido**, sem o pacote rembg | Apache-2.0 / Apache-2.0 | Isola só os módulos (exclui a mão). ISNet incluía dedos, levava 1,84 s contra 0,40 s e pesava 171 MB contra 4,4 MB. O pacote rembg traria scipy, scikit-image e pymatting para 15 linhas de pré-processamento. |
 | Depth Anything V2 **Small** | **Mantido** como opção (desligada por padrão) | Apache-2.0 / Apache-2.0 (Base e Large são **não comerciais**) | Profundidade boa. A paralaxe só ficou aceitável com o produto como peça rígida (veja abaixo). |
 | Faster-Whisper small | **Mantido** (automático quando instalado) | MIT / MIT | Melhoria perceptível na sincronia da legenda (tabela abaixo). |
-| Tesseract | Código pronto, **não validado** | Apache-2.0 | O instalador silencioso para o Windows foi bloqueado pela proteção do ambiente. No Docker entra com `--build-arg VISAO=1`. |
+| Tesseract | Instalado e medido; **não integrado** ao fluxo | Apache-2.0 | Lê texto impresso da embalagem ("Asgerd"), não lê o logotipo gravado e deu uma leitura confiante e errada ("EXD"). No Docker entra com `--build-arg VISAO=1`. |
 | DINOv2-small | **Descartado** | Apache-2.0 | Nenhuma detecção única: tudo o que pegou o SSIM alinhado já pegava. Em recortes sem alinhar oscilou de 0,49 a 0,98 em casos legítimos. Custava 85 MB e cerca de 0,3 s por quadro. |
 | scikit-image | **Descartado** (não instalado) | BSD-3 | SSIM e cor em Lab cabem em poucas linhas com OpenCV/numpy. O pacote traria scipy sem benefício medido. |
 | Whisper base | **Descartado** | MIT | Reconheceu só 11–27% das palavras em 2 de 5 áudios. O small reconheceu 98–100%. |
@@ -106,18 +106,31 @@ Os clipes têm 480×854, 24 fps, H.264, como os da Magic Hour.
 
 **Redução possível de regerações:** a medição não evita gastar a primeira geração. O que ela pode evitar é aprovar uma cena ruim, ou refazer uma boa por um alarme falso da IA. Medir quantas regerações isso poupa exige uso real com mais produtos.
 
-## 2. Leitura de texto (Tesseract)
+## 2. Leitura de texto (Tesseract 5.4, UB Mannheim)
 
-Implementado em `visao.ler_textos` e `visao.confere_marca`. O que faz:
+Implementado em `visao.ler_textos` e `visao.confere_marca`:
 
 - **Preparação:** recorta pela segmentação, aumenta o contraste (CLAHE), amplia até cerca de 1400 px, lê nas 4 rotações e com as cores invertidas.
 - **Confiança:**
   - só aceita palavras com confiança de pelo menos 75;
   - entre 30 e 75, a palavra fica em "duvidosos";
-  - sem leitura firme, o estado é "inconclusivo" e `confere_marca` não afirma nada.
-- **Testes:** com respostas simuladas ("Asgard" 91, "A66A" 41, "ASGRAV" 52), o resultado é "Asgard" lido e o resto duvidoso.
-- **Não validado com o binário real:** a instalação no Windows foi bloqueada. O caso "A66A"/"ASGRAV" da Gemma não foi medido de verdade.
-- **Integração:** ainda não está ligado à revisão nem à análise. Fica para quando houver medição real.
+  - sem leitura firme, o estado é "inconclusivo".
+
+**Medição real nesta máquina.** Cada leitura levou 5–10 s, com 8 passadas.
+
+| Imagem | Resultado |
+|---|---|
+| Embalagem (texto impresso) | "Asgerd", confiança 85. Confirma a marca (semelhança 0,83). |
+| Foto na mão (logotipo gravado, estilizado e de cabeça para baixo) | Inconclusivo. Só candidatos duvidosos ("ASS", "BaD"...). |
+| Recorte vertical nítido do logotipo | **"EXD" com confiança 83: leitura firme e errada** |
+| Quadro-base 720p | Inconclusivo |
+| 9 quadros dos 3 clipes Magic Hour (480p) | Todos inconclusivos. Candidatos duvidosos como "ASebsv" e "ASGsy". |
+
+**Conclusão:** para o logotipo gravado da Asgard, o Tesseract não resolve o problema da Gemma ("A66A"/"ASGRAV"). Ele lê bem texto impresso de embalagem, mas também produz leitura confiante e errada.
+
+**Decisões:**
+- `confere_marca` só **confirma** a marca, nunca afirma que ela mudou: `confere` vale True ou None.
+- O OCR **não foi ligado** à revisão nem à análise. Um benefício concreto só apareceu em texto impresso, com uma única amostra. Fica disponível para quando houver mais produtos com embalagem impressa para medir.
 
 ## 3. Legenda: tempo de cada palavra (Faster-Whisper small)
 
@@ -213,6 +226,6 @@ python -m unittest discover -s tests
 - **Produto e clipes reais:** um só produto real, com 2 fotos, e 3 clipes reais. Os limiares podem precisar de ajuste com mais categorias: tecido, vidro, líquidos, produtos sem textura.
 - **Alinhamento:** depende de textura no produto. Produtos lisos e de cor única alinham mal e caem em "não verificável".
 - **Embalagens transparentes:** geram falso positivo quando o fundo muda.
-- **Tesseract:** não medido nesta máquina.
+- **Tesseract:** não lê logotipos gravados ou estilizados e pode errar com confiança alta. Só serve para confirmar, nunca para acusar.
 - **Verdade das legendas:** a voz do Windows não é a do Gemini. A melhoria medida é de sincronia; não substitui ouvir o vídeo.
 - **CPU:** tudo roda em CPU. Na primeira vez, o download dos pesos leva cerca de 560 MB (Whisper small 464 MB, profundidade 95 MB, segmentação 4,4 MB).

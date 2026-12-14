@@ -420,13 +420,14 @@ def ler_textos(img, minimo: float = 75.0) -> dict:
 
 
 def confere_marca(marca: str, leitura: dict) -> Optional[dict]:
-    """A marca informada aparece na leitura? None quando não dá para afirmar nada."""
+    """A marca informada aparece na leitura? `confere` é True ou None (não confirmado); nunca False."""
     if not marca or leitura.get("estado") != "lido":
         return None
     alvo = re.sub(r"[^0-9a-z]", "", marca.lower())
     melhor = max((difflib.SequenceMatcher(None, alvo, t["texto"].lower()).ratio(), t["texto"])
                  for t in leitura["textos"])
-    return {"semelhanca": round(melhor[0], 2), "lido": melhor[1], "confere": melhor[0] >= 0.8}
+    # só confirma, nunca nega: nos testes reais o Tesseract leu "EXD" com confiança 83 onde estava "Asgard"
+    return {"semelhanca": round(melhor[0], 2), "lido": melhor[1], "confere": True if melhor[0] >= 0.8 else None}
 
 
 # ── conjunto: evidências de um clipe e parecer combinado ─────────────────────────────────

@@ -135,6 +135,8 @@ class Leitura(unittest.TestCase):
         self.assertEqual([t["texto"] for t in r["textos"]], ["Asgard"])
         self.assertIn("A66A", r["duvidosos"])
         self.assertTrue(visao.confere_marca("asgard", r)["confere"])
+        errado = {"estado": "lido", "textos": [{"texto": "EXD", "confianca": 83}]}   # leitura firme e errada (real)
+        self.assertIsNone(visao.confere_marca("Asgard", errado)["confere"])          # não vira "marca trocada"
         with patch.object(visao, "tesseract", return_value="tesseract"), \
                 patch.object(visao, "mascara", return_value=None), \
                 patch.object(visao, "_ocr_tsv", return_value=[("A66A", 40.0)]):
