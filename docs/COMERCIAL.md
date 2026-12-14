@@ -4,6 +4,8 @@ Para quem vai transformar o app num serviço pago. Primeiro, o que já existe e 
 
 Este documento não decide preço, provedor de pagamento nem hospedagem. Nada aqui foi publicado, e nenhum pagamento foi integrado.
 
+> Atualização (14/12/2026): a área do cliente por assinatura, o razão financeiro (`financeiro.py`), os planos experimentais e o laboratório estão descritos em `docs/PRODUTO.md`. Os pagamentos ali continuam simulados.
+
 ## 1. O que já existe
 
 | Peça | Onde | Situação |

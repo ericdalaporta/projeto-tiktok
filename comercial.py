@@ -1,0 +1,657 @@
+"""A área do cliente (/api/c): plano, vozes, criar anúncio e meus vídeos — e a produção automática por plano.
+
+O cliente compra anúncios prontos; o servidor cuida da IA. Nada do que sai daqui mostra provedor, modelo, custo
+interno, saldo de conta externa, nota técnica de qualidade nem mensagem crua de provedor (para_cliente_* e os
+testes de separação garantem isso).
+
+Fluxo de um anúncio:
+  1. o cliente envia a foto (ou o print da loja) e, se quiser, nome, preço e características;
+  2. escolhe uma voz ouvindo a prévia (nunca é trocada depois);
+  3. vê um resumo (duração, voz, qualidade do plano, vídeos restantes) e confirma UMA vez;
+  4. o servidor monta a produção do plano (modelo de vídeo aprovado, voz, texto), reserva um vídeo da franquia e o
+     orçamento de produção numa só transação (financeiro.py) e produz tudo sozinho, sem telas de aprovação:
+     análise → roteiro → narração → cenas de IA → legendas → montagem;
+  5. entregue com o mínimo de segundos gerados do plano: o vídeo é descontado. Falhou (ou não deu para cobrir o
+     mínimo gerado): o vídeo volta para a franquia, o projeto fica guardado e dá para tentar de novo; o gasto real
+     com provedores fica registrado no laboratório.
+
+Produção simulada (ligada no laboratório): o vídeo e a voz vêm de simulacao.py (local, marcado, sem custo real) e
+o custo de tabela do modelo que seria usado é lançado como "simulado". A identidade do cliente é um cliente
+SIMULADO (cookie tss_cliente), até existir login de verdade."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+
+import criador
+import direcao
+import financeiro
+import ias
+import library
+import planos
+import registro
+import simulacao
+import vozes
+from common import error, json_body
+from providers import ProviderError
+
+router = APIRouter()
+API = "/api/c"
+COOKIE = "tss_cliente"
+log = logging.getLogger("open-higgsfield")
+
+ESTILOS = {"auto": ("Automático", "auto", "O app escolhe o melhor jeito de mostrar o produto."),
+           "demonstracao": ("Demonstração", "maos", "Mãos mostrando o produto de perto."),
+           "pov": ("POV", "pov_casa", "Como se quem assiste estivesse com o produto na mão."),
+           "elegante": ("Elegante", "cinematico", "Movimentos lentos e luz bonita."),
+           "animado": ("Vendedor animado", "ugc", "Apresentação animada, no estilo de quem indica.")}
+ETAPAS = (("analise", "Analisando seu produto"), ("roteiro", "Criando seu roteiro"),
+          ("narracao", "Preparando a narração"), ("cenas", "Gerando o vídeo"),
+          ("legendas", "Adicionando as legendas"), ("montagem", "Finalizando seu anúncio"))
+AVISO_IA = ("Este anúncio foi criado com inteligência artificial. Ao publicar no TikTok, ative o rótulo "
+            "“Conteúdo gerado por IA” nas configurações da publicação.")
+LINHA_IA = "Vídeo criado com IA."
+INDISPONIVEL = ("Não conseguimos criar vídeos com a qualidade do seu plano agora. Nada foi descontado; tente de "
+                "novo mais tarde.")
+FALHOU = ("Não conseguimos terminar este vídeo agora. Ele foi guardado e não foi descontado do seu plano. "
+          "Tente de novo em alguns minutos.")
+
+
+# ── configuração do laboratório ───────────────────────────────────────────────────────────
+def simulado() -> bool:
+    return financeiro.config("producao_simulada", "0") == "1"
+
+
+def vozes_dev() -> bool:
+    return financeiro.config("vozes_desenvolvimento", "0") == "1"
+
+
+def aprovados() -> set:
+    try:
+        return set(json.loads(financeiro.config("modelos_aprovados", "[]")))
+    except ValueError:
+        return set()
+
+
+def testados() -> set:
+    try:
+        return set(json.loads(financeiro.config("modelos_testados", "[]")))
+    except ValueError:
+        return set()
+
+
+def pesquisa() -> dict:
+    """Estado e licença de cada endpoint do fal na última conferência só de leitura (docs/pesquisa/precos_fal.py grava
+    este retrato em providers/, que vai junto no Docker e no instalador)."""
+    return registro.carregar_verificacao(Path(__file__).resolve().parent / "providers" / "fal_verificado.json")
+
+
+# ── cliente simulado ──────────────────────────────────────────────────────────────────────
+def _cliente(request: Request) -> Optional[dict]:
+    cid = request.cookies.get(COOKIE, "")
+    return financeiro.cliente(cid) if re.fullmatch(r"[0-9a-f]{32}", cid) else None
+
+
+def _exigir(request: Request) -> dict:
+    c = _cliente(request)
+    if not c:
+        raise financeiro.Recusa(401, "Abra a página inicial para entrar de novo.")
+    return c
+
+
+def cookie(resposta: JSONResponse, cid: str, request: Request) -> JSONResponse:
+    resposta.set_cookie(COOKIE, cid, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https", path="/")
+    return resposta
+
+
+# ── montar a produção de um plano (sem gastar nada) ───────────────────────────────────────
+async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[bool] = None,
+                          forcar: str = "") -> dict:
+    """{ok, escolha, config, orcamento_micro, motivo}: o que o servidor usaria para um anúncio deste plano agora.
+    `motivo` explica ao laboratório por que não dá; o cliente só recebe uma frase simples. `forcar` (só o piloto do
+    laboratório): usa este modelo mesmo sem aprovação, mas ainda exige chave, disponibilidade, licença e preço."""
+    sim = simulado() if sim is None else sim
+    out: dict = {"ok": False, "motivo": "", "simulado": sim}
+    if motivo := vozes.pode_produzir(voz_id, sim, vozes_dev()):
+        out["motivo"] = f"voz: {motivo}"
+        return out
+    ver = await ias.verificar(cookies)
+    texto = next((o for mid in ias.POR_MODO["gratuito"]["texto"] if (o := ias._opcao(ver, mid)) and o["ativo"]
+                  and ias.texto_gratis(o) and ias.chave_de(cookies, o["provider_id"])
+                  and not ias.gratuidade(o)), None)
+    if not texto and sim:
+        texto = {"id": "texto-simulado", "provider_id": simulacao.PROVEDOR, "provedor": "Simulação",
+                 "rotulo": "Texto simulado", "finalidade": "texto", "ativo": True, "usd": 0.0, "in": 0, "out": 0}
+    if not texto:
+        out["motivo"] = "texto: nenhum modelo de texto gratuito disponível agora"
+        return out
+    vinfo = vozes.VOZES[voz_id]
+    voz_modelo = vozes.modelo_de(voz_id, p["voz_modelo"])
+    if sim:
+        disponiveis = {m for m, x in pesquisa().items() if x.get("estado") == "active" and x.get("licenca") == "commercial"}
+        elegiveis = {m for m in p["video_modelos"] if registro.endpoint(m) in disponiveis}
+        mid, motivo = planos.escolher_modelo(p, elegiveis)
+        video = simulacao.opcao_video(mid) if mid else None
+        if vinfo["provedor"] == "gemini":
+            voz = ias._opcao(ver, "gemini-tts")
+            voz = voz if voz and voz["ativo"] and not ias.gratuidade(voz) and ias.chave_de(cookies, "gemini") else None
+        else:
+            voz = simulacao.opcao_voz(voz_modelo)
+    else:
+        prontos = set()
+        saldo = financeiro.ultimo_saldo("fal")
+        chave_ok = ias.chave(cookies, "fal")["estado"] == "validada" if ias.chave_de(cookies, "fal") else None
+        for m in p["video_modelos"]:
+            est = registro.estado(m, pesquisa(), aprovados(), testados(), saldo, chave_ok)
+            o = ias._opcao(ver, registro.endpoint(m))
+            if est["pronto_para_producao"] and o and o["ativo"]:
+                prontos.add(m)
+        if forcar:
+            est = registro.estado(forcar, pesquisa(), {forcar}, {forcar}, saldo, chave_ok)
+            o = ias._opcao(ver, registro.endpoint(forcar))
+            falta = [k for k in ("configurado", "disponivel", "preco_conferido", "uso_comercial", "com_saldo")
+                     if not est[k]["ok"]]
+            prontos = {forcar} if not falta and o and o["ativo"] else set()
+            mid, motivo = planos.escolher_modelo({**p, "video_modelos": [forcar]}, {forcar}, prontos)
+            motivo = motivo or ", ".join(falta)
+        else:
+            mid, motivo = planos.escolher_modelo(p, aprovados(), prontos)
+        video = None
+        if mid:
+            o = ias._opcao(ver, registro.endpoint(mid))
+            video = {**o, "registro_id": mid, "parametros": registro.VIDEO[mid].get("parametros") or {},
+                     "usd": float(registro.custo_por_segundo(mid))}
+        voz = ias._opcao(ver, voz_modelo)
+        if voz and (not voz["ativo"] or not ias.chave_de(cookies, voz["provider_id"]) or
+                    (voz["provider_id"] == "gemini" and ias.gratuidade(voz))):
+            voz = None
+    if not mid or not video:
+        out["motivo"] = f"vídeo: {motivo}"
+        return out
+    if not voz:
+        out["motivo"] = "voz: o modelo de narração da voz escolhida não está disponível (nenhuma troca automática)"
+        return out
+    texto_usd = "0" if ias.texto_gratis(texto) or texto["provider_id"] == simulacao.PROVEDOR else \
+        str(ias.custo_texto(texto, 3))
+    custo = planos.custo_previsto(p, mid, voz_modelo if vinfo["provedor"] == "elevenlabs" else p["voz_modelo"],
+                                  texto_usd)
+    if custo["total_micro"] > p["orcamento_video_micro"]:
+        out["motivo"] = "custo previsto acima do teto por vídeo do plano"
+        return out
+    clipe_max = float(registro.VIDEO[mid]["max_s"])
+    escolha = {"modo": "comercial", "plano": {"ia_max": planos.cenas(p), "clipe": clipe_max, "quadros": 0},
+               "texto": texto, "voz": voz, "video": video, "quadro": None, "avisos": [], "falta": []}
+    out.update(ok=True, escolha=escolha, orcamento_micro=custo["total_micro"], custo=custo,
+               config={"plano": p["id"], "modelo_video": mid, "voz_id": voz_id, "voz_modelo": voz["id"],
+                       "texto_modelo": texto["id"], "simulado": sim, "min_generativo_s": p["min_generativo_s"],
+                       "orcamento_usd": str(custo["total_usd"])})
+    return out
+
+
+def planejar_cobertura(v: dict, minimo_s: float, modelo_registro: str) -> float:
+    """Depois da narração (as cenas já têm duração real): escolhe, na ordem de importância das cenas, o MENOR
+    conjunto de cenas de IA que cobre o mínimo de segundos gerados do plano, com folga de meio segundo. Devolve a
+    cobertura prevista; menor que o mínimo = o plano não cabe nesta narração (a produção para antes de gastar)."""
+    cenas = v["roteiro"]["cenas"]
+    limites = v["narracao"]["limites"]
+    escolhidas, cobre = set(), 0.0
+    for i, _ in criador.prioridade_das_cenas(cenas):
+        if cobre >= minimo_s + 0.5:
+            break
+        dur = max(0.6, limites[i]["fim"] - limites[i]["ini"]) if i < len(limites) else 0.0
+        escolhidas.add(i)
+        cobre += registro.cobertura(modelo_registro, dur) if modelo_registro in registro.VIDEO else dur
+    for i, c in enumerate(cenas):
+        c["tipo"] = "ia" if i in escolhidas else "foto"
+        c.pop("so_foto", None)
+        if c["tipo"] == "ia":
+            c["quadro"] = "produto"
+    return round(cobre, 2)
+
+
+# ── produção automática ───────────────────────────────────────────────────────────────────
+def _etapa(v: dict, etapa: str) -> None:
+    criador._job(v, rodando=True, etapa=etapa, mensagem=dict(ETAPAS)[etapa], erro="", erro_interno="")
+
+
+async def produzir(vid: str, pedido_id: str, cookies: dict) -> None:
+    v = criador.carregar(vid)
+    try:
+        if v["producao"].get("forcado"):
+            import piloto                                # (piloto do laboratório: plano de teste, modelo fixo)
+            p = piloto.plano_de_teste()
+        else:
+            p = planos.plano(v["producao"]["plano"])
+        prod = await montar_producao(p, v["voz_id"], cookies, sim=v["producao"]["simulado"],
+                                     forcar=v["producao"].get("forcado") or "")
+        if not prod["ok"] or prod["config"]["modelo_video"] != v["producao"]["modelo_video"]:
+            raise financeiro.Recusa(503, INDISPONIVEL, prod.get("motivo") or "a configuração do plano mudou")
+        escolha = prod["escolha"]
+        if not v.get("analise"):
+            _etapa(v, "analise")
+            await criador.analisar(v, cookies, escolha)
+            criador.salvar(v)
+        if not v.get("roteiro"):
+            _etapa(v, "roteiro")
+            await criador.escrever_roteiro(v, cookies, escolha)
+            _legenda_do_post(v)
+            criador.salvar(v)
+        narr = v.get("narracao") or {}
+        if not (narr and narr.get("sig") == criador.assinatura_narracao(v)):
+            _etapa(v, "narracao")
+            await criador.narrar(v, cookies, escolha)
+        v["narracao"]["aprovada"] = True              # o cliente aprovou a voz pela prévia; sem tela de aprovação
+        criador.salvar(v)
+        previsto = planejar_cobertura(v, p["min_generativo_s"], v["producao"]["modelo_video"])
+        if previsto < p["min_generativo_s"]:
+            raise financeiro.Recusa(503, FALHOU, f"a narração ficou curta: {previsto} s de cenas para "
+                                    f"{p['min_generativo_s']} s gerados")
+        criador.salvar(v)
+        faltam = [(i, c) for i, c in enumerate(v["roteiro"]["cenas"]) if criador.precisa_clipe(c) and not
+                  (c.get("clipe") and not c["clipe"].get("arquivo") and
+                   c["clipe"].get("sig") == criador.assinatura_cena(v, c, escolha))]
+        if faltam:
+            _etapa(v, "cenas")
+            v["job"]["cenas"] = {c["id"]: "na fila" for _, c in faltam}
+            criador.salvar(v)
+
+            async def uma(i: int, c: dict) -> Optional[str]:
+                async with criador._VAGAS_CENAS:
+                    try:
+                        await criador.fazer_cena(v, i, cookies, escolha)
+                        return None
+                    except ProviderError as exc:
+                        c["erro"] = exc.message[:300]
+                        criador._estado_cena(v, c, "falhou")
+                        return f"cena {i + 1}: {exc.message}"
+            erros_ = [e for e in await asyncio.gather(*(uma(i, c) for i, c in faltam)) if e]
+            if erros_:
+                raise ProviderError(erros_[0], 502)
+        _etapa(v, "legendas")
+        await criador.tempos_da_narracao(v)
+        criador.salvar(v)
+        _etapa(v, "montagem")
+        await criador.montar(v)
+        gerado = v["render"].get("gerado_s") or 0.0
+        if gerado < p["min_generativo_s"] - 0.05:
+            raise financeiro.Recusa(503, FALHOU, f"vídeo gerado no corte final: {gerado} s (mínimo do plano "
+                                    f"{p['min_generativo_s']} s)")
+        financeiro.concluir_pedido(pedido_id)
+        v["entregas"] = (v.get("entregas") or []) + [{"pedido": pedido_id, "em": int(time.time()),
+                                                      "gerado_s": gerado, "url": v["render"]["url"]}]
+        criador._job(v, rodando=False, etapa="pronto", mensagem="", erro="", erro_interno="")
+    except (ProviderError, financeiro.Recusa) as exc:
+        interno = getattr(exc, "motivo", "") or getattr(exc, "message", "") or str(exc)
+        financeiro.falhar_pedido(pedido_id, interno)
+        cliente_msg = exc.mensagem if isinstance(exc, financeiro.Recusa) else FALHOU
+        criador._job(v, rodando=False, erro=cliente_msg, erro_interno=interno[:500], mensagem="")
+    except Exception:                                    # noqa: BLE001 — nunca deixa o pedido preso
+        log.exception("comercial: falha inesperada")
+        financeiro.falhar_pedido(pedido_id, "erro inesperado")
+        criador._job(v, rodando=False, erro=FALHOU, erro_interno="erro inesperado", mensagem="")
+    finally:
+        criador._running.pop(vid, None)
+        criador._dono.pop(vid, None)
+        criador._parar.discard(vid)
+
+
+def _legenda_do_post(v: dict) -> None:
+    r = v["roteiro"]
+    texto = (r.get("legenda_post") or v["produto"].get("nome") or "").strip()
+    if LINHA_IA.lower() not in texto.lower():
+        texto = f"{texto}\n\n{LINHA_IA}".strip()
+    r["legenda_post"] = texto[:2000]
+    tags = [h for h in r.get("hashtags") or [] if h.startswith("#")]
+    for extra in ("#tiktokshop", "#achadinhos"):
+        if extra not in tags:
+            tags.append(extra)
+    r["hashtags"] = tags[:8]
+
+
+# ── o que o cliente vê ────────────────────────────────────────────────────────────────────
+def _estado_cliente(v: dict) -> str:
+    job = v.get("job") or {}
+    if v["id"] in criador._running:
+        return "produzindo"
+    if (v.get("render") or {}).get("url") and v.get("entregas") and not job.get("erro"):
+        return "pronto"
+    if job.get("erro"):
+        return "falhou"
+    return "rascunho"
+
+
+def anuncio_para_cliente(v: dict) -> dict:
+    estado = _estado_cliente(v)
+    job = v.get("job") or {}
+    atual = job.get("etapa") if estado == "produzindo" else None
+    ordem = [e for e, _ in ETAPAS]
+    n_atual = ordem.index(atual) if atual in ordem else -1
+    etapas = []
+    for k, (e, texto) in enumerate(ETAPAS):
+        situ = ("feito" if estado == "pronto" or k < n_atual else "atual" if k == n_atual else "pendente")
+        etapas.append({"id": e, "texto": texto, "estado": situ})
+    r = v.get("roteiro") or {}
+    render = v.get("render") or {}
+    nome = (v.get("produto") or {}).get("nome") or (v.get("fornecido") or {}).get("nome") or "Seu produto"
+    voz = vozes.VOZES.get(v.get("voz_id") or "", {})
+    return {"id": v["id"], "nome": nome, "criado": v.get("criado"), "estado": estado, "etapas": etapas,
+            "erro": job.get("erro") or "" if estado == "falhou" else "", "foto": v.get("print"),
+            "video": render.get("url") if estado == "pronto" else None,
+            "capa": render.get("capa") if estado == "pronto" else None,
+            "duracao_s": render.get("dur") if estado == "pronto" else None,
+            "arquivo": re.sub(r"[^\w-]+", "-", direcao.norm(nome))[:40].strip("-") + ".mp4",
+            "legenda": r.get("legenda_post") or "", "hashtags": r.get("hashtags") or [],
+            "falas": [c.get("narracao") or "" for c in r.get("cenas") or []],
+            "estilo_legenda": criador.edicao(v)["legenda"], "estilos_legenda": criador.LEGENDAS,
+            "voz": {"id": v.get("voz_id"), "nome": voz.get("nome", "")}, "estilo": v.get("estilo_cliente") or "auto",
+            "aviso_ia": AVISO_IA, "demonstracao": bool((v.get("producao") or {}).get("simulado")),
+            "falas_mudaram": bool(v.get("entregas")) and (v.get("narracao") or {}).get("sig") !=
+            criador.assinatura_narracao(v)}
+
+
+def recuperar(v: dict) -> dict:
+    """Pedido que ficou "em produção" sem tarefa rodando (o app fechou no meio): falha, devolve o vídeo à franquia e
+    deixa o projeto pronto para tentar de novo. O gasto real que houve continua registrado."""
+    pid = v.get("pedido")
+    if pid and v["id"] not in criador._running:
+        ped = financeiro.pedido(pid)
+        if ped and ped["estado"] == "reservado":
+            financeiro.falhar_pedido(pid, "interrompido (o app fechou durante a produção)")
+            criador._job(v, rodando=False, erro=FALHOU, erro_interno="interrompido", mensagem="")
+    return v
+
+
+def _meu(request: Request, vid: str) -> dict:
+    c = _exigir(request)
+    v = criador.carregar(vid)
+    if v.get("cliente") != c["id"]:
+        raise ProviderError("Vídeo não encontrado.", 404)
+    return recuperar(v)
+
+
+def _resumo(c: dict) -> dict:
+    r = financeiro.resumo_cliente(c["id"])
+    p = planos.plano(r["plano"]) if r["plano"] else None
+    return {**r, "plano": planos.para_cliente(p) if p else None}
+
+
+# ── rotas do cliente ──────────────────────────────────────────────────────────────────────
+@router.get(API + "/conta")
+async def conta(request: Request):
+    """O cliente simulado deste navegador (criado na primeira visita) e o resumo do plano."""
+    c = _cliente(request)
+    novo = not c
+    if novo:
+        c = financeiro.criar_cliente("Cliente de demonstração", simulado=True)
+    dados = {"conta": _resumo(c), "planos": [planos.para_cliente(p) for p in planos.todos().values()],
+             "demonstracao": simulado(), "estilos": {k: {"nome": n, "descricao": d} for k, (n, _, d) in ESTILOS.items()},
+             "aviso_conta": "Conta simulada para demonstração local: não há login nem cobrança de verdade."}
+    resposta = JSONResponse(dados)
+    return cookie(resposta, c["id"], request) if novo else resposta
+
+
+@router.post(API + "/assinatura")
+async def assinar(request: Request):
+    """Pagamento SIMULADO de um plano: concede a franquia do período. Nenhuma cobrança real."""
+    c = _exigir(request)
+    body = await json_body(request)
+    p = planos.plano(str(body.get("plano") or ""))
+    if not p:
+        return error(400, "Escolha um plano.")
+    pag = financeiro.pagar_simulado(c["id"], p, str(body.get("chave") or ""))
+    return {"ok": True, "repetido": pag["repetido"], "conta": _resumo(c)}
+
+
+@router.get(API + "/vozes")
+async def lista_vozes(request: Request):
+    _exigir(request)
+    return {"vozes": vozes.para_cliente(vozes_dev()), "frase": vozes.FRASE}
+
+
+@router.get(API + "/vozes/{vid}/previa")
+async def tocar_previa(vid: str):
+    """A prévia guardada: só leitura de arquivo, nunca uma chamada a provedor."""
+    i = vozes.VOZES.get(vid)
+    p = vozes.previa(vid) if i else None
+    item = vozes.item(vid) if i else None
+    if not p or not item["visivel"] or (item["desenvolvimento"] and not vozes_dev()):
+        return error(404, "Prévia não encontrada.")
+    tipo = "audio/wav" if p["arquivo"].endswith(".wav") else "audio/mpeg"
+    return FileResponse(p["caminho"], media_type=tipo, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@router.post(API + "/envio")
+async def envio(file: UploadFile):
+    """A foto do produto ou o print da página do TikTok Shop (o servidor confere o conteúdo do arquivo)."""
+    r = await criador.enviar(file)
+    if isinstance(r, JSONResponse):
+        return r
+    path = library.file_path(r["url"])
+    if not path or not library.content_type_of(path).startswith("image/"):
+        return error(415, "Envie uma imagem (PNG, JPG ou WEBP).")
+    return r
+
+
+def _validar_pedido(c: dict, body: dict) -> tuple[dict, dict]:
+    foto = str(body.get("foto") or "")
+    path = criador._meu_arquivo(foto)
+    if not path or not library.content_type_of(path).startswith("image/"):
+        raise financeiro.Recusa(400, "Envie a foto do produto.")
+    voz = str(body.get("voz") or "")
+    if voz not in {x["id"] for x in vozes.para_cliente(vozes_dev())}:
+        raise financeiro.Recusa(400, "Escolha uma voz.")
+    estilo = str(body.get("estilo") or "auto")
+    if estilo not in ESTILOS:
+        raise financeiro.Recusa(400, "Estilo inválido.")
+    r = financeiro.resumo_cliente(c["id"])
+    p = planos.plano(r["plano"]) if r["plano"] else None
+    if not p:
+        raise financeiro.Recusa(402, "Você ainda não tem um plano ativo. Escolha um plano em “Meu plano”.")
+    return p, r
+
+
+@router.post(API + "/anuncios/resumo")
+async def resumo_criacao(request: Request):
+    """Passo 3: só o que interessa ao cliente (duração, voz, qualidade, vídeos restantes) e se dá para criar agora."""
+    c = _exigir(request)
+    body = await json_body(request)
+    try:
+        p, r = _validar_pedido(c, {**body, "foto": body.get("foto") or ""}) if body.get("foto") else (None, None)
+    except financeiro.Recusa as exc:
+        return error(exc.status, exc.mensagem)
+    if not p:
+        r = financeiro.resumo_cliente(c["id"])
+        p = planos.plano(r["plano"]) if r["plano"] else None
+    if not p:
+        return error(402, "Você ainda não tem um plano ativo. Escolha um plano em “Meu plano”.")
+    voz = vozes.VOZES.get(str(body.get("voz") or ""))
+    prod = await montar_producao(p, str(body.get("voz") or ""), dict(request.cookies)) if voz else {"ok": False}
+    return {"duracao_s": p["duracao_s"], "min_generativo_s": p["min_generativo_s"], "qualidade": p["qualidade"],
+            "plano": p["nome"], "voz": voz["nome"] if voz else "", "videos_restantes": r["videos_restantes"],
+            "pode_criar": bool(prod.get("ok")) and r["videos_restantes"] > 0,
+            "motivo": "" if prod.get("ok") else INDISPONIVEL if voz else "Escolha uma voz.",
+            "demonstracao": simulado()}
+
+
+def _id_do_video(cid: str, chave: str) -> str:
+    """O mesmo clique (mesma chave) sempre aponta para o mesmo vídeo: um duplo clique não cria dois anúncios."""
+    return hashlib.sha256(f"tss-anuncio:{cid}:{chave}".encode()).hexdigest()[:32]
+
+
+def _caracteristicas(x) -> list[str]:
+    linhas = x if isinstance(x, list) else re.split(r"[\n;]+", str(x or ""))
+    return [" ".join(str(l).split())[:120] for l in linhas if str(l).strip()][:8]
+
+
+@router.post(API + "/anuncios")
+async def criar_anuncio(request: Request):
+    """Cria e produz o anúncio. Exige `confirmado: true` (a única confirmação) e uma `chave` por clique."""
+    c = _exigir(request)
+    body = await json_body(request)
+    chave = str(body.get("chave") or "").strip()
+    if not re.fullmatch(r"[\w-]{8,80}", chave):
+        return error(400, "Pedido sem identificação. Recarregue a página e tente de novo.")
+    vid = _id_do_video(c["id"], chave)
+    if (ja := financeiro.pedido_por_chave(chave)) and ja["cliente"] == c["id"]:
+        return anuncio_para_cliente(criador.carregar(ja["video"]))
+    try:
+        p, _ = _validar_pedido(c, body)
+    except financeiro.Recusa as exc:
+        return error(exc.status, exc.mensagem)
+    if body.get("confirmado") is not True:
+        return error(402, "Confirme a criação do vídeo para continuar.")
+    cookies = dict(request.cookies)
+    prod = await montar_producao(p, body["voz"], cookies)
+    if not prod["ok"]:
+        log.warning("comercial: produção indisponível (%s)", prod.get("motivo"))
+        return error(503, INDISPONIVEL)
+    fornecido = {"nome": " ".join(str(body.get("nome") or "").split())[:80],
+                 "preco": " ".join(str(body.get("preco") or "").split())[:30],
+                 "caracteristicas": _caracteristicas(body.get("caracteristicas"))}
+    extra = " ".join(str(body.get("info") or "").split())[:600]
+    partes = [f"Nome: {fornecido['nome']}." if fornecido["nome"] else "",
+              f"Preço: {fornecido['preco']}." if fornecido["preco"] else "",
+              ("Características: " + "; ".join(fornecido["caracteristicas"]) + ".") if fornecido["caracteristicas"] else "",
+              extra]
+    v = criador.novo(str(body["foto"]))
+    v.update(id=vid, cliente=c["id"], duracao=p["duracao_s"], estilo=ESTILOS[body.get("estilo") or "auto"][1],
+             estilo_cliente=body.get("estilo") or "auto", info=" ".join(x for x in partes if x)[:1500],
+             voz=vozes.VOZES[body["voz"]]["genero"], voz_id=body["voz"], voz_provedor=vozes.VOZES[body["voz"]]["voz"],
+             plano_producao=prod["escolha"]["plano"], producao=prod["config"], simulado=prod["simulado"],
+             fornecido={k: x for k, x in fornecido.items() if x})
+    caixa = body.get("recorte")
+    if isinstance(caixa, list) and len(caixa) == 4 and all(isinstance(x, (int, float)) for x in caixa):
+        v["caixa_cliente"] = [max(0, min(1000, int(x))) for x in caixa]
+    try:
+        ped = financeiro.reservar_pedido(c["id"], vid, chave, prod["orcamento_micro"], prod["simulado"],
+                                         json.dumps(prod["config"], ensure_ascii=False))
+    except financeiro.Recusa as exc:
+        log.warning("comercial: reserva recusada (%s)", exc.motivo)
+        return error(exc.status, exc.mensagem)
+    if ped["repetido"]:
+        return anuncio_para_cliente(criador.carregar(ped["video"]))
+    v["pedido"] = ped["id"]
+    criador.salvar(v)
+    criador._dono[vid] = ""
+    criador._iniciar(vid, produzir(vid, ped["id"], cookies))
+    return anuncio_para_cliente(v)
+
+
+@router.post(API + "/anuncios/{vid}/tentar")
+async def tentar_de_novo(request: Request, vid: str):
+    """Tentar de novo depois de uma falha, ou aplicar a fala editada: uma nova confirmação e um novo vídeo da
+    franquia (só descontado se der certo). O que já ficou pronto e não mudou é reaproveitado sem custo."""
+    c = _exigir(request)
+    v = _meu(request, vid)
+    body = await json_body(request)
+    chave = str(body.get("chave") or "").strip()
+    if not re.fullmatch(r"[\w-]{8,80}", chave):
+        return error(400, "Pedido sem identificação. Recarregue a página e tente de novo.")
+    if criador._ocupado(v):
+        return error(409, "Este vídeo já está sendo criado. Aguarde terminar.")
+    if body.get("confirmado") is not True:
+        return error(402, "Confirme para continuar.")
+    p = planos.plano(v["producao"]["plano"])
+    r = financeiro.resumo_cliente(c["id"])
+    if not p or r["plano"] != p["id"]:
+        return error(409, "Seu plano mudou. Crie um vídeo novo.")
+    cookies = dict(request.cookies)
+    prod = await montar_producao(p, v["voz_id"], cookies)
+    if not prod["ok"]:
+        return error(503, INDISPONIVEL)
+    try:
+        ped = financeiro.reservar_pedido(c["id"], vid, chave, prod["orcamento_micro"], prod["simulado"],
+                                         json.dumps(prod["config"], ensure_ascii=False))
+    except financeiro.Recusa as exc:
+        return error(exc.status, exc.mensagem)
+    if not ped["repetido"]:
+        v.update(pedido=ped["id"], producao=prod["config"], simulado=prod["simulado"],
+                 plano_producao=prod["escolha"]["plano"])
+        v["job"] = {}
+        criador.salvar(v)
+        criador._dono[vid] = ""
+        criador._iniciar(vid, produzir(vid, ped["id"], cookies))
+    return anuncio_para_cliente(criador.carregar(vid))
+
+
+@router.get(API + "/anuncios")
+async def meus_anuncios(request: Request):
+    c = _exigir(request)
+    out = []
+    for v in await asyncio.to_thread(criador._meus):
+        if v.get("cliente") == c["id"]:
+            a = anuncio_para_cliente(recuperar(v))
+            out.append({k: a[k] for k in ("id", "nome", "criado", "estado", "capa", "video", "foto", "demonstracao")})
+    return {"anuncios": out, "conta": _resumo(c)}
+
+
+@router.get(API + "/anuncios/{vid}")
+async def ver_anuncio(request: Request, vid: str):
+    v = _meu(request, vid)
+    return {**anuncio_para_cliente(v), "conta": _resumo(_exigir(request))}
+
+
+@router.patch(API + "/anuncios/{vid}")
+async def editar_anuncio(request: Request, vid: str):
+    """"Editar detalhes": legenda do post, hashtags e estilo da legenda (sem custo; a legenda na tela é refeita no
+    computador) e as falas (guardadas; refazer a narração usa um vídeo do plano em "tentar")."""
+    v = _meu(request, vid)
+    if criador._ocupado(v):
+        return error(409, "Espere o vídeo terminar.")
+    body = await json_body(request)
+    r = v.get("roteiro") or {}
+    if not r:
+        return error(409, "O roteiro ainda não está pronto.")
+    if "legenda" in body:
+        r["legenda_post"] = str(body["legenda"] or "")[:2000]
+    if "hashtags" in body:
+        tags = body["hashtags"] if isinstance(body["hashtags"], list) else re.split(r"[\s,]+", str(body["hashtags"]))
+        r["hashtags"] = [("#" + t.lstrip("#"))[:40] for t in tags if str(t).strip("# ")][:10]
+    if "falas" in body:
+        falas = body["falas"]
+        if not isinstance(falas, list) or len(falas) != len(r["cenas"]) or \
+                not all(isinstance(f, str) and 0 < len(f.strip()) <= 400 for f in falas):
+            return error(400, "Cada cena precisa de uma fala (até 400 caracteres).")
+        for c, f in zip(r["cenas"], falas):
+            c["narracao"] = " ".join(f.split())
+    refazer = False
+    if body.get("estilo_legenda") in criador.LEGENDAS and body["estilo_legenda"] != criador.edicao(v)["legenda"]:
+        v.setdefault("edicao", {})["legenda"] = body["estilo_legenda"]
+        refazer = bool(v.get("render")) and (v.get("narracao") or {}).get("sig") == criador.assinatura_narracao(v)
+    criador.salvar(v)
+    if refazer:                                     # só a legenda mudou: remonta no computador, sem IA e sem custo
+        criador._ocupar(v)
+        criador._iniciar(vid, _remontar(vid))
+    return anuncio_para_cliente(criador.carregar(vid))
+
+
+async def _remontar(vid: str) -> None:
+    v = criador.carregar(vid)
+    try:
+        _etapa(v, "montagem")
+        await criador.montar(v)
+        criador._job(v, rodando=False, etapa="pronto", mensagem="", erro="")
+    except ProviderError as exc:
+        criador._job(v, rodando=False, erro=FALHOU, erro_interno=exc.message[:300], mensagem="")
+    finally:
+        criador._running.pop(vid, None)
+        criador._dono.pop(vid, None)
+
+
+@router.delete(API + "/anuncios/{vid}")
+async def apagar_anuncio(request: Request, vid: str):
+    v = _meu(request, vid)
+    if criador._ocupado(v):
+        return error(409, "Espere o vídeo terminar.")
+    criador._arquivo(vid).unlink(missing_ok=True)
+    return {"ok": True}

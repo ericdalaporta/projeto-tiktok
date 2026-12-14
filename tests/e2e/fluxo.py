@@ -220,7 +220,7 @@ def roteiro_de_testes(pagina, servidor: Servidor) -> None:
 
     # 1. envio da foto
     with passo("1. envio da foto do produto"):
-        pagina.goto(BASE + "/criar", wait_until="networkidle")
+        pagina.goto(BASE + "/laboratorio/estudio/criar", wait_until="networkidle")
         pagina.check("input[name=modo][value=gratuito]")
         enviar_foto(FIX / "produto.png")
         pagina.wait_for_function("() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Criar roteiro' && !b.disabled)", timeout=20000)
@@ -409,7 +409,7 @@ def roteiro_de_testes(pagina, servidor: Servidor) -> None:
         servidor.derrubar()
         controlar(video_espera=0)
         servidor.subir()
-        pagina.goto(f"{BASE}/video/{estado['vid']}", wait_until="networkidle")
+        pagina.goto(f"{BASE}/laboratorio/estudio/video/{estado['vid']}", wait_until="networkidle")
         pagina.wait_for_selector("text=A produção foi interrompida", timeout=20000)
         assert "Nada foi cobrado" not in pagina.inner_text("body")
         _, p = api(f"/api/v/videos/{estado['vid']}/plano", "POST", {"fase": "video", "etapas": [{"etapa": "cena", "cena": id1}]})
@@ -439,20 +439,20 @@ def roteiro_de_testes(pagina, servidor: Servidor) -> None:
 
     # 15. reabrir pela lista
     with passo("15. projeto reaberto pela lista Meus vídeos"):
-        pagina.goto(BASE + "/videos", wait_until="networkidle")
-        pagina.locator(f"a[href='/video/{estado['vid']}']").click()
+        pagina.goto(BASE + "/laboratorio/estudio/videos", wait_until="networkidle")
+        pagina.locator(f"a[href='/laboratorio/estudio/video/{estado['vid']}']").click()
         pagina.wait_for_selector("h1:has-text('Seu vídeo')", timeout=20000)
 
     # falhas na criação: provedor fora do ar, cota esgotada e arquivo inválido
     with passo("F5. arquivo que não é imagem: recusado com mensagem clara"):
-        pagina.goto(BASE + "/criar", wait_until="networkidle")
+        pagina.goto(BASE + "/laboratorio/estudio/criar", wait_until="networkidle")
         enviar_foto(FIX / "nao_e_imagem.png")
         msg = aviso()
         assert msg and "error" not in msg.lower(), msg
 
     with passo("F6. provedor de texto fora do ar: mensagem em português e dados para preencher à mão"):
         controlar(texto="503")
-        pagina.goto(BASE + "/criar", wait_until="networkidle")
+        pagina.goto(BASE + "/laboratorio/estudio/criar", wait_until="networkidle")
         pagina.check("input[name=modo][value=gratuito]")
         enviar_foto(FIX / "produto.png")
         pagina.wait_for_function("() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Criar roteiro' && !b.disabled)", timeout=20000)

@@ -60,11 +60,11 @@ def main() -> int:
                 falhas.append(f"{nome}: não apareceu {esperar}")
             pagina.screenshot(path=str(SAIDA / f"{nome}.png"), full_page=True)
 
-        tela("/", "inicio", ".etapas")
-        tela("/videos", "videos", "h1")
-        tela("/configuracoes", "configuracoes", "h1")
+        tela("/laboratorio/estudio/criar", "inicio", ".etapas")
+        tela("/laboratorio/estudio/videos", "videos", "h1")
+        tela("/laboratorio/estudio/configuracoes", "configuracoes", "h1")
         if VIDEO:
-            tela(f"/video/{VIDEO}", "resultado", "video.tela916")
+            tela(f"/laboratorio/estudio/video/{VIDEO}", "resultado", "video.tela916")
             for rotulo in ("Edição no app", "Aplicar no vídeo (sem custo)", "Estilo da legenda",
                            "Movimento da foto do produto"):
                 if not pagina.get_by_text(rotulo, exact=False).count():

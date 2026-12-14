@@ -267,6 +267,8 @@ async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str
     cobrado = ias.segundos_cobrados(o, segundos)
     if pid == "fal":
         entrada, cobrado = ias.pedido_video(o["esquema"], prompt, "" if tarefa else data_url(imagem), segundos, negativo)
+        # parâmetros fixos do registro (ex.: resolução de 480p), só os que o esquema do modelo aceita
+        entrada.update({k: x for k, x in (o.get("parametros") or {}).items() if k in o["esquema"]["campos"]})
         url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar, tarefa, ao_enviar))
         return Output(url=url, content_type=tipo or "video/mp4"), cobrado, cobrado * o["usd"], ""
     if pid == "wavespeed":
@@ -295,13 +297,15 @@ async def quadro(cookies: dict, o: dict, produto: Path, prompt: str, parar: Call
     return Output(url=url, content_type=tipo or "image/png"), float(o["usd"])
 
 
-async def voz(cookies: dict, o: dict, texto_: str, genero: str, estilo: str, parar: Callable[[], bool]) -> tuple[Output, float]:
+async def voz(cookies: dict, o: dict, texto_: str, genero: str, estilo: str, parar: Callable[[], bool],
+              nome: str = "") -> tuple[Output, float]:
+    """`nome`: a voz exata escolhida na biblioteca (sem troca); vazio, a voz do gênero no estúdio."""
     pid = o["provider_id"]
     key = ias.chave_de(cookies, pid)
     if not key:
         raise ProviderError(f"Falta {ias.CHAVES[pid]} no servidor.", 401)
     familia = "elevenlabs" if "eleven" in o["id"] else "gemini"
-    nome = ias.VOZES[familia].get(genero) or ias.VOZES[familia]["feminina"]
+    nome = nome or ias.VOZES[familia].get(genero) or ias.VOZES[familia]["feminina"]
     if pid == "gemini":
         from providers import gemini
         modelo = gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", ""))

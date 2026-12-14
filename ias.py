@@ -47,7 +47,7 @@ from providers import PROVIDERS, ProviderError
 
 MODOS = {"gratuito": "Gratuito (teste)", "economico": "Econômico", "equilibrado": "Equilibrado", "premium": "Premium"}
 FINALIDADES = {"texto": "Análise e roteiro", "quadro": "Cena inicial", "video": "Vídeo", "voz": "Narração"}
-CENAS = {15: 3, 30: 5, 45: 7}                 # cenas por duração do vídeo
+CENAS = {15: 3, 20: 4, 25: 5, 30: 5, 45: 7}   # cenas por duração do vídeo (20 e 25 s: planos Pro e Premium)
 CONFERIDO = "13/12/2026"
 COTACAO = float(os.environ.get("COTACAO_USD_BRL", "5.40"))     # R$ por US$ (ajuste no servidor)
 
@@ -67,6 +67,7 @@ MODELOS = {
     "minimax:h3@lite": ("runware", "MiniMax H3 Lite (Runware)", "MiniMax", "video", 0.025, "s", 0.025, "480p"),
     "minimax-h3": ("magichour", "MiniMax H3 (Magic Hour)", "MiniMax", "video", 0.0, "s", 0.0, "480p, 24 créditos Magic Hour/s"),
     "ltx-2.5": ("magichour", "LTX 2.5 (Magic Hour)", "Lightricks", "video", 0.0, "s", 0.0, "480p, 24 créditos Magic Hour/s"),
+    "tbc/mischief-1/image-to-video": ("fal", "Mischief 1", "TBC", "video", 0.01, "s", 0.01, "720p"),
     "fal-ai/kling-video/v3/standard/image-to-video": ("fal", "Kling 3.0 Standard", "Kuaishou", "video", 0.084, "s", 0.14, "sem áudio"),
     "fal-ai/veo3.1/fast/image-to-video": ("fal", "Veo 3.1 Fast", "Google", "video", 0.10, "s", 0.15, "720p, sem áudio"),
     # cena inicial (edição de imagem com o produto como referência)
@@ -77,6 +78,10 @@ MODELOS = {
     "google/gemini-3.8-flash-lite-tts": ("fal", "Gemini 3.8 Flash Lite TTS", "Google", "voz", 0.03, "mil caracteres", 0.03, ""),
     "elevenlabs/tts/eleven-v4-turbo": ("fal", "ElevenLabs v4 Turbo", "ElevenLabs", "voz", 0.04, "mil caracteres", 0.04, ""),
     "elevenlabs/tts/eleven-v4": ("fal", "ElevenLabs v4", "ElevenLabs", "voz", 0.08, "mil caracteres", 0.08, ""),
+    "fal-ai/elevenlabs/tts/turbo-v2.5": ("fal", "ElevenLabs Turbo v2.5", "ElevenLabs", "voz", 0.05, "mil caracteres", 0.05, ""),
+    "fal-ai/elevenlabs/tts/multilingual-v2": ("fal", "ElevenLabs Multilingual v2", "ElevenLabs", "voz", 0.10,
+                                              "mil caracteres", 0.10, ""),
+    "fal-ai/elevenlabs/tts/eleven-v3": ("fal", "ElevenLabs v3", "ElevenLabs", "voz", 0.10, "mil caracteres", 0.10, ""),
     "gemini-tts": ("gemini", "Gemini 3.8 Flash-Lite TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
     # leitura do produto e roteiro pela API direta do Google: outra cota gratuita, para quando a do OpenRouter acaba
     "gemini-texto": ("gemini", "Gemini 3.1 Flash Lite (API do Google)", "Google", "texto", 0.0, "chamada", 0.0, "cota gratuita do Google AI Studio"),
@@ -198,6 +203,8 @@ class Incompativel(Exception):
 
 # ── chaves e o resultado real de cada opção ───────────────────────────────────────────────
 def chave_de(cookies: dict, pid: str) -> str:
+    if pid == "simulacao":                 # produção simulada (simulacao.py): local, sem chave e sem custo
+        return "local"
     if pid in PROVIDERS:
         return key_source(cookies or {}, pid)[0]
     return "" if hosted.HOSTED else os.environ.get(CHAVES.get(pid, ""), "")

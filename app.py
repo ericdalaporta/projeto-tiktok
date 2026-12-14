@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 import audio_routes
+import comercial
+import financeiro
 import hub
 import hub_routes
 import tiktok_shop
@@ -27,6 +29,7 @@ import clipping
 import vibe
 import hosted
 import hospedagem
+import laboratorio
 import library
 import localgen
 import portrait
@@ -46,6 +49,7 @@ POLL_SECONDS = float(os.environ.get("POLL_SECONDS", "15"))
 log = logging.getLogger("open-higgsfield")
 
 # what calls a model (and costs money): without a key the page is sent to Settings
+AREA_DO_DONO = re.compile(r"^/(laboratorio(/|$)|api/lab/|api/v/)")
 NEEDS_KEY = re.compile(
     r"^POST /studio/api/(generate/(lipsync|face-swap|face-swap-photo|ai-influencer)|pet-lipsync/(tts|song)|voices|voice-changer/convert|music/generate"
     r"|agent/sessions(/\d+/messages)?|ads/(generate|avatars/generate)|marketing/generate|shorts/(generate|script)"
@@ -105,6 +109,9 @@ async def guard(request: Request, call_next):
         return error(403, "Cross-origin request refused")
     if hospedagem.ATIVO:
         return await _modo_web(request, call_next)
+    if AREA_DO_DONO.match(request.url.path) and not laboratorio.permitido(request):
+        # laboratório, estúdio técnico e suas APIs: só no computador do dono, sem proxy (a área do cliente é /api/c)
+        return error(403, "O laboratório só abre no computador do dono.")
     if hosted.HOSTED:
         # whose library this is; a visitor without a key sees an empty one and cannot save anything
         key = cookie_key(request.cookies)
@@ -165,6 +172,11 @@ async def provider_error(request: Request, exc: ProviderError):
     # no criador de vídeos (/api/v/), mensagens claras em português; os outros apps seguem como sempre
     msg = erros.amigavel(exc.message, exc.status) if criador.API + "/" in request.url.path else exc.message
     return error(exc.status if 400 <= exc.status < 600 else 502, msg)
+
+
+@app.exception_handler(financeiro.Recusa)
+async def recusa(_: Request, exc: financeiro.Recusa):
+    return error(exc.status, exc.mensagem)            # só a frase simples; o motivo interno fica no laboratório
 
 
 @app.exception_handler(hospedagem.Recusado)
@@ -669,6 +681,8 @@ app.include_router(criador.router)
 app.include_router(clipping.router)
 app.include_router(vibe.router)
 app.include_router(studios_app.router)
+app.include_router(comercial.router)
+app.include_router(laboratorio.router)
 
 
 # ── pages ────────────────────────────────────────────────────────────────────────────────
@@ -723,9 +737,22 @@ async def workflows_page():
 @app.get("/video/{vid}")
 @app.get("/ias")
 @app.get("/configuracoes")
-async def root(vid: str = ""):
-    """O aplicativo simples (criar vídeo, meus vídeos, IAs, configurações); as ferramentas antigas seguem em /studio."""
-    return page("app/index.html")
+async def root(request: Request, vid: str = ""):
+    """App local: a área do cliente (criar vídeo, meus vídeos, meu plano, minha conta); o estúdio técnico de antes
+    mora em /laboratorio/estudio (os endereços antigos levam até lá). Site (TSS_WEB=1): o aplicativo de sempre."""
+    if hospedagem.ATIVO:
+        return page("app/index.html")
+    if request.url.path in ("/", "/criar"):
+        return page("cliente/index.html")
+    return RedirectResponse("/laboratorio/estudio" + request.url.path, status_code=307)
+
+
+@app.get("/meus-videos")
+@app.get("/meu-plano")
+@app.get("/minha-conta")
+@app.get("/anuncio/{vid}")
+async def cliente_paginas(vid: str = ""):
+    return page("cliente/index.html")
 
 
 @app.get("/studio")

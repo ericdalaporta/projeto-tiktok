@@ -1,0 +1,363 @@
+"""Área do cliente e laboratório pela API do app de verdade, com produção SIMULADA (local) e toda chamada a provedor
+bloqueada: plano → pagamento simulado → 60 vídeos → foto → voz com prévia → resumo → uma confirmação → anúncio
+pronto → 59 restantes → o dono vê o gasto simulado no razão. Também: nada técnico nas respostas do cliente,
+pedido duplicado, falha que devolve o vídeo, produção real indisponível sem gastar e o laboratório fechado para
+quem não está no computador. Banco, prévias e configuração em pastas temporárias."""
+import asyncio
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+import zlib
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
+os.environ.setdefault("TSS_WEB", "1")             # convenção dos testes; cada teste daqui força o app local
+os.environ.setdefault("VISAO_BAIXAR", "0")
+os.environ.setdefault("COTACAO_USD_BRL", "5.40")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import httpx  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+import app as aplicativo  # noqa: E402
+import comercial  # noqa: E402
+import criador  # noqa: E402
+import financeiro  # noqa: E402
+import geradores  # noqa: E402
+import hospedagem  # noqa: E402
+import ias  # noqa: E402
+import library  # noqa: E402
+import simulacao  # noqa: E402
+import vozes  # noqa: E402
+from providers import ProviderError  # noqa: E402
+
+TEM_FFMPEG = criador.ffmpeg_ok()
+LOCAL = ("127.0.0.1", 50000)
+# o que nunca pode aparecer numa resposta da área do cliente (provedor, modelo, custo, saldo, nota técnica, erro cru)
+PROIBIDOS = ("fal-ai", "fal.ai", "elevenlabs", "eleven", "longcat", "mischief", "hailuo", "gemini", "openrouter",
+             "magic hour", "magichour", "runware", "wavespeed", "us$", "usd", "_micro", "custo", "margem", "provedor",
+             "provider", "modelo", "saldo", "crédito", "credito", "erro_interno", "orcamento", "orçamento", "simulacao",
+             "qc", "nota", "api_key", "token")
+
+
+def png(lado: int = 96) -> bytes:
+    """Uma imagem PNG válida (degradê), sem depender do ffmpeg."""
+    linhas = b"".join(b"\x00" + b"".join(bytes((x * 2 % 256, y * 2 % 256, 120)) for x in range(lado))
+                      for y in range(lado))
+
+    def bloco(tipo, dados):
+        return struct.pack(">I", len(dados)) + tipo + dados + struct.pack(">I", zlib.crc32(tipo + dados) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + bloco(b"IHDR", struct.pack(">IIBBBBB", lado, lado, 8, 2, 0, 0, 0)) +
+            bloco(b"IDAT", zlib.compress(linhas)) + bloco(b"IEND", b""))
+
+
+async def _bloqueado(*a, **k):
+    raise AssertionError("chamada a provedor pago bloqueada no teste")
+
+
+async def _sem_verificacao(cookies=None, forcar=False):
+    return {}                                    # nenhum modelo de verdade disponível: só a produção simulada
+
+
+_envio = (httpx.AsyncClient.send, httpx.Client.send)
+
+
+def _so_local(url) -> None:
+    if url.host not in ("127.0.0.1", "localhost", "testserver"):
+        raise AssertionError(f"chamada externa bloqueada no teste: {url.host}")
+
+
+async def _async_send(self, request, *a, **k):
+    _so_local(request.url)
+    return await _envio[0](self, request, *a, **k)
+
+
+def _send(self, request, *a, **k):
+    _so_local(request.url)
+    return _envio[1](self, request, *a, **k)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        base = Path(self.pasta.name)
+        (base / "vozes").mkdir()
+        self.patches = [
+            patch.object(financeiro, "caminho", lambda: base / "f.db"),
+            patch.object(vozes, "_pasta", lambda: base / "vozes"),
+            patch.object(hospedagem, "ATIVO", False),
+            patch.object(ias, "verificar", _sem_verificacao),
+            patch.object(httpx.AsyncClient, "send", _async_send),
+            patch.object(httpx.Client, "send", _send),
+        ] + [patch.object(geradores, nome, _bloqueado) for nome in ("texto", "texto_gemini", "voz", "video", "quadro")]
+        for p in self.patches:
+            p.start()
+        self.c = TestClient(aplicativo.app, client=LOCAL, base_url="http://127.0.0.1")
+        self.c.__enter__()
+        self.respostas_do_cliente: list = []
+
+    def tearDown(self):
+        for vid, tarefa in list(criador._running.items()):
+            tarefa.cancel()
+        self.c.__exit__(None, None, None)
+        for p in reversed(self.patches):
+            p.stop()
+        self.pasta.cleanup()
+
+    # cliente: guarda cada resposta para conferir que nada técnico vazou
+    def cliente(self, metodo: str, caminho: str, **kw):
+        r = self.c.request(metodo, caminho, **kw)
+        self.respostas_do_cliente.append((caminho, r.text))
+        return r
+
+    def lab(self, metodo: str, caminho: str, **kw):
+        r = self.c.request(metodo, caminho, **kw)
+        self.assertLess(r.status_code, 400, r.text)
+        return r.json()
+
+    def preparar(self, plano: str = "essencial", simulada: bool = True, voz: str = "julia") -> dict:
+        self.lab("POST", "/api/lab/config", json={"producao_simulada": simulada})
+        self.lab("POST", f"/api/lab/vozes/{voz}/previa-teste")
+        self.lab("POST", f"/api/lab/vozes/{voz}", json={"visivel": True})
+        conta = self.cliente("GET", "/api/c/conta").json()
+        self.assertIsNone(conta["conta"]["plano"])
+        r = self.cliente("POST", "/api/c/assinatura", json={"plano": plano, "chave": "pagamento-1"})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["conta"]
+
+    def foto(self) -> str:
+        return library.save_file(png(), "image/png")
+
+    def esperar(self, vid: str, limite: float = 240) -> dict:
+        fim = time.time() + limite
+        while time.time() < fim:
+            a = self.cliente("GET", f"/api/c/anuncios/{vid}").json()
+            if a["estado"] != "produzindo":
+                return a
+            time.sleep(0.5)
+        self.fail("o anúncio não terminou a tempo")
+
+    def conferir_sem_vazamento(self):
+        for caminho, texto in self.respostas_do_cliente:
+            baixo = texto.lower()
+            for p in PROIBIDOS:
+                self.assertNotIn(p, baixo, f"{caminho} mostra '{p}' ao cliente: {texto[:400]}")
+
+
+class Fluxo(Base):
+    @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_fluxo_completo_simulado(self):
+        conta = self.preparar()
+        self.assertEqual((conta["videos_total"], conta["videos_restantes"]), (60, 60))
+        vozes_ = self.cliente("GET", "/api/c/vozes").json()["vozes"]
+        self.assertEqual([v["id"] for v in vozes_], ["julia"])
+        audio = self.cliente("GET", vozes_[0]["previa"])
+        self.assertEqual((audio.status_code, audio.headers["content-type"]), (200, "audio/wav"))
+        foto = self.foto()
+        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia"}).json()
+        self.assertTrue(resumo["pode_criar"], resumo)
+        self.assertEqual((resumo["duracao_s"], resumo["min_generativo_s"], resumo["videos_restantes"]), (15, 10, 60))
+        corpo = {"chave": "clique-0001", "foto": foto, "voz": "julia", "nome": "Garrafa Azul", "preco": "R$ 49,90",
+                 "caracteristicas": "500 ml\nTampa de rosca", "recorte": [100, 100, 900, 900]}
+        r = self.cliente("POST", "/api/c/anuncios", json=corpo)          # sem a confirmação: nada acontece
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(financeiro.painel()["pedidos"], [])
+        a = self.cliente("POST", "/api/c/anuncios", json={**corpo, "confirmado": True}).json()
+        b = self.cliente("POST", "/api/c/anuncios", json={**corpo, "confirmado": True}).json()   # clique duplo
+        self.assertEqual(a["id"], b["id"])
+        self.assertEqual(len(financeiro.painel()["pedidos"]), 1)
+        self.assertEqual([e["texto"] for e in a["etapas"]], [t for _, t in comercial.ETAPAS])
+        pronto = self.esperar(a["id"])
+        self.assertEqual(pronto["estado"], "pronto", pronto)
+        self.assertTrue(pronto["video"].startswith("/files/"))
+        self.assertTrue(pronto["demonstracao"])
+        self.assertIn("criado com IA", pronto["legenda"])
+        self.assertIn("#tiktokshop", pronto["hashtags"])
+        self.assertEqual(pronto["conta"]["videos_restantes"], 59)
+        self.assertEqual(self.c.get(pronto["video"]).status_code, 200)
+        # o vídeo de verdade: 1080×1920 e pelo menos 10 s de cenas geradas (simuladas, marcadas)
+        v = criador.carregar(a["id"])
+        self.assertGreaterEqual(v["render"]["gerado_s"], 10)
+        self.assertEqual(v["render"]["gerado_s"], v["render"]["gerado_simulado_s"])
+        self.assertEqual(v["caixa_cliente"], [100, 100, 900, 900])
+        self.assertEqual(v["fornecido"]["nome"], "Garrafa Azul")
+        # o dono vê o gasto simulado (preço de tabela), nenhum gasto real
+        d = self.lab("GET", "/api/lab/painel")
+        f = d["financeiro"]
+        self.assertGreater(f["gasto_simulado_micro"], 0)
+        self.assertEqual(f["gasto_real_micro"], 0)
+        ped = f["pedidos"][0]
+        self.assertEqual((ped["estado"], ped["simulado"]), ("entregue", 1))
+        self.assertTrue(all(g["origem"] == "simulado" and g["simulado"] for g in ped["gastos"]))
+        self.assertLessEqual(ped["gasto_micro"], ped["orcamento_micro"])
+        self.assertEqual(d["anuncios"][0]["id"], a["id"])
+        # editar detalhes: legenda e hashtags sem custo
+        r = self.cliente("PATCH", f"/api/c/anuncios/{a['id']}", json={"legenda": "Nova legenda", "hashtags": "#a #b"})
+        self.assertEqual((r.json()["legenda"], r.json()["hashtags"]), ("Nova legenda", ["#a", "#b"]))
+        lista = self.cliente("GET", "/api/c/anuncios").json()
+        self.assertEqual([x["estado"] for x in lista["anuncios"]], ["pronto"])
+        self.conferir_sem_vazamento()
+
+    @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_falha_na_geracao_devolve_o_video_e_mostra_mensagem_simples(self):
+        self.preparar()
+
+        async def quebra(o, imagem, segundos):
+            raise ProviderError("fal-ai/longcat: 500 Internal Server Error (request abc)", 502)
+        with patch.object(simulacao, "video", quebra):
+            a = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-falha", "foto": self.foto(),
+                                                               "voz": "julia", "confirmado": True}).json()
+            fim = self.esperar(a["id"])
+        self.assertEqual(fim["estado"], "falhou")
+        self.assertEqual(fim["erro"], comercial.FALHOU)
+        self.assertEqual(fim["conta"]["videos_restantes"], 60)
+        ped = financeiro.painel()["pedidos"][0]
+        self.assertEqual(ped["estado"], "falhou")
+        self.assertIn("500", ped["motivo"])                                 # o detalhe fica para o dono
+        self.conferir_sem_vazamento()
+
+
+class Recusas(Base):
+    def test_producao_real_indisponivel_recusa_sem_reservar(self):
+        self.preparar(simulada=False)
+        foto = self.foto()
+        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia"}).json()
+        self.assertFalse(resumo["pode_criar"])
+        r = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-real", "foto": foto, "voz": "julia",
+                                                          "confirmado": True})
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(r.json()["error"]["message"], comercial.INDISPONIVEL)
+        self.assertEqual(financeiro.painel()["pedidos"], [])
+        self.assertEqual(financeiro.painel()["gasto_real_micro"], 0)
+        self.conferir_sem_vazamento()
+
+    def test_sem_plano_nao_cria(self):
+        self.lab("POST", "/api/lab/config", json={"producao_simulada": True})
+        self.lab("POST", "/api/lab/vozes/julia/previa-teste")
+        self.lab("POST", "/api/lab/vozes/julia", json={"visivel": True})
+        self.cliente("GET", "/api/c/conta")
+        r = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-sem-plano", "foto": self.foto(),
+                                                          "voz": "julia", "confirmado": True})
+        self.assertEqual(r.status_code, 402)
+        self.conferir_sem_vazamento()
+
+    def test_voz_oculta_ou_inexistente_nao_serve(self):
+        self.preparar()
+        for voz in ("lara", "nao-existe", "clara"):
+            r = self.cliente("POST", "/api/c/anuncios", json={"chave": f"clique-{voz}", "foto": self.foto(), "voz": voz,
+                                                              "confirmado": True})
+            self.assertEqual(r.status_code, 400, voz)
+            self.assertEqual(self.cliente("GET", f"/api/c/vozes/{voz}/previa").status_code, 404)
+
+    def test_tocar_a_previa_nunca_chama_provedor(self):
+        self.preparar()
+        with patch.object(geradores, "voz", side_effect=AssertionError("não pode gerar ao tocar")):
+            for _ in range(3):
+                self.assertEqual(self.cliente("GET", "/api/c/vozes/julia/previa").status_code, 200)
+
+    def test_previa_paga_exige_confirmacao_e_teto(self):
+        """Sem modelo disponível (verificação vazia) nada é gerado; e a prévia de teste nunca troca uma real."""
+        r = self.c.post("/api/lab/vozes/gui/previa", json={})
+        self.assertGreaterEqual(r.status_code, 400)
+        vozes.guardar_previa("gui", b"ID3....", "mp3", "real", "0.003")
+        self.assertEqual(self.c.post("/api/lab/vozes/gui/previa-teste").status_code, 409)
+        self.assertTrue(self.c.post("/api/lab/vozes/gui/previa", json={}).json()["ja_existia"])
+
+    def test_video_de_outro_cliente_nao_abre(self):
+        self.preparar()
+        outro = financeiro.criar_cliente("Outro")["id"]
+        criador.salvar({**criador.novo(self.foto()), "id": "a" * 32, "cliente": outro})
+        self.assertEqual(self.cliente("GET", "/api/c/anuncios/" + "a" * 32).status_code, 404)
+
+
+class Fatos(unittest.TestCase):
+    """O que a IA viu, o que o vendedor informou e o que foi só deduzido ficam separados."""
+    DADOS = {"e_produto": True, "nome": "Garrafa", "preco": "R$ 10,00", "categoria": "garrafa térmica",
+             "caracteristicas": ["500 ml"], "beneficios": ["Mantém gelado por 12 horas"],
+             "caixa_produto": [100, 100, 900, 900]}
+
+    def _analisar(self, tipo: str, **extra) -> dict:
+        v = {"id": "fatos", "print": "/files/x.png", "produto": {}, **extra}
+
+        async def responde(*a, **k):
+            return {**self.DADOS, "tipo_imagem": tipo}
+
+        async def nada(*a, **k):
+            return None
+        with patch.object(criador, "perguntar", responde), patch.object(criador, "endireitar", nada), \
+                patch.object(criador, "recortar", nada), patch.object(library, "file_path", lambda u: Path("x.png")):
+            asyncio.run(criador.analisar(v, {}, {"texto": {"id": "t", "provider_id": "gemini"}}))
+        return v
+
+    def test_beneficio_numa_foto_comum_e_deducao_e_nao_fato(self):
+        v = self._analisar("foto")
+        self.assertEqual(v["produto"]["beneficios"], [])
+        self.assertEqual(v["produto"]["beneficios_inferidos"], ["Mantém gelado por 12 horas"])
+        e = criador.entendimento(v)
+        self.assertEqual(e["verificado"]["beneficios"], [])
+        self.assertEqual(e["inferido"]["beneficios"], ["Mantém gelado por 12 horas"])
+        self.assertIsNone(v["caixa"])                       # foto real: o quadro inteiro
+
+    def test_beneficio_lido_no_print_da_loja_continua_fato(self):
+        v = self._analisar("print")
+        self.assertEqual(v["produto"]["beneficios"], ["Mantém gelado por 12 horas"])
+        self.assertFalse(v["produto"].get("beneficios_inferidos"))
+        self.assertIsNotNone(v["caixa"])                    # recorte da IA no print
+
+    def test_o_que_o_vendedor_informou_prevalece_e_o_recorte_dele_tambem(self):
+        v = self._analisar("print", fornecido={"nome": "Garrafa Azul 500", "preco": "R$ 59,90"},
+                           caixa_cliente=[0, 0, 500, 1000])
+        self.assertEqual((v["produto"]["nome"], v["produto"]["preco"]), ("Garrafa Azul 500", "R$ 59,90"))
+        self.assertEqual(criador.entendimento(v)["fornecido_pelo_vendedor"]["nome"], "Garrafa Azul 500")
+        self.assertAlmostEqual(v["caixa"]["w"], 1.0, places=2)
+        self.assertAlmostEqual(v["caixa"]["h"], 0.5, places=2)
+
+
+class Separacao(Base):
+    def test_laboratorio_so_no_computador_do_dono(self):
+        fora = TestClient(aplicativo.app, client=("203.0.113.9", 4000), base_url="http://127.0.0.1")
+        for caminho in ("/laboratorio", "/laboratorio/estudio", "/api/lab/painel", "/api/v/estado", "/laboratorio/lab.js"):
+            self.assertEqual(fora.get(caminho).status_code, 403, caminho)
+        self.assertEqual(self.c.get("/api/lab/painel", headers={"X-Forwarded-For": "198.51.100.7"}).status_code, 403)
+        self.assertEqual(self.c.get("/api/lab/painel", headers={"Forwarded": "for=198.51.100.7"}).status_code, 403)
+        self.assertEqual(self.c.get("/api/lab/painel").status_code, 200)
+        self.assertEqual(fora.get("/api/c/conta").status_code, 200)      # a área do cliente continua aberta
+
+    def test_site_publico_nao_tem_area_nova_nem_laboratorio(self):
+        with patch.object(hospedagem, "ATIVO", True):
+            self.assertFalse(laboratorio_permitido(self.c))
+
+    def test_paginas_do_cliente_e_enderecos_antigos(self):
+        for caminho in ("/", "/criar", "/meus-videos", "/meu-plano", "/minha-conta", "/anuncio/" + "b" * 32):
+            r = self.c.get(caminho)
+            self.assertEqual(r.status_code, 200, caminho)
+            self.assertIn("/cliente/cliente.js", r.text)
+        r = self.c.get("/videos", follow_redirects=False)
+        self.assertEqual((r.status_code, r.headers["location"]), (307, "/laboratorio/estudio/videos"))
+        js = self.c.get("/cliente/cliente.js").text.lower()
+        for p in ("fal.ai", "fal-ai", "elevenlabs", "longcat", "us$", "/api/lab", "/api/v/"):
+            self.assertNotIn(p, js)
+
+    def test_recusa_do_razao_vira_mensagem_simples_e_pagamento_repetido_nao_concede_de_novo(self):
+        self.preparar()
+        r = self.cliente("POST", "/api/c/assinatura", json={"plano": "essencial", "chave": "pagamento-1"})
+        self.assertTrue(r.json()["repetido"])
+        self.assertEqual(r.json()["conta"]["videos_restantes"], 60)
+        r = self.cliente("POST", "/api/c/assinatura", json={"plano": "essencial", "chave": ""})
+        self.assertEqual((r.status_code, r.json()["error"]["message"]),
+                         (400, "Pedido sem identificação. Recarregue a página e tente de novo."))
+
+
+def laboratorio_permitido(c: TestClient) -> bool:
+    import laboratorio
+    from starlette.requests import Request
+    escopo = {"type": "http", "client": LOCAL, "headers": [], "method": "GET", "path": "/laboratorio"}
+    return laboratorio.permitido(Request(escopo))
+
+
+if __name__ == "__main__":
+    unittest.main()

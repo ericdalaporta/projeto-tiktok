@@ -1,0 +1,413 @@
+"""Laboratório de produção comercial (/laboratorio): a área do dono, separada da área do cliente.
+
+Tudo o que é técnico mora aqui: provedores e chaves (sem mostrar segredos), modelos e preços, vozes e prévias,
+estratégias e custos, simulador de planos, clientes simulados e o piloto. O estúdio técnico antigo (edição cena a
+cena, escolha de modelos) também fica aqui, em /laboratorio/estudio.
+
+Acesso: até existir login de verdade, só do próprio computador. A verificação é no servidor (não basta esconder o
+menu): o pedido precisa vir do endereço local, sem cabeçalhos de proxy, e o modo de site público (TSS_WEB=1) não
+abre o laboratório. As rotas técnicas antigas (/api/v) seguem a mesma regra no app local."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+from fastapi import APIRouter, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+import comercial
+import criador
+import financeiro
+import hospedagem
+import ias
+import library
+import planos
+import piloto
+import registro
+import simulador
+import vozes
+from common import error, json_body
+from providers import ProviderError
+
+router = APIRouter()
+API = "/api/lab"
+WEB = Path(__file__).resolve().parent / "web"
+FAL_SALDO = "https://api.fal.ai/v1/account/billing"
+_LOCAIS = {"127.0.0.1", "::1", "localhost"}
+_PROXY = ("x-forwarded-for", "forwarded", "x-real-ip", "x-forwarded-host")
+
+
+def permitido(request: Request) -> bool:
+    """O laboratório só abre no app local, para quem está no próprio computador e sem passar por proxy."""
+    if hospedagem.ATIVO:
+        return False
+    host = request.client.host if request.client else ""
+    return host in _LOCAIS and not any(h in request.headers for h in _PROXY)
+
+
+def _exigir(request: Request) -> None:
+    if not permitido(request):
+        raise financeiro.Recusa(403, "O laboratório só abre no computador do dono.")
+
+
+def _pagina(nome: str) -> FileResponse:
+    return FileResponse(WEB / nome, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/laboratorio")
+async def pagina(request: Request):
+    if not permitido(request):
+        return error(403, "O laboratório só abre no computador do dono.")
+    return _pagina("laboratorio/index.html")
+
+
+@router.get("/laboratorio/estudio")
+@router.get("/laboratorio/estudio/{resto:path}")
+async def estudio(request: Request, resto: str = ""):
+    """O estúdio técnico de antes (criar e editar cena a cena, IAs, configurações), agora dentro do laboratório."""
+    if not permitido(request):
+        return error(403, "O laboratório só abre no computador do dono.")
+    return _pagina("app/index.html")
+
+
+# ── painel ────────────────────────────────────────────────────────────────────────────────
+def _testados() -> set:
+    lidos = ias._lidos()
+    reais = {mid for mid in registro.VIDEO if (lidos.get(f"fal:{registro.endpoint(mid)}") or {}).get("ok")}
+    return reais | comercial.testados()
+
+
+def _provedores(cookies: dict) -> list[dict]:
+    out = []
+    for pid, nome, uso, papel in (
+            ("fal", "fal.ai", "vídeo e narração ElevenLabs", "pago principal (conta única, pré-paga)"),
+            ("openrouter", "OpenRouter", "leitura do produto e roteiro (modelos gratuitos)", "gratuito"),
+            ("gemini", "Google Gemini", "texto gratuito de reserva e voz de desenvolvimento", "gratuito (cota)"),
+            ("runware", "Runware", "vídeo (alternativa administrativa)", "alternativa"),
+            ("wavespeed", "WaveSpeedAI", "vídeo (alternativa administrativa)", "alternativa"),
+            ("magichour", "Magic Hour", "vídeo (só teste pessoal: licença gratuita não comercial)", "alternativa pessoal")):
+        k = ias.chave(cookies, pid)
+        saldo = financeiro.ultimo_saldo(pid)
+        out.append({"id": pid, "nome": nome, "uso": uso, "papel": papel, "chave": k["estado"],
+                    "saldo": {"valor": saldo["valor"], "unidade": saldo["unidade"], "lido": saldo["lido"],
+                              "fonte": saldo["fonte"]} if saldo else None,
+                    "obrigatorio": pid == "fal"})
+    return out
+
+
+@router.get(API + "/painel")
+async def painel(request: Request):
+    _exigir(request)
+    cookies = dict(request.cookies)
+    pesq = comercial.pesquisa()
+    aprov, test = comercial.aprovados(), _testados()
+    saldo = financeiro.ultimo_saldo("fal")
+    chave_fal = ias.chave(cookies, "fal")
+    chave_ok = True if chave_fal["estado"] == "validada" else False if chave_fal["estado"] == "recusada" else None
+    modelos = []
+    for mid in registro.VIDEO:
+        modelos.append({**registro.resumo_video(mid), "estado": registro.estado(mid, pesq, aprov, test, saldo, chave_ok),
+                        "planos": [p["nome"] for p in planos.todos().values() if mid in p["video_modelos"]]})
+    planos_ = []
+    for p in planos.todos().values():
+        escolhido, motivo = planos.escolher_modelo(p, aprov, {m["id"] for m in modelos if m["estado"]["pronto_para_producao"]})
+        custos = {m: {k: str(x) for k, x in planos.custo_previsto(p, m).items() if k != "total_micro"}
+                  for m in p["video_modelos"]}
+        try:
+            sim = simulador.simular(simulador.plano_para_entrada(p, p["video_modelos"][0]))
+        except (ValueError, ArithmeticError) as exc:
+            sim = {"erro": str(exc)}
+        planos_.append({**p, "modelo_agora": escolhido, "motivo": motivo, "custos": custos, "simulacao": sim})
+    return {"provedores": _provedores(cookies), "modelos": modelos, "etapas": registro.ETAPAS,
+            "rotulos": registro.ROTULOS, "vozes": vozes.catalogo(), "frase": vozes.FRASE,
+            "modelos_voz": registro.VOZ, "planos": planos_, "financeiro": financeiro.painel(),
+            "config": {"producao_simulada": comercial.simulado(), "vozes_desenvolvimento": comercial.vozes_dev(),
+                       "teto_mensal_usd": financeiro.micro_em_usd(financeiro.teto_mensal_micro())},
+            "piloto": piloto.resumo(financeiro.teto_mensal_micro(), saldo, bool(ias.chave_de(cookies, "fal"))),
+            "anuncios": _anuncios(), "conferido": registro.CONFERIDO, "simulador_padrao": simulador.PADRAO}
+
+
+def _anuncios() -> list[dict]:
+    """Anúncios dos clientes (e do piloto) para comparar lado a lado, com custo real, segundos gerados e as medidas
+    locais de cada cena (evidência de apoio; a decisão é do dono)."""
+    out = []
+    for v in criador._meus()[:60]:
+        if not v.get("cliente"):
+            continue
+        ped = financeiro.pedido(v.get("pedido") or "") or {}
+        cenas = []
+        for c in (v.get("roteiro") or {}).get("cenas") or []:
+            qc = c.get("qc") or {}
+            cenas.append({"tipo": c.get("tipo"), "modelo": (c.get("clipe") or {}).get("modelo"),
+                          "simulado": bool((c.get("clipe") or {}).get("simulado")),
+                          "local": (qc.get("local") or {}).get("resumo") or (qc.get("local") or {}).get("estado"),
+                          "nota_ia": qc.get("nota")})
+        render = v.get("render") or {}
+        out.append({"id": v["id"], "nome": (v.get("produto") or {}).get("nome") or "", "cliente": v.get("cliente"),
+                    "video": render.get("url"), "capa": render.get("capa"), "dur": render.get("dur"),
+                    "gerado_s": render.get("gerado_s"), "gerado_simulado_s": render.get("gerado_simulado_s"),
+                    "producao": v.get("producao"), "pedido": ped.get("estado"),
+                    "gasto_micro": financeiro.gasto_do_pedido(ped["id"]) if ped else 0,
+                    "erro_interno": (v.get("job") or {}).get("erro_interno") or "", "cenas": cenas,
+                    "avaliacao": v.get("avaliacao_dono")})
+    return out
+
+
+# ── configuração ──────────────────────────────────────────────────────────────────────────
+@router.post(API + "/config")
+async def mudar_config(request: Request):
+    _exigir(request)
+    body = await json_body(request)
+    if "producao_simulada" in body:
+        financeiro.definir("producao_simulada", "1" if body["producao_simulada"] else "0")
+    if "vozes_desenvolvimento" in body:
+        financeiro.definir("vozes_desenvolvimento", "1" if body["vozes_desenvolvimento"] else "0")
+    if "teto_mensal_usd" in body:
+        try:
+            micro = financeiro.usd_micro(str(body["teto_mensal_usd"]))
+        except ValueError:
+            return error(400, "Teto inválido.")
+        if micro < 0 or micro > financeiro.usd_micro("1000"):
+            return error(400, "Teto entre US$ 0 e US$ 1.000.")
+        financeiro.definir("teto_mensal_micro", str(micro))
+    return {"ok": True}
+
+
+@router.post(API + "/modelos/{mid:path}/aprovar")
+async def aprovar_modelo(request: Request, mid: str):
+    """Aprovar para produção automática: só um modelo testado de verdade e com as outras etapas em dia."""
+    _exigir(request)
+    if mid not in registro.VIDEO:
+        return error(404, "Modelo desconhecido.")
+    body = await json_body(request)
+    aprov = comercial.aprovados()
+    if body.get("aprovado"):
+        if mid not in _testados():
+            return error(409, "Teste o modelo de verdade (piloto) antes de aprovar.")
+        aprov.add(mid)
+    else:
+        aprov.discard(mid)
+    financeiro.definir("modelos_aprovados", json.dumps(sorted(aprov)))
+    return {"ok": True, "aprovados": sorted(aprov)}
+
+
+@router.post(API + "/planos/{pid}")
+async def editar_plano(request: Request, pid: str):
+    _exigir(request)
+    try:
+        return planos.salvar(pid, await json_body(request))
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        return error(400, f"Plano inválido: {exc}")
+
+
+@router.post(API + "/simular")
+async def simular(request: Request):
+    _exigir(request)
+    try:
+        return simulador.simular(await json_body(request))
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        return error(400, f"Premissa inválida: {exc}")
+
+
+# ── vozes ─────────────────────────────────────────────────────────────────────────────────
+@router.post(API + "/vozes/{vid}")
+async def mudar_voz(request: Request, vid: str):
+    _exigir(request)
+    body = await json_body(request)
+    try:
+        return vozes.definir(vid, visivel=body.get("visivel"), aprovada=body.get("aprovada"), notas=body.get("notas"))
+    except ValueError as exc:
+        return error(409, str(exc))
+
+
+@router.get(API + "/vozes/{vid}/previa")
+async def ouvir(request: Request, vid: str):
+    _exigir(request)
+    p = vozes.previa(vid)
+    if not p:
+        return error(404, "Sem prévia.")
+    return FileResponse(p["caminho"], media_type="audio/wav" if p["arquivo"].endswith(".wav") else "audio/mpeg")
+
+
+@router.post(API + "/vozes/{vid}/previa")
+async def gerar_previa(request: Request, vid: str):
+    """Gera a prévia UMA vez. Gemini: só com a cota gratuita declarada. ElevenLabs (pago): só com confirmação e teto
+    mensal de gasto real que cubra o custo; o gasto vai para o razão. Prévia existente nunca é gerada de novo."""
+    _exigir(request)
+    if vid not in vozes.VOZES:
+        return error(404, "Voz desconhecida.")
+    if (p := vozes.previa(vid)) and p["origem"] == "real":
+        return {"ok": True, "ja_existia": True, "voz": vozes.item(vid)}
+    v = vozes.VOZES[vid]
+    cookies = dict(request.cookies)
+    ver = await ias.verificar(cookies)
+    mid = vozes.modelo_de(vid)
+    o = ias._opcao(ver, mid)
+    if not o or not o["ativo"] or not ias.chave_de(cookies, o["provider_id"]):
+        return error(503, f"O modelo de voz {mid} não está disponível (chave ou verificação).")
+    body = await json_body(request)
+    if v["provedor"] == "gemini":
+        if motivo := ias.gratuidade(o):
+            return error(402, f"Sem cota gratuita confirmada: {motivo}.")
+        usd = 0.0
+    else:
+        usd = float(registro.custo_voz(mid, len(vozes.FRASE)))
+        micro = financeiro.usd_micro(usd, para_cima=True)
+        if body.get("confirmado") is not True:
+            return error(402, f"Gerar esta prévia custa cerca de US$ {usd:.4f}. Confirme para continuar.")
+        with financeiro.transacao() as con:          # cabe no teto mensal de gasto real?
+            if financeiro._comprometido_real(con, int(time.time())) + micro > financeiro.teto_mensal_micro():
+                raise financeiro.Recusa(402, "O teto mensal de gasto real não cobre esta prévia (defina no laboratório).")
+    try:
+        import geradores
+        saida, custo = await geradores.voz(cookies, o, vozes.FRASE, v["genero"], criador.TOM, lambda: False, nome=v["voz"])
+    except ProviderError as exc:
+        ias.registrar(f"{o['provider_id']}:{mid}", False, exc.message)
+        return error(502, f"A prévia falhou: {exc.message}")
+    dados = saida.content
+    if dados is None and saida.url:
+        async with httpx.AsyncClient(timeout=60) as c:
+            r = await c.get(saida.url)
+            r.raise_for_status()
+            dados = r.content
+    ext = "wav" if (saida.content_type or "").endswith("wav") or (dados or b"")[:4] == b"RIFF" else "mp3"
+    financeiro.registrar_gasto(None, None, "previa_voz", o["provider_id"], mid, financeiro.usd_micro(custo or usd),
+                               "tabela", False, obs=f"prévia da voz {vid}")
+    ias.registrar(f"{o['provider_id']}:{mid}", True)
+    vozes.guardar_previa(vid, dados, ext, "real", str(custo or usd), mid)
+    return {"ok": True, "voz": vozes.item(vid)}
+
+
+@router.post(API + "/vozes/{vid}/previa-teste")
+async def previa_de_teste(request: Request, vid: str):
+    """Prévia de TESTE (bipes locais com o ritmo da frase, sem custo) para demonstrar o fluxo antes das prévias
+    reais. Marcada como teste em todo lugar (o cliente vê "prévia ilustrativa"); nunca substitui uma prévia real."""
+    _exigir(request)
+    if vid not in vozes.VOZES:
+        return error(404, "Voz desconhecida.")
+    if (p := vozes.previa(vid)) and p["origem"] == "real":
+        return error(409, "Esta voz já tem uma prévia real; a de teste não a substitui.")
+    import simulacao
+    vozes.guardar_previa(vid, await asyncio.to_thread(simulacao.bipes, vozes.FRASE), "wav", "teste", "0", "local")
+    return {"ok": True, "voz": vozes.item(vid)}
+
+
+# ── saldo do provedor (consulta só de leitura) ────────────────────────────────────────────
+@router.post(API + "/saldo/fal")
+async def ler_saldo(request: Request):
+    """GET /v1/account/billing?expand=credits do fal (só leitura, gratuita). Sem chave ou sem resposta: nada é
+    inventado."""
+    _exigir(request)
+    chave = ias.chave_de(dict(request.cookies), "fal")
+    if not chave:
+        return error(409, "Sem FAL_KEY no servidor: saldo desconhecido.")
+    try:
+        async with httpx.AsyncClient(timeout=30) as c:
+            r = await c.get(FAL_SALDO, params={"expand": "credits"}, headers={"Authorization": f"Key {chave}"})
+        dados = r.json() if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        dados = {}
+    cred = dados.get("credits") or {}
+    valor = cred.get("current_balance")
+    if valor is None:
+        return error(502, "O fal não informou o saldo agora. Nada foi registrado.")
+    financeiro.registrar_saldo("fal", str(valor), str(cred.get("currency") or "USD"), "GET /v1/account/billing")
+    return {"ok": True, "saldo": financeiro.ultimo_saldo("fal")}
+
+
+# ── clientes simulados ────────────────────────────────────────────────────────────────────
+@router.post(API + "/clientes")
+async def novo_cliente(request: Request):
+    _exigir(request)
+    body = await json_body(request)
+    return financeiro.criar_cliente(str(body.get("nome") or "Cliente simulado"), simulado=True)
+
+
+@router.post(API + "/clientes/{cid}/pagamento")
+async def pagamento(request: Request, cid: str):
+    _exigir(request)
+    body = await json_body(request)
+    p = planos.plano(str(body.get("plano") or ""))
+    if not p:
+        return error(400, "Plano desconhecido.")
+    pag = financeiro.pagar_simulado(cid, p, str(body.get("chave") or uuid.uuid4().hex))
+    return {"ok": True, "pagamento": pag, "resumo": financeiro.resumo_cliente(cid)}
+
+
+@router.post(API + "/clientes/{cid}/entrar")
+async def entrar_como(request: Request, cid: str):
+    """Abre a área do cliente como este cliente simulado (neste navegador)."""
+    _exigir(request)
+    if not financeiro.cliente(cid):
+        return error(404, "Cliente não encontrado.")
+    return comercial.cookie(JSONResponse({"ok": True}), cid, request)
+
+
+# ── avaliação do dono ─────────────────────────────────────────────────────────────────────
+CRITERIOS = ("realismo", "fidelidade", "movimento", "nitidez", "apelo", "preferencia")
+
+
+@router.post(API + "/anuncios/{vid}/avaliacao")
+async def avaliar(request: Request, vid: str):
+    """Notas do dono (0 a 5) para comparar modelos; a escolha não sai só das medidas automáticas."""
+    _exigir(request)
+    v = criador.carregar(vid)
+    body = await json_body(request)
+    notas = {}
+    for k in CRITERIOS:
+        try:
+            notas[k] = max(0, min(5, int(body.get(k))))
+        except (TypeError, ValueError):
+            continue
+    v["avaliacao_dono"] = {**notas, "obs": str(body.get("obs") or "")[:500], "em": int(time.time())}
+    criador.salvar(v)
+    return {"ok": True, "avaliacao": v["avaliacao_dono"]}
+
+
+# ── piloto ────────────────────────────────────────────────────────────────────────────────
+@router.post(API + "/piloto/executar")
+async def executar_piloto(request: Request):
+    """Só com todas as travas abertas e o valor do orçamento digitado. Cada anúncio passa pela produção normal."""
+    _exigir(request)
+    body = await json_body(request)
+    cookies = dict(request.cookies)
+    r = piloto.resumo(financeiro.teto_mensal_micro(), financeiro.ultimo_saldo("fal"), bool(ias.chave_de(cookies, "fal")))
+    if not r["liberado"]:
+        return error(403, "Piloto travado: " + "; ".join(t["trava"] for t in r["travas"] if not t["ok"]) + ".")
+    if str(body.get("confirmacao") or "").strip().replace(",", ".") != r["estimativa"]["teto_brl"]:
+        return error(402, f"Digite {r['estimativa']['teto_brl']} para confirmar o orçamento do piloto.")
+    foto = str(body.get("foto") or "")
+    if not criador._meu_arquivo(foto):
+        return error(400, "Envie a foto do produto do piloto.")
+    voz = str(body.get("voz") or piloto.VOZES[0])
+    plano = piloto.plano_de_teste()
+    cid = financeiro.config("piloto_cliente", "")
+    if not financeiro.cliente(cid):
+        cid = financeiro.criar_cliente("Piloto do laboratório", simulado=False)["id"]
+        financeiro.definir("piloto_cliente", cid)
+    financeiro.pagar_simulado(cid, {**plano, "preco_centavos": 0, "videos_mes": len(piloto.MODELOS) * 2},
+                              f"piloto-{time.strftime('%Y%m')}")
+    criados = []
+    for mid in piloto.MODELOS:
+        prod = await comercial.montar_producao(plano, voz, cookies, sim=False, forcar=mid)
+        if not prod["ok"]:
+            criados.append({"modelo": mid, "erro": prod["motivo"]})
+            continue
+        chave = f"piloto-{uuid.uuid4().hex}"
+        v = criador.novo(foto)
+        v.update(id=comercial._id_do_video(cid, chave), cliente=cid, duracao=plano["duracao_s"], voz_id=voz,
+                 voz=vozes.VOZES[voz]["genero"], voz_provedor=vozes.VOZES[voz]["voz"], estilo="maos",
+                 plano_producao=prod["escolha"]["plano"], producao={**prod["config"], "forcado": mid},
+                 simulado=False, info=str(body.get("info") or "")[:600])
+        ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
+                                         json.dumps(prod["config"]))
+        v["pedido"] = ped["id"]
+        criador.salvar(v)
+        criador._dono[v["id"]] = ""
+        criador._iniciar(v["id"], comercial.produzir(v["id"], ped["id"], cookies))
+        criados.append({"modelo": mid, "video": v["id"]})
+    return {"ok": True, "anuncios": criados}

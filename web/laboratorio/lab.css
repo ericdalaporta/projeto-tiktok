@@ -1,0 +1,34 @@
+main { max-width: 1320px; }
+section { margin: 0 0 34px; scroll-margin-top: 80px; }
+section > h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+section > h2 small { font: 400 14px var(--fonte); color: var(--suave); }
+.tabela { width: 100%; overflow-x: auto; border: 1px solid var(--linha); border-radius: 14px; background: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+th { background: #faf9fe; color: var(--texto2); font-weight: 600; white-space: nowrap; position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.etapas { display: flex; flex-wrap: wrap; gap: 3px; max-width: 300px; }
+.etapas span { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  background: var(--erro-suave); color: var(--erro); cursor: help; }
+.etapas span.ok { background: var(--ok-suave); color: var(--ok); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 18px; }
+.kpis div { background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; }
+.kpis dt { color: var(--suave); font-size: 12.5px; font-weight: 600; }
+.kpis dd { margin: 2px 0 0; font: 600 18px "Poppins", var(--fonte); }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: end; }
+.form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--texto2); }
+.form input, .form select { padding: 7px 9px; font-size: 14px; border: 1px solid var(--linha); border-radius: 8px; width: 100%; }
+.lado { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.lado video { width: 100%; aspect-ratio: 9 / 16; background: #111; border-radius: 12px; }
+.lado .cartao { padding: 14px; display: grid; gap: 8px; align-content: start; font-size: 13.5px; }
+.notas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.notas label { display: grid; gap: 2px; font-size: 11.5px; color: var(--suave); }
+.notas input { width: 100%; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; }
+.mini { font-size: 12.5px; color: var(--suave); }
+.chave-liga { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
+audio { height: 34px; max-width: 220px; }
+.travas li.ok { color: var(--ok); }
+.travas li.nao { color: var(--erro); }
+.colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .colunas { grid-template-columns: 1fr; } }

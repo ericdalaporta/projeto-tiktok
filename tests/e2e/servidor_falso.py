@@ -93,8 +93,10 @@ ANALISE = {
     "categoria": "garrafa térmica", "avaliacao": "", "vendidos": "", "aparencia": "garrafa cilíndrica azul fosca",
     "marca_visivel": "", "diferenciais_visiveis": ["acabamento fosco"], "publico": "quem treina ou trabalha fora",
     "uso": "levar bebida gelada no dia a dia", "subcategoria": "", "duvidas_compra": ["vaza na bolsa?"],
-    "demonstracoes": ["mostrar a tampa de rosca"], "riscos_ia": [], "apresentacao": "na_mao", "tipo_imagem": "foto",
+    "demonstracoes": ["mostrar a tampa de rosca"], "riscos_ia": [], "apresentacao": "na_mao", "tipo_imagem": "print",
     "caixa_produto": [0, 0, 1000, 1000], "observacoes": ""}
+# print de loja: o benefício (12 horas) foi lido no anúncio e pode ser dito; numa foto comum ele seria só dedução
+# do modelo e a frase sairia do roteiro (tests/test_area_cliente.py, classe Fatos)
 FALAS = ["Sua água esquenta antes do almoço? Olha esta garrafa térmica azul de aço inox.",
          "São 500 ml com tampa de rosca. Ela mantém gelado por 12 horas, segundo o anúncio.",
          "Acabamento fosco e bonito para levar todo dia. Confira no carrinho deste vídeo."]
@@ -151,7 +153,7 @@ def tom(segundos: float = 12.0, taxa: int = 24000) -> bytes:
     return buf.getvalue()
 
 
-async def voz(cookies, o, texto_, genero, estilo, parar):
+async def voz(cookies, o, texto_, genero, estilo, parar, nome=""):
     contar("vozes")
     return Output(content=tom(), content_type="audio/wav"), 0.0
 

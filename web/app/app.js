@@ -2,6 +2,10 @@
 "use strict";
 
 const tela = document.getElementById("tela");
+// no app local o estúdio técnico mora dentro do laboratório (/laboratorio/estudio); no site, na raiz
+const BASE = /^\/laboratorio\/estudio(\/|$)/.test(location.pathname) ? "/laboratorio/estudio" : "";
+const rotaDe = (c) => (BASE && c.startsWith("/") && c !== BASE && !c.startsWith(BASE + "/")) ? BASE + c : c;
+const caminhoAtual = () => location.pathname.slice(BASE.length) || "/";
 const S = { estado: null, video: null, timer: null, estilo: "auto", duracao: 15, modo: null, print: null, info: "", editar: false };
 
 // ── utilidades ──────────────────────────────────────────────────────────────────────────
@@ -12,7 +16,7 @@ function h(tag, attrs, ...filhos) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "html") el.innerHTML = v;
-    else el.setAttribute(k, v === true ? "" : v);
+    else el.setAttribute(k, v === true ? "" : (k === "href" && attrs["data-link"]) ? rotaDe(v) : v);
   }
   for (const f of filhos.flat(Infinity)) if (f !== null && f !== undefined && f !== false) el.append(f.nodeType ? f : String(f));
   return el;
@@ -127,6 +131,7 @@ const etiquetaTipo = (t) => h("span", { class: "etiqueta " + (TIPOS[t] || TIPOS.
 
 // ── navegação ───────────────────────────────────────────────────────────────────────────
 function ir(caminho, substituir) {
+  caminho = rotaDe(caminho);
   if (substituir) history.replaceState({}, "", caminho); else history.pushState({}, "", caminho);
   mostrar();
 }
@@ -140,7 +145,7 @@ window.addEventListener("popstate", mostrar);
 
 async function mostrar() {
   clearTimeout(S.timer);
-  const p = location.pathname;
+  const p = caminhoAtual();
   const rota = p.startsWith("/videos") ? "videos" : p.startsWith("/ias") ? "ias" : p.startsWith("/configuracoes") ? "configuracoes" : "criar";
   document.querySelectorAll(".menu a").forEach((a) => {
     if (a.dataset.rota === rota) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -238,7 +243,7 @@ function zonaSolta() {
 }
 
 document.addEventListener("paste", (e) => {
-  const rota = location.pathname;
+  const rota = caminhoAtual();
   if (!(rota === "/" || rota === "/criar") || S.video) return;
   if (e.target.closest && e.target.closest("input, textarea")) return;
   const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith("image/"));
@@ -254,7 +259,7 @@ async function receberPrint(arquivo) {
   try {
     esta.url = await enviarArquivo(arquivo);
   } catch (e) { avisar(e.message); if (S.print === esta) S.print = null; }
-  if (S.print === esta && !S.video && /^\/(criar)?$/.test(location.pathname)) telaInicio();
+  if (S.print === esta && !S.video && /^\/(criar)?$/.test(caminhoAtual())) telaInicio();
 }
 
 async function comecar() {
@@ -269,7 +274,7 @@ async function comecar() {
     }
     S.video = await api("/api/v/videos", { method: "POST", body: corpo });
     S.print = null; S.info = "";
-    history.pushState({}, "", "/video/" + S.video.id);
+    history.pushState({}, "", rotaDe("/video/" + S.video.id));
     telaCriar(); acompanhar();
   } catch (e) { avisar(e.message); }
 }
@@ -1029,4 +1034,9 @@ function telaConfig() {
     S.estado.ffmpeg ? "" : h("p", { class: "msg erro", style: "max-width:640px;margin-top:20px" }, "O ffmpeg não foi encontrado. Sem ele o vídeo não pode ser montado."));
 }
 
+if (BASE) {                       // dentro do laboratório: links do menu com o prefixo e o caminho de volta
+  document.querySelectorAll("a[data-link]").forEach((a) => a.setAttribute("href", rotaDe(a.getAttribute("href"))));
+  const menu = document.querySelector(".menu");
+  if (menu) menu.prepend(h("a", { href: "/laboratorio" }, "← Laboratório"));
+}
 mostrar();

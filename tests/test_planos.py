@@ -1,0 +1,192 @@
+"""Registro de modelos e planos: cobrança mínima por clipe, frescor do preço, licença, as oito etapas, o mínimo de
+10 s de vídeo gerado, a escolha determinística do modelo (sem troca para mais caro) e o simulador em Decimal."""
+import os
+import sys
+import tempfile
+import time
+import unittest
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import financeiro  # noqa: E402
+import planos  # noqa: E402
+import registro  # noqa: E402
+import simulador  # noqa: E402
+
+LONGCAT480 = "fal-ai/longcat-video/distilled/image-to-video/480p"
+LONGCAT720 = "fal-ai/longcat-video/distilled/image-to-video/720p"
+MISCHIEF = "tbc/mischief-1/image-to-video"
+MISCHIEF480 = "tbc/mischief-1/image-to-video@480p"
+WAN = "fal-ai/wan/v2.2-a14b/image-to-video/turbo"
+HAILUO = "fal-ai/minimax/hailuo-02-fast/image-to-video"
+KLING = "fal-ai/kling-video/v2.5-turbo/standard/image-to-video"
+
+
+class Cobranca(unittest.TestCase):
+    def test_duracao_fixa_cobra_o_clipe_aceito_mais_proximo_para_cima(self):
+        self.assertEqual(registro.custo_clipe(MISCHIEF, 4.0)["cobrado_s"], 5.0)       # 3 ou 5 s: paga 5
+        self.assertEqual(registro.custo_clipe(MISCHIEF, 4.0)["usd"], Decimal("0.05"))
+        self.assertEqual(registro.custo_clipe(MISCHIEF480, 4.0)["usd"], Decimal("0.025"))
+        self.assertEqual(registro.custo_clipe(HAILUO, 5.0)["cobrado_s"], 6.0)          # 6 ou 10 s: paga 6
+        self.assertEqual(registro.custo_clipe(HAILUO, 5.0)["usd"], Decimal("0.102"))
+
+    def test_cena_maior_que_o_maximo_paga_um_clipe_so(self):
+        c = registro.custo_clipe(MISCHIEF, 9.0)
+        self.assertEqual((c["entregue_s"], c["usd"]), (5.0, Decimal("0.05")))
+        self.assertAlmostEqual(registro.cobertura(MISCHIEF, 9.0), 5.75)               # o resto da cena é foto
+
+    def test_quadros_cobram_so_o_que_a_cena_usa_com_minimo(self):
+        c = registro.custo_clipe(LONGCAT480, 5.0)
+        self.assertEqual(c["cobrado_s"], 5.0)
+        self.assertEqual(c["usd"], Decimal("0.025"))
+        minimo = registro.custo_clipe(LONGCAT480, 0.5)                                  # mínimo de 17 quadros
+        self.assertAlmostEqual(minimo["cobrado_s"], 17 / 15)
+
+    def test_por_video_e_base_mais_extra(self):
+        self.assertEqual(registro.custo_clipe(WAN, 2.0)["usd"], Decimal("0.10"))        # vídeo inteiro, mesmo curto
+        self.assertEqual(registro.custo_clipe(KLING, 7.0)["usd"], Decimal("0.42"))      # 10 s: 0,21 + 5 × 0,042
+
+    def test_custo_por_segundo_e_faixa_economica(self):
+        self.assertEqual(registro.custo_por_segundo(LONGCAT480), Decimal("0.0050"))
+        self.assertTrue(registro.resumo_video(LONGCAT720)["faixa_economica"])
+        self.assertFalse(registro.resumo_video("kling/v4/flash/image-to-video")["faixa_economica"])
+
+    def test_voz_por_mil_caracteres(self):
+        self.assertEqual(registro.custo_voz("elevenlabs/tts/eleven-v4-turbo", 300), Decimal("0.012"))
+        self.assertEqual(registro.custo_voz("fal-ai/elevenlabs/tts/eleven-v3", 80), Decimal("0.008"))
+
+
+class Estado(unittest.TestCase):
+    VER = {registro.endpoint(m): {"estado": "active", "licenca": "commercial"} for m in registro.VIDEO}
+
+    def estado(self, mid=LONGCAT480, ver=None, aprovados=None, testados=None, saldo=None, chave_ok=True, agora=None):
+        with patch.dict(os.environ, {"FAL_KEY": "x"}):
+            return registro.estado(mid, self.VER if ver is None else ver, {mid} if aprovados is None else aprovados,
+                                   {mid} if testados is None else testados,
+                                   {"valor": "5.00"} if saldo is None else saldo, chave_ok, agora)
+
+    def test_pronto_so_com_as_oito_etapas(self):
+        self.assertTrue(self.estado()["pronto_para_producao"])
+        for falta in ({"aprovados": set()}, {"testados": set()}, {"saldo": {}}, {"chave_ok": None},
+                      {"ver": {}}):
+            with self.subTest(falta=falta):
+                self.assertFalse(self.estado(**falta)["pronto_para_producao"])
+
+    def test_sem_chave_no_servidor_nao_esta_configurado(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("FAL_KEY", None)
+            e = registro.estado(LONGCAT480, self.VER, {LONGCAT480}, {LONGCAT480}, {"valor": "5"}, True)
+        self.assertFalse(e["configurado"]["ok"])
+        self.assertFalse(e["pronto_para_producao"])
+
+    def test_licenca_nao_comercial_bloqueia(self):
+        ver = {**self.VER, registro.endpoint(LONGCAT480): {"estado": "active", "licenca": "personal"}}
+        e = self.estado(ver=ver)
+        self.assertFalse(e["uso_comercial"]["ok"])
+        self.assertFalse(e["pronto_para_producao"])
+
+    def test_preco_velho_deixa_de_valer(self):
+        quando = time.mktime(time.strptime(registro.CONFERIDO, "%Y-%m-%d"))
+        self.assertTrue(self.estado(agora=quando + 29 * 86400)["preco_conferido"]["ok"])
+        e = self.estado(agora=quando + 31 * 86400)
+        self.assertFalse(e["preco_conferido"]["ok"])
+        self.assertFalse(e["pronto_para_producao"])
+
+    def test_saldo_desconhecido_nunca_e_inventado(self):
+        e = self.estado(saldo={})
+        self.assertIn("desconhecido", e["com_saldo"]["motivo"])
+
+    def test_retrato_do_catalogo_vai_junto_com_o_app(self):
+        """O app lê providers/fal_verificado.json (o Docker e o instalador não levam docs/)."""
+        import comercial
+        ver = comercial.pesquisa()
+        self.assertEqual(ver[registro.endpoint(LONGCAT480)]["licenca"], "commercial")
+        self.assertEqual(ver[registro.endpoint(LONGCAT480)]["estado"], "active")
+
+
+class Planos(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        self.p = patch.object(financeiro, "caminho", lambda: Path(self.pasta.name) / "f.db")
+        self.p.start()
+
+    def tearDown(self):
+        self.p.stop()
+        self.pasta.cleanup()
+
+    def test_planos_experimentais(self):
+        t = planos.todos()
+        self.assertEqual([(p["preco_centavos"], p["videos_mes"], p["min_generativo_s"], p["qualidade"]) for p in t.values()],
+                         [(5990, 60, 10, "Boa"), (9990, 60, 15, "Aprimorada"), (14990, 60, 20, "Superior")])
+
+    def test_nenhum_plano_abaixo_de_10_s_gerados(self):
+        with self.assertRaises(ValueError):
+            planos.salvar("essencial", {"min_generativo_s": 9})
+        with self.assertRaises(ValueError):
+            planos.salvar("essencial", {"video_modelos": ["modelo/que-nao-existe"]})
+        self.assertEqual(planos.plano("essencial")["min_generativo_s"], 10)
+
+    def test_edicao_do_plano_fica_salva(self):
+        planos.salvar("pro", {"preco_centavos": 8990})
+        self.assertEqual(planos.plano("pro")["preco_centavos"], 8990)
+
+    def test_para_cliente_sem_nada_interno(self):
+        texto = str([planos.para_cliente(p) for p in planos.todos().values()]).lower()
+        for proibido in ("fal", "longcat", "mischief", "orcamento", "usd", "modelo", "eleven", "voz_modelo"):
+            self.assertNotIn(proibido, texto)
+
+    def test_escolha_deterministica_e_so_com_aprovado(self):
+        p = planos.plano("essencial")
+        self.assertEqual(planos.escolher_modelo(p, set())[0], None)
+        self.assertEqual(planos.escolher_modelo(p, {MISCHIEF480})[0], MISCHIEF480)
+        self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, MISCHIEF480})[0], LONGCAT480)
+        self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, MISCHIEF480}, prontos={MISCHIEF480})[0], MISCHIEF480)
+
+    def test_nunca_cai_para_um_modelo_fora_da_lista_ou_acima_do_teto(self):
+        p = planos.plano("essencial") | {"video_modelos": ["kling/v4/flash/image-to-video", LONGCAT480]}
+        mid, motivo = planos.escolher_modelo(p, {"kling/v4/flash/image-to-video"})
+        self.assertIsNone(mid)
+        self.assertIn("acima do teto", motivo)
+        self.assertIsNone(planos.escolher_modelo(planos.plano("essencial"), {KLING})[0])   # aprovado, mas fora da lista
+
+    def test_custo_previsto_infinito_se_o_modelo_nao_cobre_o_minimo(self):
+        p = planos.plano("premium") | {"video_modelos": [WAN]}
+        self.assertFalse(planos.custo_previsto(p, LONGCAT720)["total_usd"].is_infinite())
+        curto = planos.plano("essencial") | {"duracao_s": 15, "min_generativo_s": 15}
+        self.assertTrue(planos.custo_previsto(curto, MISCHIEF)["total_usd"].is_infinite())
+
+    def test_custos_dos_planos_cabem_no_teto(self):
+        for p in planos.todos().values():
+            c = planos.custo_previsto(p, p["video_modelos"][0])
+            self.assertLessEqual(c["total_micro"], p["orcamento_video_micro"], p["id"])
+
+
+class Simulador(unittest.TestCase):
+    def test_essencial_com_longcat_480p(self):
+        r = simulador.simular(simulador.plano_para_entrada(planos.PADRAO["essencial"] | {"orcamento_video_micro": 1}, LONGCAT480))
+        self.assertGreaterEqual(r["anuncio"]["gerado_s"], 10)
+        self.assertLess(Decimal(r["anuncio"]["sucesso_usd"]), Decimal("0.20"))
+        self.assertEqual([c["clientes"] for c in r["cenarios"]], [100, 1000, 10000])
+        self.assertEqual(len(r["sensibilidade"]), 3)
+        self.assertGreater(Decimal(r["margem_uso_medio_brl"]), Decimal(r["margem_uso_maximo_brl"]))
+
+    def test_aumento_do_provedor_reduz_a_margem(self):
+        base = simulador.simular({})
+        caro = simulador.simular({"aumento_preco_provedor": "1"})
+        self.assertLess(Decimal(caro["margem_uso_maximo_brl"]), Decimal(base["margem_uso_maximo_brl"]))
+
+    def test_premissas_invalidas_e_minimo_gerado(self):
+        with self.assertRaises(ValueError):
+            simulador.simular({"generativo_s": 8})
+        with self.assertRaises(ValueError):
+            simulador.simular({"cotacao": "-1"})
+        with self.assertRaises(ValueError):
+            simulador.simular({"modelo_video": "nao/existe"})
+
+
+if __name__ == "__main__":
+    unittest.main()

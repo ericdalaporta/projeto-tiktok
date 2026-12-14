@@ -1,0 +1,97 @@
+"""Biblioteca de vozes: nomes amigáveis sem nada técnico para o cliente, prévia guardada (nunca gerada de novo ao
+tocar), regras de visibilidade e aprovação e as vozes de desenvolvimento só com autorização. Sem rede."""
+import os
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import financeiro  # noqa: E402
+import registro  # noqa: E402
+import vozes  # noqa: E402
+
+
+class Vozes(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        base = Path(self.pasta.name)
+        (base / "vozes").mkdir()
+        self.ps = [patch.object(financeiro, "caminho", lambda: base / "f.db"),
+                   patch.object(vozes, "_pasta", lambda: base / "vozes")]
+        for p in self.ps:
+            p.start()
+
+    def tearDown(self):
+        for p in self.ps:
+            p.stop()
+        self.pasta.cleanup()
+
+    def test_doze_vozes_elevenlabs_com_nome_e_estilo(self):
+        eleven = [v for v in vozes.VOZES.values() if v["provedor"] == "elevenlabs"]
+        self.assertEqual(len(eleven), 12)
+        self.assertEqual(len({v["nome"] for v in eleven}), 12)
+        for v in eleven:
+            self.assertTrue(v["nome"] and v["descricao"] and v["estilo"] and v["genero"] in ("feminina", "masculina"))
+        self.assertEqual(vozes.modelo_de("julia"), registro.VOZ_PADRAO)
+        self.assertEqual(vozes.modelo_de("julia", "elevenlabs/tts/eleven-v4"), "elevenlabs/tts/eleven-v4")
+
+    def test_sem_previa_nada_aparece_e_nada_e_aprovado(self):
+        self.assertEqual(vozes.para_cliente(), [])
+        self.assertEqual(vozes.item("julia")["estado"], "pendente de validação")
+        with self.assertRaises(ValueError):
+            vozes.definir("julia", visivel=True)
+
+    def test_previa_de_teste_aparece_marcada_e_nao_pode_ser_aprovada(self):
+        vozes.guardar_previa("julia", b"RIFF....WAVE", "wav", "teste")
+        vozes.definir("julia", visivel=True)
+        lista = vozes.para_cliente()
+        self.assertEqual([(v["id"], v["previa_teste"]) for v in lista], [("julia", True)])
+        with self.assertRaises(ValueError):
+            vozes.definir("julia", aprovada=True)
+        self.assertEqual(vozes.pode_produzir("julia", simulado=True), "")
+        self.assertIn("não aprovada", vozes.pode_produzir("julia", simulado=False))
+
+    def test_previa_real_aprovada_e_teste_depois_tira_a_aprovacao(self):
+        vozes.guardar_previa("gui", b"ID3....", "mp3", "real", "0.0032", registro.VOZ_PADRAO)
+        vozes.definir("gui", visivel=True, aprovada=True)
+        self.assertEqual(vozes.pode_produzir("gui", simulado=False), "")
+        vozes.guardar_previa("gui", b"RIFF....WAVE", "wav", "teste")
+        self.assertFalse(vozes.item("gui")["aprovada"])
+
+    def test_para_cliente_nao_mostra_provedor_modelo_nem_nome_tecnico(self):
+        for vid in vozes.VOZES:
+            vozes.guardar_previa(vid, b"RIFF....WAVE", "wav", "teste")
+            vozes.definir(vid, visivel=True)
+        lista = vozes.para_cliente(desenvolvimento_autorizado=False)
+        self.assertEqual(len(lista), 12)                              # as de desenvolvimento ficam de fora
+        self.assertEqual(len(vozes.para_cliente(desenvolvimento_autorizado=True)), 14)
+        for v in lista:
+            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "previa", "previa_teste"})
+            texto = str(v).lower()
+            for proibido in ("eleven", "fal", "gemini", "modelo", "usd", "custo", "provedor"):
+                self.assertNotIn(proibido, texto, v)
+            tecnico = vozes.VOZES[v["id"]]["voz"]                   # o nome da voz no provedor (quando é outro)
+            if tecnico.lower() != v["nome"].lower():
+                self.assertIsNone(re.search(rf"\b{tecnico}\b", str(v), re.I), v)
+
+    def test_previa_fica_guardada_com_assinatura_da_frase_e_da_voz(self):
+        meta = vozes.guardar_previa("sara", b"RIFF....WAVE", "wav", "teste")
+        self.assertIn(vozes.assinatura("sara"), meta["arquivo"])
+        self.assertEqual(vozes.previa("sara")["frase"], vozes.FRASE)
+        self.assertNotEqual(vozes.assinatura("sara"), vozes.assinatura("sara", "outra frase"))
+
+    def test_voz_de_desenvolvimento_exige_autorizacao(self):
+        vozes.guardar_previa("clara", b"RIFF....WAVE", "wav", "teste")
+        vozes.definir("clara", visivel=True)
+        self.assertIn("desenvolvimento", vozes.pode_produzir("clara", simulado=True, desenvolvimento_autorizado=False))
+        self.assertEqual(vozes.pode_produzir("clara", simulado=True, desenvolvimento_autorizado=True), "")
+        self.assertEqual(vozes.modelo_de("clara"), "gemini-tts")
+
+
+if __name__ == "__main__":
+    unittest.main()

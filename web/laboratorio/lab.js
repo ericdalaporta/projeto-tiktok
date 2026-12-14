@@ -1,0 +1,285 @@
+/* Laboratório (só local): provedores, modelos, vozes, estratégias, simulador, clientes simulados e piloto. */
+"use strict";
+
+const tela = document.getElementById("tela");
+let D = null;
+let ULTIMA_SIM = null;
+
+function h(tag, attrs, ...filhos) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const f of filhos.flat(Infinity)) if (f !== null && f !== undefined && f !== false) el.append(f.nodeType ? f : String(f));
+  return el;
+}
+async function api(caminho, opcoes = {}) {
+  const init = { method: opcoes.method || "GET", headers: {} };
+  if (opcoes.body !== undefined) { init.body = JSON.stringify(opcoes.body); init.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(caminho, init);
+  let data = {};
+  try { data = await r.json(); } catch (_) { /* sem corpo */ }
+  if (!r.ok) throw Object.assign(new Error((data.error && data.error.message) || `Erro ${r.status}`), { status: r.status });
+  return data;
+}
+function avisar(texto) {
+  const a = document.getElementById("aviso");
+  a.textContent = texto; a.hidden = false;
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => { a.hidden = true; }, 4500);
+}
+const usdM = (m, casas = 4) => "US$ " + (Number(m || 0) / 1e6).toFixed(casas);
+const usd = (x, casas = 4) => "US$ " + Number(x || 0).toFixed(casas);
+const brlC = (c) => "R$ " + (Number(c || 0) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+const brl = (x) => "R$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const quando = (s) => s ? new Date(s * 1000).toLocaleString("pt-BR") : "—";
+const tabela = (cab, linhas) => h("div", { class: "tabela" }, h("table", {}, h("thead", {}, h("tr", {}, cab.map((c) => h("th", {}, c)))),
+  h("tbody", {}, linhas)));
+const kpi = (dt, dd) => h("div", {}, h("dt", {}, dt), h("dd", {}, dd));
+async function acao(fn, ok) {
+  try { await fn(); if (ok) avisar(ok); await carregar(); } catch (e) { avisar(e.message); }
+}
+
+async function carregar() {
+  const y = window.scrollY;
+  D = await api("/api/lab/painel");
+  tela.replaceChildren(topo(), secProvedores(), secModelos(), secVozes(), secEstrategias(), secSimulador(), secClientes(), secPiloto());
+  window.scrollTo(0, y);
+}
+
+// ── topo: configuração e dinheiro (separados: receita simulada, gasto simulado, gasto real, saldo, pendências) ──
+function topo() {
+  const f = D.financeiro, c = D.config;
+  const teto = h("input", { type: "number", min: "0", step: "0.5", value: c.teto_mensal_usd, style: "width:110px" });
+  return h("section", {}, h("h1", {}, "Laboratório de produção"),
+    h("p", { class: "sub" }, `Preços conferidos em ${D.conferido}. Valores simulados nunca aparecem como desempenho real.`),
+    h("dl", { class: "kpis" },
+      kpi("Receita simulada", `${brlC(f.receita_simulada_centavos)} (${f.pagamentos} pag.)`),
+      kpi("Gasto simulado (tabela)", usdM(f.gasto_simulado_micro)),
+      kpi("Gasto real", usdM(f.gasto_real_micro)),
+      kpi("Comprometido real no mês", usdM(f.comprometido_real_micro)),
+      kpi("Teto mensal de gasto real", usdM(f.teto_mensal_micro, 2)),
+      kpi("Pendências abertas", String(f.pendencias.length)),
+      kpi("Saldo fal (último lido)", (D.provedores.find((p) => p.id === "fal") || {}).saldo ? `US$ ${D.provedores.find((p) => p.id === "fal").saldo.valor}` : "não lido")),
+    h("div", { class: "cartao linha-botoes" },
+      h("label", { class: "chave-liga" }, h("input", { type: "checkbox", id: "simulada", checked: c.producao_simulada,
+        onchange: (e) => acao(() => api("/api/lab/config", { method: "POST", body: { producao_simulada: e.target.checked } }), "Configuração salva.") }),
+        "Produção simulada (vídeo e voz locais, marcados, sem custo)"),
+      h("label", { class: "chave-liga" }, h("input", { type: "checkbox", checked: c.vozes_desenvolvimento,
+        onchange: (e) => acao(() => api("/api/lab/config", { method: "POST", body: { vozes_desenvolvimento: e.target.checked } }), "Configuração salva.") }),
+        "Vozes de desenvolvimento (Gemini, cota gratuita)"),
+      h("span", { class: "chave-liga" }, "Teto mensal de gasto real (US$)", teto,
+        h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/config", { method: "POST", body: { teto_mensal_usd: teto.value } }), "Teto salvo.") }, "Salvar"))),
+    f.pendencias.length ? h("div", { class: "msg atencao" }, h("strong", {}, "Transações sem resultado no provedor: "),
+      f.pendencias.map((p) => `${p.provedor} ${p.modelo} ${p.id_provedor} (estimado ${usdM(p.estimado_micro)}, desde ${quando(p.criado)})`).join("; ")) : "");
+}
+
+// ── A. provedores ───────────────────────────────────────────────────────────────────────
+function secProvedores() {
+  const CH = { validada: ["validada", "ok"], nao_testada: ["não testada", "demo"], recusada: ["recusada", "erro"], sem_chave: ["sem chave", ""] };
+  return h("section", { id: "provedores" }, h("h2", {}, "A. Provedores", h("small", {}, "uma conta paga principal (fal.ai); as outras são alternativas administrativas, sem troca automática")),
+    tabela(["Provedor", "Papel", "Uso", "Chave", "Saldo (último lido)", ""], D.provedores.map((p) => h("tr", {},
+      h("td", {}, h("strong", {}, p.nome), p.obrigatorio ? h("div", { class: "mini" }, "obrigatório para produção") : ""),
+      h("td", {}, p.papel), h("td", {}, p.uso),
+      h("td", {}, h("span", { class: "etiqueta " + (CH[p.chave] || CH.sem_chave)[1] }, (CH[p.chave] || CH.sem_chave)[0])),
+      h("td", {}, p.saldo ? `${p.saldo.valor} ${p.saldo.unidade} · ${quando(p.saldo.lido)}` : "desconhecido"),
+      h("td", {}, p.id === "fal" ? h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/saldo/fal", { method: "POST" }), "Saldo lido.") }, "Ler saldo (grátis)") : "")))));
+}
+
+// ── B. modelos de vídeo e comparação lado a lado ───────────────────────────────────────────
+function secModelos() {
+  const etapas = (e) => h("div", { class: "etapas" }, D.etapas.map((k, i) => h("span", { class: e[k].ok ? "ok" : "", title: `${D.rotulos[k]}: ${e[k].motivo}` }, String(i + 1))));
+  return h("section", { id: "modelos" }, h("h2", {}, "B. Modelos de vídeo", h("small", {}, "8 etapas: " + D.etapas.map((k, i) => `${i + 1} ${D.rotulos[k].toLowerCase()}`).join(" · "))),
+    tabela(["Modelo", "Resolução nativa", "Preço publicado", "US$/s (clipe 5 s)", "Clipe 10 s", "Durações", "Etapas", "Planos", ""],
+      D.modelos.map((m) => h("tr", {},
+        h("td", {}, h("strong", {}, m.nome), h("div", { class: "mini" }, m.endpoint), m.faixa_economica ? h("span", { class: "etiqueta ok" }, "faixa econômica") : "",
+          h("div", { class: "mini" }, m.notas)),
+        h("td", {}, m.resolucao, h("div", { class: "mini" }, "exporta 1080×1920"), h("div", { class: "mini" }, m.vertical)),
+        h("td", { class: "n" }, `US$ ${m.preco} / ${m.unidade}`), h("td", { class: "n" }, usd(m.por_segundo)),
+        h("td", { class: "n" }, usd(m.custo_clipe), h("div", { class: "mini" }, `cobra ${m.cobrado_clipe_s} s`)),
+        h("td", {}, Array.isArray(m.duracoes) ? m.duracoes.join(", ") + " s" : m.duracoes, h("div", { class: "mini" }, `máx. ${m.max_s} s por clipe`)),
+        h("td", {}, etapas(m.estado), m.estado.pronto_para_producao ? h("span", { class: "etiqueta ok" }, "pronto") : ""),
+        h("td", {}, m.planos.join(", ") || "—"),
+        h("td", {}, h("button", { class: "botao pequeno", disabled: !m.estado.testado.ok && !m.estado.aprovado.ok,
+          title: m.estado.testado.ok ? "" : "Só depois de um teste real (piloto)",
+          onclick: () => acao(() => api(`/api/lab/modelos/${m.id}/aprovar`, { method: "POST", body: { aprovado: !m.estado.aprovado.ok } }), "Salvo.") },
+          m.estado.aprovado.ok ? "Retirar aprovação" : "Aprovar"))))),
+    h("p", { class: "mini" }, "Marca d'água: o fal não anuncia nestes endpoints (conferir no piloto). Latência: não medida (sem geração real). Fonte: tabela pública de cada modelo no fal."),
+    h("h3", { style: "margin-top:20px" }, "Anúncios terminados lado a lado"),
+    D.anuncios.length ? h("div", { class: "lado" }, D.anuncios.map(cartaoAnuncio)) : h("p", { class: "suave" }, "Nenhum anúncio de cliente ainda."));
+}
+function cartaoAnuncio(a) {
+  const prod = a.producao || {};
+  const CRIT = ["realismo", "fidelidade", "movimento", "nitidez", "apelo", "preferencia"];
+  const campos = CRIT.map((k) => h("input", { type: "number", min: "0", max: "5", value: (a.avaliacao || {})[k] ?? "", "data-k": k }));
+  const obs = h("input", { type: "text", placeholder: "observação", value: (a.avaliacao || {}).obs || "" });
+  return h("div", { class: "cartao" },
+    a.video ? h("video", { src: a.video, poster: a.capa || null, controls: true, preload: "none" }) : h("div", { class: "msg" }, "Sem vídeo"),
+    h("strong", {}, a.nome || a.id.slice(0, 8)),
+    h("div", {}, prod.simulado ? h("span", { class: "etiqueta demo" }, "SIMULADO") : h("span", { class: "etiqueta vivo" }, "real"),
+      " ", h("span", { class: "etiqueta" }, a.pedido || "sem pedido")),
+    h("div", { class: "mini" }, `${prod.modelo_video || "—"} · voz ${prod.voz_id || "—"} (${prod.voz_modelo || "—"})`),
+    h("div", { class: "mini" }, `Gerado por IA: ${a.gerado_s ?? "—"} s${a.gerado_simulado_s ? ` (simulado ${a.gerado_simulado_s} s)` : ""} · ${a.dur ? a.dur.toFixed(1) + " s" : ""}`),
+    h("div", { class: "mini" }, `Gasto registrado: ${usdM(a.gasto_micro)}${prod.simulado ? " (tabela, simulado)" : ""}`),
+    a.erro_interno ? h("div", { class: "msg erro", style: "margin:0;font-size:12.5px" }, a.erro_interno) : "",
+    h("details", {}, h("summary", { class: "mini" }, "Cenas e medidas locais"), h("ul", { class: "mini" }, a.cenas.map((c) =>
+      h("li", {}, `${c.tipo}${c.modelo ? " · " + c.modelo : ""}${c.simulado ? " · simulado" : ""}${c.local ? " · " + c.local : ""}`)))),
+    h("div", { class: "notas" }, CRIT.map((k, i) => h("label", {}, k, campos[i]))), obs,
+    h("button", { class: "botao pequeno", onclick: () => {
+      const body = { obs: obs.value }; campos.forEach((c) => { if (c.value !== "") body[c.dataset.k] = Number(c.value); });
+      acao(() => api(`/api/lab/anuncios/${a.id}/avaliacao`, { method: "POST", body }), "Avaliação salva.");
+    } }, "Salvar avaliação"));
+}
+
+// ── C. vozes ────────────────────────────────────────────────────────────────────────────
+function secVozes() {
+  return h("section", { id: "vozes" }, h("h2", {}, "C. Vozes", h("small", {}, `frase das prévias: “${D.frase}”`)),
+    tabela(["Voz", "No provedor", "Estado", "Prévia", "Notas (0–5)", "Ações"], D.vozes.map((v) => {
+      const notas = ["pronuncia", "naturalidade", "emocao"].map((k) => h("input", { type: "number", min: "0", max: "5", value: v.notas[k] ?? "", "data-k": k }));
+      return h("tr", {},
+        h("td", {}, h("strong", {}, v.nome), v.desenvolvimento ? h("span", { class: "etiqueta demo", style: "margin-left:6px" }, "desenvolvimento") : "",
+          h("div", { class: "mini" }, `${v.genero} · ${v.estilo}`)),
+        h("td", {}, `${v.provedor} · ${v.voz}`, h("div", { class: "mini" }, v.modelo), h("div", { class: "mini" }, v.uso_comercial)),
+        h("td", {}, h("span", { class: "etiqueta " + (v.aprovada ? "ok" : v.previa && v.previa.origem === "teste" ? "demo" : "") }, v.estado),
+          v.visivel ? h("div", { class: "mini" }, "visível ao cliente") : h("div", { class: "mini" }, "oculta")),
+        h("td", {}, v.previa ? h("audio", { src: `/api/lab/vozes/${v.id}/previa?${v.previa.gerado_em}`, controls: true, preload: "none" }) : "—",
+          v.previa ? h("div", { class: "mini" }, `${v.previa.origem} · custo ${usd(v.previa.custo_usd)} · ${quando(v.previa.gerado_em)}`) : h("div", { class: "mini" }, `gerar custa ≈ ${usd(v.custo_previa_usd, 5)}`)),
+        h("td", {}, h("div", { class: "notas" }, notas.map((n, i) => h("label", {}, ["pronúncia", "natural", "emoção"][i], n))),
+          h("button", { class: "botao pequeno", style: "margin-top:4px", onclick: () => {
+            const body = {}; notas.forEach((n) => { if (n.value !== "") body[n.dataset.k] = Number(n.value); });
+            acao(() => api(`/api/lab/vozes/${v.id}`, { method: "POST", body: { notas: body } }), "Notas salvas.");
+          } }, "Salvar notas")),
+        h("td", {}, h("div", { class: "linha-botoes" },
+          h("button", { class: "botao pequeno", disabled: !v.previa, onclick: () => acao(() => api(`/api/lab/vozes/${v.id}`, { method: "POST", body: { visivel: !v.visivel } }), "Salvo.") }, v.visivel ? "Ocultar" : "Mostrar ao cliente"),
+          h("button", { class: "botao pequeno", disabled: !(v.previa && v.previa.origem === "real"), onclick: () => acao(() => api(`/api/lab/vozes/${v.id}`, { method: "POST", body: { aprovada: !v.aprovada } }), "Salvo.") }, v.aprovada ? "Retirar aprovação" : "Aprovar"),
+          !(v.previa && v.previa.origem === "real") ? h("button", { class: "botao pequeno", onclick: () => gerarPrevia(v) }, v.provedor === "gemini" ? "Gerar prévia (cota grátis)" : "Gerar prévia (paga)") : "",
+          !(v.previa && v.previa.origem === "real") ? h("button", { class: "botao pequeno", onclick: () => acao(() => api(`/api/lab/vozes/${v.id}/previa-teste`, { method: "POST" }), "Prévia de teste criada.") }, "Prévia de teste (local)") : "")));
+    })));
+}
+async function gerarPrevia(v) {
+  let body = {};
+  if (v.provedor !== "gemini") {
+    if (!confirm(`Gerar a prévia de ${v.nome} custa cerca de US$ ${Number(v.custo_previa_usd).toFixed(5)} (cobrado na conta fal). Só funciona com teto mensal de gasto real definido. Continuar?`)) return;
+    body = { confirmado: true };
+  }
+  acao(() => api(`/api/lab/vozes/${v.id}/previa`, { method: "POST", body }), "Prévia gerada.");
+}
+
+// ── D. estratégias (planos e a produção que cada um usaria agora) ─────────────────────────
+function secEstrategias() {
+  return h("section", { id: "estrategias" }, h("h2", {}, "D. Estratégias de produção", h("small", {}, "1 clipe por cena de IA; só as cenas necessárias para o mínimo gerado; sem troca automática para modelo mais caro")),
+    h("div", { class: "planos" }, D.planos.map((p) => {
+      const campos = { preco_centavos: p.preco_centavos, videos_mes: p.videos_mes, duracao_s: p.duracao_s, min_generativo_s: p.min_generativo_s,
+        orcamento_video_usd: p.orcamento_video_usd };
+      const inputs = Object.fromEntries(Object.entries(campos).map(([k, v]) => [k, h("input", { type: "text", value: v })]));
+      const modelos = h("input", { type: "text", value: p.video_modelos.join(", ") });
+      return h("div", { class: "cartao plano" }, h("h3", { style: "margin:0" }, `${p.nome} · ${brlC(p.preco_centavos)}`),
+        h("div", { class: "mini" }, `${p.videos_mes} vídeos · ${p.duracao_s} s · mín. ${p.min_generativo_s} s de IA · ${p.qualidade} (${p.resolucao_alvo}) · teto ${usd(p.orcamento_video_usd, 2)}/vídeo · voz ${p.voz_modelo}`),
+        h("div", {}, p.modelo_agora ? h("span", { class: "etiqueta ok" }, "produção agora: " + p.modelo_agora) : h("span", { class: "etiqueta erro" }, "sem produção real agora"),
+          p.motivo ? h("div", { class: "mini" }, p.motivo) : ""),
+        tabela(["Modelo", "Vídeo", "Voz", "Total (teto)"], Object.entries(p.custos).map(([m, c]) => h("tr", {}, h("td", {}, m.split("/").slice(-2).join("/")),
+          h("td", { class: "n" }, c.video_usd === "Infinity" ? "não cobre" : usd(c.video_usd)), h("td", { class: "n" }, usd(c.voz_usd)),
+          h("td", { class: "n" }, c.total_usd === "Infinity" ? "—" : usd(c.total_usd))))),
+        p.simulacao && !p.simulacao.erro ? h("div", { class: "mini" }, `Simulado (1º modelo): anúncio que deu certo ${usd(p.simulacao.anuncio.sucesso_usd)} (${brl(p.simulacao.anuncio.sucesso_brl)}); margem uso médio ${brl(p.simulacao.margem_uso_medio_brl)}, uso máximo ${brl(p.simulacao.margem_uso_maximo_brl)}; máx. sustentável ${p.simulacao.max_videos_sustentaveis} vídeos`) : "",
+        h("details", {}, h("summary", { class: "mini" }, "Editar plano"), h("div", { class: "form" },
+          Object.entries(inputs).map(([k, i]) => h("label", {}, k, i)), h("label", { style: "grid-column:1/-1" }, "modelos (ordem de preferência)", modelos),
+          h("button", { class: "botao pequeno", onclick: () => {
+            const body = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
+            body.video_modelos = modelos.value.split(",").map((s) => s.trim()).filter(Boolean);
+            acao(() => api(`/api/lab/planos/${p.id}`, { method: "POST", body }), "Plano salvo.");
+          } }, "Salvar"))));
+    })));
+}
+
+// ── E. simulador ────────────────────────────────────────────────────────────────────────
+function secSimulador() {
+  const ent = { ...D.simulador_padrao, ...(ULTIMA_SIM ? ULTIMA_SIM.entrada : {}) };
+  const inputs = {};
+  const campos = Object.keys(D.simulador_padrao).map((k) => {
+    let i;
+    if (k === "modelo_video") i = h("select", {}, D.modelos.map((m) => h("option", { value: m.id, selected: m.id === ent[k] }, m.nome)));
+    else if (k === "modelo_voz") i = h("select", {}, Object.keys(D.modelos_voz).map((m) => h("option", { value: m, selected: m === ent[k] }, m)));
+    else i = h("input", { type: "text", value: ent[k] });
+    inputs[k] = i;
+    return h("label", {}, k, i);
+  });
+  const usarPlano = (p) => { const s = p.simulacao && p.simulacao.entrada; if (s) { ULTIMA_SIM = p.simulacao; carregar(); } };
+  const r = ULTIMA_SIM;
+  return h("section", { id: "simulador" }, h("h2", {}, "E. Simulador de planos", h("small", {}, "margem de contribuição estimada; hipóteses até o piloto real")),
+    h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, D.planos.map((p) => h("button", { class: "botao pequeno", onclick: () => usarPlano(p) }, "Carregar " + p.nome))),
+    h("div", { class: "cartao" }, h("div", { class: "form" }, campos,
+      h("button", { class: "botao principal pequeno", onclick: async () => {
+        try { ULTIMA_SIM = await api("/api/lab/simular", { method: "POST", body: Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])) }); carregar(); }
+        catch (e) { avisar(e.message); }
+      } }, "Simular"))),
+    r ? h("div", { style: "margin-top:14px" },
+      h("dl", { class: "kpis" }, kpi("Anúncio que deu certo", `${usd(r.anuncio.sucesso_usd)} · ${brl(r.anuncio.sucesso_brl)}`),
+        kpi("Cenas de IA / gerado", `${r.anuncio.cenas_ia} cenas · ${r.anuncio.gerado_s} s`),
+        kpi("Receita líquida/cliente", brl(r.receita_liquida_cliente_brl)), kpi("Margem (uso médio)", brl(r.margem_uso_medio_brl)),
+        kpi("Margem (uso máximo)", brl(r.margem_uso_maximo_brl)), kpi("Máx. vídeos sustentáveis", String(r.max_videos_sustentaveis)),
+        kpi("Preço de equilíbrio (máx.)", r.preco_equilibrio_uso_maximo_brl === "inviável" ? "inviável" : brl(r.preco_equilibrio_uso_maximo_brl)),
+        kpi("Preço de equilíbrio (médio)", r.preco_equilibrio_uso_medio_brl === "inviável" ? "inviável" : brl(r.preco_equilibrio_uso_medio_brl))),
+      h("div", { class: "colunas" },
+        tabela(["Aumento do provedor", "Margem uso médio", "Margem uso máximo"], r.sensibilidade.map((s) => h("tr", {}, h("td", {}, `+${s.aumento_pct}%`),
+          h("td", { class: "n" }, brl(s.margem_uso_medio_brl)), h("td", { class: "n" }, brl(s.margem_uso_maximo_brl))))),
+        tabela(["Clientes", "Anúncios/mês", "Provedor", "Hospedagem", "Contribuição", "Margem", "Núcleos CPU"], r.cenarios.map((c) => h("tr", {},
+          h("td", { class: "n" }, c.clientes.toLocaleString("pt-BR")), h("td", { class: "n" }, c.anuncios_mes.toLocaleString("pt-BR")),
+          h("td", { class: "n" }, brl(c.provedor_brl)), h("td", { class: "n" }, brl(c.hospedagem_brl)), h("td", { class: "n" }, brl(c.contribuicao_brl)),
+          h("td", { class: "n" }, c.margem_pct + "%"), h("td", { class: "n" }, String(c.nucleos_cpu)))))),
+      h("p", { class: "mini" }, r.aviso + " " + r.promocao)) : h("p", { class: "suave" }, "Carregue um plano ou ajuste as premissas e clique em Simular."));
+}
+
+// ── F. clientes simulados, pedidos e o razão ──────────────────────────────────────────────
+function secClientes() {
+  const f = D.financeiro;
+  const nome = h("input", { type: "text", placeholder: "Nome do cliente simulado" });
+  return h("section", { id: "clientes" }, h("h2", {}, "F. Clientes simulados", h("small", {}, "pagamentos simulados; franquia, reservas e gastos no razão")),
+    h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, nome,
+      h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/clientes", { method: "POST", body: { nome: nome.value || "Cliente simulado" } }), "Cliente criado.") }, "Criar cliente")),
+    tabela(["Cliente", "Plano", "Vídeos", "Pago (simulado)", "Reservado", "Gasto simulado", "Gasto real", ""], f.clientes.map((c) => {
+      const sel = h("select", {}, D.planos.map((p) => h("option", { value: p.id }, p.nome)));
+      return h("tr", {}, h("td", {}, h("strong", {}, c.nome), h("div", { class: "mini" }, c.id), c.simulado ? h("span", { class: "etiqueta demo" }, "simulado") : h("span", { class: "etiqueta vivo" }, "laboratório")),
+        h("td", {}, c.plano || "—", c.periodo_fim ? h("div", { class: "mini" }, "até " + quando(c.periodo_fim)) : ""),
+        h("td", { class: "n" }, `${c.videos_usados} usados · ${c.videos_em_producao} em produção · ${c.videos_restantes} restantes de ${c.videos_total}`),
+        h("td", { class: "n" }, brlC(c.pago_centavos)), h("td", { class: "n" }, usdM(c.reservado_micro)),
+        h("td", { class: "n" }, usdM(c.gasto_simulado_micro)), h("td", { class: "n" }, usdM(c.gasto_real_micro)),
+        h("td", {}, h("div", { class: "linha-botoes" }, sel,
+          h("button", { class: "botao pequeno", onclick: () => acao(() => api(`/api/lab/clientes/${c.id}/pagamento`, { method: "POST", body: { plano: sel.value } }), "Pagamento simulado registrado.") }, "Pagar (simulado)"),
+          h("button", { class: "botao pequeno", onclick: () => acao(async () => { await api(`/api/lab/clientes/${c.id}/entrar`, { method: "POST" }); window.open("/", "_blank"); }, "Abrindo a área do cliente.") }, "Entrar como"))));
+    })),
+    h("h3", { style: "margin-top:18px" }, "Pedidos e gastos (razão)"),
+    tabela(["Quando", "Cliente", "Estado", "Orçamento", "Gasto", "Detalhe"], f.pedidos.map((p) => h("tr", {},
+      h("td", {}, quando(p.criado)), h("td", {}, p.cliente_nome), h("td", {}, h("span", { class: "etiqueta " + (p.estado === "entregue" ? "ok" : p.estado === "falhou" ? "erro" : "vivo") }, p.estado),
+        p.simulado ? h("span", { class: "etiqueta demo", style: "margin-left:4px" }, "simulado") : "", p.motivo ? h("div", { class: "mini" }, p.motivo) : ""),
+      h("td", { class: "n" }, usdM(p.orcamento_micro)), h("td", { class: "n" }, usdM(p.gasto_micro)),
+      h("td", {}, h("details", {}, h("summary", { class: "mini" }, `${p.gastos.length} lançamentos`), h("ul", { class: "mini" }, p.gastos.map((g) =>
+        h("li", {}, `${g.etapa} · ${g.provedor} · ${g.modelo} · ${usdM(g.usd_micro, 5)} (${g.origem}${g.simulado ? ", simulado" : ""}${g.acima_do_orcamento ? ", ACIMA DO ORÇAMENTO" : ""})`)))))))));
+}
+
+// ── piloto (preparado e travado) ──────────────────────────────────────────────────────────
+function secPiloto() {
+  const p = D.piloto, e = p.estimativa;
+  let foto = "";
+  const arquivo = h("input", { type: "file", accept: "image/*", onchange: async (ev) => {
+    const fd = new FormData(); fd.append("file", ev.target.files[0]);
+    const r = await fetch("/api/c/envio", { method: "POST", body: fd }); const d = await r.json().catch(() => ({}));
+    if (r.ok) { foto = d.url; avisar("Foto enviada."); } else avisar((d.error && d.error.message) || "Falhou.");
+  } });
+  const conf = h("input", { type: "text", placeholder: `digite ${e.teto_brl}` });
+  const voz = h("select", {}, p.vozes.map((v) => h("option", { value: v }, v)));
+  return h("section", { id: "piloto" }, h("h2", {}, "Piloto pago (preparado e travado)", h("small", {}, `estimativa ${usd(e.total_usd)} + folga = ${usd(e.teto_usd)} ≈ R$ ${e.teto_brl}`)),
+    h("div", { class: "colunas" },
+      h("div", { class: "cartao" }, h("h3", {}, "Custo previsto"), tabela(["Item", "Modelo", "US$"], e.itens.map((i) => h("tr", {}, h("td", {}, i.tipo, h("div", { class: "mini" }, i.detalhe)),
+        h("td", {}, i.modelo), h("td", { class: "n" }, usd(i.usd))))),
+        h("p", { class: "mini", style: "margin-top:8px" }, `Cotação ${e.cotacao} + IOF ${(Number(e.iof) * 100).toFixed(1)}%. Depósito mínimo: US$ ${e.deposito_minimo_usd} ≈ R$ ${e.deposito_minimo_brl} (${e.deposito_fonte})`)),
+      h("div", { class: "cartao" }, h("h3", {}, "Travas"), h("ul", { class: "travas" }, p.travas.map((t) => h("li", { class: t.ok ? "ok" : "nao" }, (t.ok ? "✓ " : "✗ ") + t.trava, t.detalhe ? h("div", { class: "mini" }, t.detalhe) : ""))),
+        h("h3", {}, "Sequência"), h("ol", { class: "mini" }, p.sequencia.map((s) => h("li", {}, s))),
+        h("h3", {}, "Perguntas que o piloto responde"), h("ul", { class: "mini" }, p.perguntas.map((s) => h("li", {}, s))))),
+    h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, arquivo, voz, conf,
+      h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, voz: voz.value, confirmacao: conf.value } }), "Piloto iniciado.") },
+        p.liberado ? "Executar o piloto" : "Travado")));
+}
+
+carregar().catch((e) => { tela.replaceChildren(h("div", { class: "msg erro" }, e.message)); });
