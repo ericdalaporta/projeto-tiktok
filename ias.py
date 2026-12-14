@@ -739,7 +739,7 @@ CARACTERES_POR_SEGUNDO = 16          # fala em português no ritmo do TikTok, co
 
 def estimar(escolha: dict, duracao: int) -> dict:
     """Custo estimado de um vídeo inteiro (US$ e R$), por parte, para comparar os modos."""
-    plano = PLANO[escolha["modo"]]
+    plano = escolha.get("plano") or PLANO[escolha["modo"]]
     n = CENAS.get(duracao, 3)
     ia = min(plano["ia_max"], n)
     partes = {"texto": custo_texto(escolha["texto"], 2) if escolha.get("texto") else 0.0,
@@ -771,9 +771,14 @@ def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:
                 if (motivo := gratuidade(o)) or not o.get("verificado", True):
                     motivos.append(f"{o['rotulo']}: {motivo or 'não foi possível confirmar agora'}")
                     continue
-                if o["provider_id"] == "runware" and _bonus_restante() < custo_cena(o, PLANO[modo]["clipe"])[1] * PLANO[modo]["ia_max"]:
-                    motivos.append(f"{o['rotulo']}: o bônus promocional declarado acabou")
-                    continue
+                if o["provider_id"] == "runware":
+                    custo = custo_cena(o, PLANO[modo]["clipe"])[1]
+                    vagas = min(PLANO[modo]["ia_max"], int((max(0, _bonus_restante()) + 1e-9) / custo)) if custo > 0 else 0
+                    if not vagas:
+                        escolha["recuperacao"] = o
+                        motivos.append(f"{o['rotulo']}: bônus insuficiente para um novo clipe")
+                        continue
+                    escolha["plano"] = {**PLANO[modo], "ia_max": vagas}
             escolhido = o
             if mid != lista[0]:
                 substitutos.append(fin)

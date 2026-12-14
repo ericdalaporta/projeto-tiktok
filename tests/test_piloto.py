@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import os
+import time
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -14,6 +15,35 @@ from providers import gemini
 
 
 class Piloto(unittest.TestCase):
+    def test_um_clipe_com_bonus_parcial_e_reuso(self):
+        v = {"modo": "gratuito", "duracao": 15, "roteiro": {"estilo": "maos", "cenas": [
+            {"id": str(i), "quadro": "produto", "movimento": "show"} for i in range(3)]}}
+        modelo = {"id": "minimax:h3@lite", "provider_id": "runware", "usd": .025, "duracoes": [4]}
+        e = {"plano": {"ia_max": 1, "clipe": 4}, "video": modelo}
+        criador.preparar_clipes(v, e, [])
+        self.assertEqual([c["tipo"] for c in v["roteiro"]["cenas"]], ["ia", "foto", "foto"])
+        primeira = v["roteiro"]["cenas"][0]
+        primeira["clipe"] = {"sig": criador.assinatura_cena(v, primeira, e)}
+        criador.preparar_clipes(v, e, [])
+        itens = criador.plano(v, e, "video", [])
+        self.assertEqual([(i["cena"], i["usd"]) for i in itens if i["etapa"] == "cena"], [("1", .1)])
+        segunda = v["roteiro"]["cenas"][1]
+        segunda["tarefa"] = {"cobrado": True, "em": time.time(), "modelo": "runware:minimax:h3@lite",
+                             "sig": criador.assinatura_cena(v, segunda, e)}
+        e["recuperacao"] = e.pop("video")
+        criador.preparar_clipes(v, e, [])
+        t = criador.total(criador.plano(v, e, "video", []))
+        self.assertEqual((t["chamadas"], t["creditos"]), (0, 0))
+        self.assertEqual(segunda["tipo"], "ia")
+
+    def test_sem_uso_openrouter_conserva_estimativa(self):
+        opcao = {"id": "teste", "in": 0.000001, "out": 0.000002}
+        with patch.object(geradores.PROVIDERS["openrouter"], "chat", return_value=(200, {})):
+            _, usd, informado = asyncio.run(geradores.texto("", opcao, "", None, 0))
+        self.assertGreater(usd, 0)
+        self.assertFalse(informado)
+        self.assertEqual(usd, ias.custo_texto(opcao))
+
     def test_bloqueio_no_servidor(self):
         with patch.dict(os.environ, TSS_SOMENTE_GRATUITO="1"), patch.object(ias, "verificar") as catalogo:
             self.assertEqual(criador.config()["modo"], "gratuito")

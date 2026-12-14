@@ -70,7 +70,10 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     uso = data.get("usage") or {}
     custo = uso.get("cost")
     if custo is None:
-        custo = uso.get("prompt_tokens", 0) * opcao.get("in", 0) + uso.get("completion_tokens", 0) * opcao.get("out", 0)
+        if uso.get("prompt_tokens") is None or uso.get("completion_tokens") is None:
+            custo = ias.custo_texto(opcao)
+        else:
+            custo = uso["prompt_tokens"] * opcao.get("in", 0) + uso["completion_tokens"] * opcao.get("out", 0)
     resposta = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     return resposta, float(custo or 0), uso.get("cost") is not None
 

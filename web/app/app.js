@@ -41,7 +41,9 @@ function seletorQualidade(atual, duracao, aoMudar) {
         onchange: () => aoMudar(m) }), h("span", {}, h("strong", {}, x.nome), " · ", h("small", { class: "custo" }, preco + extra)));
     })),
     h("p", { class: "custo", style: "margin:6px 0 0" }, DESCRICAO_MODO[atual] || ""),
-    modos[atual] && modos[atual].disponivel && modos[atual].so_fotos ? h("p", { class: "msg", style: "margin:6px 0 0" }, "Sem IA de vídeo neste modo agora: o vídeo sai com a foto do produto em movimento, narração e legendas.") : "",
+    !modos[atual]?.disponivel ? h("p", { class: "msg" }, "Criação automática indisponível neste modo. Tente mais tarde.") :
+      !modos[atual].modelos.voz ? h("p", { class: "msg" }, "Por enquanto, você pode criar e revisar o roteiro. A narração está indisponível.") :
+      modos[atual].so_fotos ? h("p", { class: "msg" }, "Sem novas cenas de IA agora. Você ainda pode montar a foto em movimento com narração e legendas.") : "",
     modos[atual] && modos[atual].uso_pessoal ? h("p", { class: "msg erro", style: "margin:6px 0 0" }, "Teste pessoal: os clipes gratuitos da Magic Hour não podem ser usados em anúncios nem publicações comerciais.") : "");
 }
 const TRADUZ = [
@@ -135,12 +137,15 @@ async function mostrar() {
   });
   try {
     if (!S.estado || rota === "ias" || rota === "configuracoes") S.estado = await api("/api/v/estado");
+    const visitante = S.estado.web && !S.estado.web.admin;
+    document.querySelector('.menu [data-rota="ias"]').hidden = !!visitante;
+    document.querySelector('.menu [data-rota="configuracoes"]').hidden = !!(visitante && !S.estado.web.tem_admin);
     if (rota === "videos") return telaVideos();
     if (rota === "ias") return telaIAs();
     if (rota === "configuracoes") return telaConfig();
     const m = p.match(/^\/video\/([0-9a-f]{32})/);
     if (m && (!S.video || S.video.id !== m[1])) { S.video = await api("/api/v/videos/" + m[1]); S.editar = false; }
-    if (!m) { S.video = null; S.editar = false; }
+    if (!m) { S.video = null; S.editar = false; S.salvando = null; }
     telaCriar();
   } catch (e) {
     tela.replaceChildren(h("div", { class: "msg erro" }, e.message));
@@ -178,11 +183,11 @@ function cabecalho(atual, sub) {
 // 1. print e informações ──────────────────────────────────────────────────────────────────
 function telaInicio() {
   const e = S.estado;
-  const pronto = S.print && S.print.url;
+  const pronto = S.print?.url && e.modos[modoAtual()]?.disponivel;
   const info = h("textarea", { id: "info", rows: 4, maxlength: 1500, placeholder: "Ex.: preço promocional, frete grátis, kit com 2 unidades, cores disponíveis, para quem é..." }, S.info || "");
   info.addEventListener("input", () => { S.info = info.value; });
   const botao = h("button", { class: "botao principal grande", disabled: !pronto, onclick: comecar }, S.print && !S.print.url ? "Enviando o print..." : "Criar roteiro");
-  tela.replaceChildren(...cabecalho(0, "Envie o print de um produto do TikTok Shop. A IA entende o produto e sugere o roteiro; você aprova a narração e recebe o vídeo pronto."),
+  tela.replaceChildren(...cabecalho(0, "Envie uma foto ou um print do produto. Revise o roteiro, ouça a narração e aprove antes de gerar o vídeo."),
     h("div", { class: "criar" }, S.print ? previaPrint() : zonaSolta(),
       h("div", { class: "cartao opcoes" },
         h("label", { class: "campo" }, "Informações adicionais (opcional)", info,
@@ -202,11 +207,11 @@ function previaPrint() {
 }
 
 function zonaSolta() {
-  const z = h("div", { class: "solta", tabindex: "0", role: "button", "aria-label": "Enviar o print do produto" },
+  const z = h("div", { class: "solta", tabindex: "0", role: "button", "aria-label": "Enviar foto ou print do produto" },
     h("div", { class: "icone", html: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>' }),
-    h("strong", {}, "Cole o print do produto aqui"),
+    h("strong", {}, "Envie uma foto ou um print"),
     h("span", {}, "Pressione ", h("kbd", {}, "Ctrl"), " + ", h("kbd", {}, "V"), ", arraste a imagem ou clique para escolher."),
-    h("span", { class: "custo" }, "Funciona com prints da página do produto no TikTok Shop (ou de outra loja)."),
+    h("span", { class: "custo" }, "Prefira uma foto vertical com o produto inteiro e sem dados pessoais."),
   );
   const abrir = async () => { const f = await escolherArquivo("image/png,image/jpeg,image/webp"); if (f) receberPrint(f); };
   z.addEventListener("click", abrir);
@@ -333,13 +338,17 @@ function telaRoteiro() {
     const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => ({ id: el.dataset.cena,
       narracao: el.querySelector('[name="narracao"]').value, texto_tela: el.querySelector('[name="texto_tela"]').value }));
     // a próxima ação (gravar, aprovar, gerar) espera este salvamento terminar
-    S.salvando = (async () => {
+    const gancho = document.getElementById("gancho").value;
+    S.salvando = Promise.resolve(S.salvando).then(async () => {
       try {
-        S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
+        const salvo = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { roteiro: { gancho, cenas } } });
+        if (S.video?.id !== v.id) return false;
+        S.video = salvo;
         const n = document.getElementById("narracao");
         if (n) n.replaceWith(cartaoNarracao());
-      } catch (e) { avisar(e.message); }
-    })();
+        return true;
+      } catch (e) { avisar(e.message); return false; }
+    });
     return S.salvando;
   };
   const roteiro = h("div", { class: "cartao dados roteiro" + (escrevendo ? " ocupado" : "") },
@@ -373,21 +382,24 @@ function cartaoNarracao() {
   const corpo = [];
   if (gravando) corpo.push(h("div", { class: "progresso-linha" }, h("div", { class: "girar" }), h("span", { class: "frase" }, FRASES.narracao)));
   else if (n && v.narracao_atual) {
-    corpo.push(h("audio", { src: n.url, controls: true, preload: "auto", style: "width:100%" }),
+    const botao = h("button", { class: "botao principal", onclick: aprovar, disabled: !v.aprovada }, v.aprovada ? "Continuar para o vídeo" : "Aprovar narração");
+    corpo.push(h("audio", { src: n.url, controls: true, preload: "auto", style: "width:100%", onended: () => { botao.disabled = false; } }),
+      h("p", { class: "custo" }, "Duração da voz: " + Number(n.dur).toFixed(1).replace(".", ",") + " s"),
       v.aprovada ? h("div", { class: "msg ok" }, "Narração aprovada.") : h("p", { class: "custo" }, "Ouça até o fim. Se gostar, aprove para gerar o vídeo."),
       h("div", { class: "linha-botoes" },
-        h("button", { class: "botao principal", onclick: aprovar }, v.aprovada ? "Continuar para o vídeo" : "Aprovar narração"),
+        botao,
         h("button", { class: "botao", onclick: () => gerar("narracao") }, "Gravar de novo")));
   } else {
     if (n) corpo.push(h("div", { class: "msg" }, "O roteiro ou a voz mudou depois da última narração. Grave de novo."));
-    corpo.push(h("button", { class: "botao principal grande", disabled: j.rodando, onclick: () => gerar("narracao") }, "Gravar narração"));
+    const voz = S.estado.modos[modoAtual(v)]?.modelos.voz;
+    corpo.push(h("button", { class: "botao principal grande", disabled: j.rodando || !voz, onclick: () => gerar("narracao") }, voz ? "Gravar narração" : "Narração indisponível agora"));
   }
   if (j.erro && !j.rodando && j.fase === "narracao") corpo.push(h("div", { class: "msg erro" }, traduz(j.erro)));
   return h("div", { class: "cartao opcoes", id: "narracao" }, h("h2", { style: "margin:0" }, "Narração"), vozes, ...corpo);
 }
 
 async function aprovar() {
-  if (S.salvando) await S.salvando;
+  if (S.salvando && !await S.salvando) return avisar("Edite novamente a fala para salvar antes de aprovar.");
   try {
     if (!S.video.aprovada) S.video = await api(`/api/v/videos/${S.video.id}/narracao/aprovar`, { method: "POST" });
     S.editar = false; telaCriar();
@@ -425,13 +437,17 @@ async function estimar(v, el) {
 }
 
 async function gerar(fase, etapas = []) {
-  if (S.salvando) await S.salvando;
+  if (S.salvando && !await S.salvando) return avisar("Edite novamente a fala para salvar antes de gerar.");
   const v = S.video;
   if (!v) return;
   try {
     if (dadosDoPainel() && fase === "roteiro") S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: dadosDoPainel() });
     const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase, etapas } });
     let corpo = { fase, etapas };
+    if (fase === "video" && !p.escolha.video) {
+      if (!window.confirm("Não há geração de cenas de IA disponível. Montar com a foto, a voz e os clipes já existentes?")) return;
+      corpo.sem_novos_clipes = true;
+    }
     if (p.total.precisa_confirmar) {
       if (!(await confirmarCusto(p))) return;
       corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos };
@@ -441,7 +457,7 @@ async function gerar(fase, etapas = []) {
     if (fase === "video") S.editar = false;
     telaCriar(); acompanhar();
   } catch (e) {
-    if (e.status === 401) janela(h("h2", {}, "Falta uma inteligência artificial"), h("p", {}, e.message),
+    if (e.status === 401 && (!S.estado.web || S.estado.web.admin)) janela(h("h2", {}, "Falta uma inteligência artificial"), h("p", {}, e.message),
       h("div", { class: "linha-botoes" }, h("a", { class: "botao principal", href: "/ias", "data-link": true, onclick: (ev) => ev.target.closest("dialog").close() }, "Ver inteligências artificiais"),
         h("button", { class: "botao", onclick: (ev) => ev.target.closest("dialog").close() }, "Fechar")));
     else avisar(e.message);
@@ -454,7 +470,8 @@ function confirmarCusto(p) {
   return new Promise((ok) => {
     const d = janela(
       h("h2", {}, "Confirme o custo"),
-      h("p", {}, web ? "Créditos que esta etapa usa, no máximo. Se custar menos, você paga menos." : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores máximos estimados:"),
+      h("p", {}, p.escolha.modo === "gratuito" ? "Uso de bônus promocional e créditos internos. O valor em reais é uma referência." :
+        web ? "Créditos que esta etapa usa, no máximo. Se custar menos, você paga menos." : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores máximos estimados:"),
       h("table", {}, h("tbody", {}, p.itens.filter((i) => i.creditos > 0).map((i) =>
         h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)), h("td", {}, cred(i.creditos)))),
         h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)))))),
@@ -701,7 +718,7 @@ function blocoAdmin() {
   const w = S.estado.web;
   const recarregar = async () => { S.estado = await api("/api/v/estado"); mostrar(); };
   if (w.admin) return h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Administração"),
-    h("p", { class: "custo" }, "Você está como administrador neste navegador: vê os modelos, os custos reais e pode adicionar créditos."),
+    h("p", { class: "custo" }, "Você administra os modelos, acompanha o consumo e pode adicionar créditos."),
     h("div", { class: "linha-botoes" }, h("button", { class: "botao", onclick: async () => { await api("/api/v/admin", { method: "DELETE" }); recarregar(); } }, "Sair da administração")));
   const token = h("input", { type: "password", autocomplete: "current-password", "aria-label": "Token do administrador", placeholder: "Token do administrador" });
   return h("form", { class: "cartao dados", style: "max-width:640px;margin-top:20px", onsubmit: async (ev) => {
