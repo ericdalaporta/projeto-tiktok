@@ -17,9 +17,11 @@ jobs:
 
       - name: Subir o container
         run: |
-          docker run -d --name tss -p 8080:8080 -e ADMIN_TOKEN=teste-ci-0123456789abcdef tiktok-shop-studio
+          docker run -d --name tss -p 8080:8080 -e ADMIN_TOKEN=teste-ci-0123456789abcdef \
+            -e HOSTS_PERMITIDOS=loja.exemplo.com.br -e FORWARDED_ALLOW_IPS='*' tiktok-shop-studio
           for i in $(seq 1 40); do curl -fs localhost:8080/saude && break; sleep 1; done
           curl -fs localhost:8080/saude | grep -q '"ffmpeg":true'
+          curl -fs localhost:8080/saude | grep -q '"ffprobe":true'
 
       - name: Testes de custo e créditos (sem rede)
         run: docker exec -w /app tss python -m unittest discover -s tests -v
@@ -34,15 +36,26 @@ jobs:
           test "$(codigo localhost:8080/studio/api/hub)" = 403
           test "$(codigo -X POST -H 'content-type: application/json' -d '{}' localhost:8080/api/v/config)" = 403
           curl -s -D - -o /dev/null -H 'X-Forwarded-Proto: https' localhost:8080/criar | grep -i 'set-cookie: tss_sessao=.*HttpOnly.*Secure'
+          # domínio público atrás do proxy: o da lista entra, outro recebe 403
+          test "$(codigo -H 'Host: loja.exemplo.com.br' localhost:8080/criar)" = 200
+          test "$(codigo -H 'Host: outro.exemplo.com' localhost:8080/criar)" = 403
+          # bytes que não são imagem são recusados
+          printf 'invalido' > falso.png
+          test "$(codigo -F "file=@falso.png;type=image/png" localhost:8080/api/v/upload)" = 415
 
       - name: Print → recorte do produto (ffmpeg no container)
         run: |
           docker exec tss ffmpeg -v error -f lavfi -i "color=c=0xffd8b0:s=1170x2532,drawbox=x=400:y=500:w=370:h=900:color=0x1e7a5f:t=fill" -frames:v 1 /tmp/print.png
           docker cp tss:/tmp/print.png print.png
-          URL=$(curl -fs -F "file=@print.png;type=image/png" localhost:8080/api/v/upload | python3 -c "import json,sys; print(json.load(sys.stdin)['url'])")
+          # a mesma sessão (cookie) do envio até o download: o arquivo é de quem o enviou
+          URL=$(curl -fs -c c.txt -b c.txt -F "file=@print.png;type=image/png" localhost:8080/api/v/upload | python3 -c "import json,sys; print(json.load(sys.stdin)['url'])")
           curl -fs -c c.txt -b c.txt -H 'content-type: application/json' -d "{\"print\": \"$URL\"}" localhost:8080/api/v/videos > v.json
           python3 -c "import json; v=json.load(open('v.json')); assert v['produto_img'] and v['quadro_base'], v; assert v['job']['precisa_ia']; print('recorte ok', v['produto_img'])"
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080$(python3 -c "import json; print(json.load(open('v.json'))['quadro_base'])"))" = 200
+          QUADRO=$(python3 -c "import json; print(json.load(open('v.json'))['quadro_base'])")
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b c.txt localhost:8080$QUADRO)" = 200
+          # outra sessão, mesmo com a URL, não recebe o arquivo nem pode usá-lo
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080$QUADRO)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"print\": \"$URL\"}" localhost:8080/api/v/videos)" = 400
 
       - name: Montagem com legendas e a fonte do app (ffmpeg + libass no container)
         run: |

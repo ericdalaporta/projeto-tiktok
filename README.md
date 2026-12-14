@@ -22,24 +22,24 @@ O app escolhe sozinho os modelos de cada etapa conforme a **qualidade** escolhid
 
 | Qualidade | Texto (OpenRouter) | Vídeo | Narração | Custo estimado (15 s / 30 s)* |
 |---|---|---|---|---|
-| Gratuito (teste) | Gemma 4 / Nemotron (grátis) | MiniMax H3 Lite (Runware) ou LTX 2.5 (Magic Hour) | Gemini TTS (cota grátis) | só créditos promocionais |
-| Econômico | Gemini 3.1 Flash Lite | LongCat 480p (fal.ai), 2 cenas | Gemini 3.8 Flash Lite TTS | R$ 0,30 / R$ 0,34 |
+| Gratuito (teste) | Gemma 4 / Nemotron (`:free`) | MiniMax H3 Lite (Runware, só com bônus declarado) | Gemini 3.8 Flash-Lite TTS (projeto sem faturamento) | só cota gratuita e bônus comprovados |
+| Econômico | Gemini 3.1 Flash Lite | LongCat 480p (fal.ai), 2 cenas a partir da foto original | Gemini 3.8 Flash Lite TTS (fal.ai) | R$ 0,25 / R$ 0,29 |
 | Equilibrado | Gemini 3.8 Flash | LongCat 720p, 3 cenas | ElevenLabs v4 Turbo | R$ 1,12 / R$ 1,17 |
 | Premium | Claude Sonnet 5.5 | Kling 3.0 / Veo 3.1 Fast | ElevenLabs v4 | R$ 8,60 / R$ 16,38 |
 
-\* Teto com US$ 1 = R$ 5,40 e o texto no limite máximo de tokens; o custo real de cada vídeo aparece em **Inteligências artificiais → Custo real por vídeo** (administrador). Cada etapa paga mostra os créditos antes de gerar e não roda sem saldo. Testes sem rede: `python -m unittest discover -s tests`.
+\* Só APIs, sem perdas nem infraestrutura, com US$ 1 = R$ 5,40 e o texto no limite máximo de tokens. O Econômico não cria imagem intermediária e nunca troca um modelo por um substituto que passe de `META_BRL` (R$ 0,33) por vídeo de 15 s: a etapa fica indisponível. O modo Gratuito só usa uma opção com gratuidade comprovada pelo administrador (veja `.env.example`) e nunca troca por um modelo pago; o plano gratuito da Magic Hour não permite uso comercial e só pode ser ativado no app local, para teste pessoal (o vídeo sai marcado). A criação (leitura do print e primeiro roteiro) também pede confirmação do custo; o custo real de cada vídeo aparece em **Inteligências artificiais → Custo real por vídeo** (administrador). Cada etapa paga mostra os créditos antes de gerar e não roda sem saldo. Testes sem rede: `python -m unittest discover -s tests`.
 
 ## Colocar online (Docker)
 
 A imagem já traz ffmpeg, fontes e dependências. Em qualquer serviço que rode Docker (Render, Railway, Fly.io, um VPS):
 
 1. Crie o serviço a partir deste repositório (ele usa o `Dockerfile`; porta **8080**).
-2. Defina as variáveis de ambiente (modelo em [`.env.example`](.env.example)): pelo menos `OPENROUTER_API_KEY`, `FAL_KEY` e `ADMIN_TOKEN`; ajuste créditos e margem.
+2. Defina as variáveis de ambiente (modelo em [`.env.example`](.env.example)): pelo menos `OPENROUTER_API_KEY`, `FAL_KEY`, `ADMIN_TOKEN` e `HOSTS_PERMITIDOS` (o seu domínio; os outros recebem 403); ajuste créditos e margem. Atrás de um proxy HTTPS, ponha o IP dele em `FORWARDED_ALLOW_IPS`.
 3. Monte um disco em `/data` (opcional: sem ele, os vídeos somem a cada reinício).
 
-Num VPS: `cp .env.example .env`, preencha, rode `docker compose up -d --build` e aponte seu domínio com HTTPS para a porta 8080.
+Num VPS: `cp .env.example .env`, preencha, rode `docker compose up -d --build` e aponte seu domínio com HTTPS para `127.0.0.1:8080` (a porta não fica aberta para fora).
 
-No site, cada visitante tem uma sessão anônima e só vê os próprios vídeos, que são apagados depois de `TTL_HORAS`. As chaves ficam só no servidor. Cada visitante gasta créditos (sem saldo, nada é gerado) e o site tem teto de gasto por dia. As ferramentas antigas (`/studio`) ficam desligadas. Para ver os modelos e o custo real e adicionar créditos, entre em **Configurações → Administração** com o `ADMIN_TOKEN`.
+No site, cada visitante tem uma sessão anônima e só vê os próprios vídeos e arquivos (outra sessão recebe 404 mesmo com o link), que são apagados depois de `TTL_HORAS`. Os envios são conferidos pelo conteúdo (assinatura, decodificação, pixels e duração) e limitados por tamanho, quantidade por hora e volume por dia. As chaves ficam só no servidor. Cada visitante gasta créditos (sem saldo, nada é gerado) e o site tem teto de gasto por dia. As ferramentas antigas (`/studio`) ficam desligadas. Para ver os modelos e o custo real e adicionar créditos, entre em **Configurações → Administração** com o `ADMIN_TOKEN`.
 
 ## Instalar no Windows
 

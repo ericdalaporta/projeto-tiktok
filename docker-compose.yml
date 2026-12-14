@@ -1,11 +1,12 @@
 # TikTok Shop Studio no seu servidor:  cp .env.example .env  (preencha)  e  docker compose up -d --build
-# Depois aponte o seu domínio com HTTPS (Caddy, Nginx, Cloudflare...) para a porta 8080.
+# Depois aponte o seu domínio com HTTPS (Caddy, Nginx, Cloudflare...) para 127.0.0.1:8080 e coloque o domínio em
+# HOSTS_PERMITIDOS. A porta só escuta em 127.0.0.1: ninguém acessa o app sem passar pelo proxy.
 services:
   tiktok-shop-studio:
     build: .
     env_file: .env
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - dados:/data          # armazenamento temporário: vídeos e arquivos são apagados após TTL_HORAS
     restart: unless-stopped

@@ -90,7 +90,11 @@ app = FastAPI(title="Open Higgsfield", lifespan=lifespan, docs_url=None, redoc_u
 async def guard(request: Request, call_next):
     """Other websites open in the same browser must not be able to use your key or read your library."""
     host = request.headers.get("host", "")
-    if LOOPBACK and not re.fullmatch(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", host):
+    if hospedagem.ATIVO:
+        # site: só os domínios de HOSTS_PERMITIDOS (e localhost, para a verificação de saúde), qualquer que seja o bind
+        if not hospedagem.host_permitido(host):
+            return error(403, "Host não permitido. Inclua este domínio em HOSTS_PERMITIDOS.")
+    elif LOOPBACK and not re.fullmatch(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?", host):
         return error(403, "Forbidden host")
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD") and origin and urlparse(origin).netloc != host:
@@ -123,6 +127,16 @@ async def _modo_web(request: Request, call_next):
         return error(404, "Página não encontrada.")
     if acesso == "admin" and not admin:
         return error(403, "Só o administrador do site pode fazer isto.")
+    if request.method == "POST" and request.url.path == "/api/v/upload":
+        # recusa pelo cabeçalho, antes de o corpo multipart ser lido e gravado em disco
+        try:
+            tamanho = int(request.headers.get("content-length") or -1)
+        except ValueError:
+            tamanho = -1
+        if tamanho < 0:
+            return error(411, "Envio sem tamanho declarado.")
+        if tamanho > hospedagem.MAX_UPLOAD + 1024 * 1024:
+            return error(413, f"O arquivo pode ter no máximo {hospedagem.MAX_UPLOAD // 2**20} MB.")
     sid = request.cookies.get(hospedagem.COOKIE_SESSAO, "")
     nova = not hospedagem.sessao_valida(sid)
     if nova:
@@ -154,7 +168,8 @@ async def recusado(_: Request, exc: hospedagem.Recusado):
 
 @app.get("/saude")
 async def saude():
-    return {"ok": True, "ffmpeg": criador.ffmpeg_ok()}
+    ffmpeg, ffprobe = criador.ffmpeg_ok(), criador.ffprobe_ok()
+    return {"ok": ffmpeg and ffprobe, "ffmpeg": ffmpeg, "ffprobe": ffprobe}
 
 
 @app.exception_handler(library.LibraryError)
@@ -634,10 +649,11 @@ async def delete_folder(folder_id: str):
 @app.get("/files/{name}")
 async def files(name: str):
     path = library.file_path(name)
-    if not path:
+    if not path or not hospedagem.pode_usar(name):        # site: só a sessão dona do arquivo (os outros veem 404)
         return error(404, "Not found")
+    cache = "private, max-age=3600" if hospedagem.ATIVO else "private, max-age=31536000"   # o site apaga em TTL_HORAS
     return FileResponse(path, media_type=library.content_type_of(path),
-                        headers={"Content-Security-Policy": "sandbox", "Cache-Control": "private, max-age=31536000"})
+                        headers={"Content-Security-Policy": "sandbox", "Cache-Control": cache})
 
 
 app.include_router(audio_routes.router)

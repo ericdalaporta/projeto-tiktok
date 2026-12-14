@@ -18,26 +18,42 @@ log = logging.getLogger("open-higgsfield")
 _collecting: dict[str, asyncio.Lock] = {}
 
 
-async def keep(output: Output, fallback_ext: str) -> str:
-    """Copy one result into the library. If it cannot be downloaded now, keep the provider's link."""
+MAX_DOWNLOAD = 400 * 1024 * 1024      # a result bigger than this is refused (no provider here makes files this big)
+
+
+async def keep(output: Output, fallback_ext: str, strict: bool = False) -> str:
+    """Copy one result into the library. If it cannot be downloaded now, keep the provider's link — or, with
+    `strict`, raise (the caller needs a local file and can retry the download later without a new generation)."""
     if output.content is not None:
         return library.save_file(output.content, output.content_type, fallback_ext)
     if urlparse(output.url or "").scheme not in ("http", "https"):
         raise ProviderError("The provider returned a result that is not a web link")
+    content, kind = b"", ""
     for attempt in range(1, 4):   # a freshly made file may take a moment to be there
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0), follow_redirects=True) as client:
-                response = await client.get(output.url)
-                response.raise_for_status()
+                async with client.stream("GET", output.url) as response:
+                    response.raise_for_status()
+                    if int(response.headers.get("content-length") or 0) > MAX_DOWNLOAD:
+                        raise ProviderError("O resultado do provedor é grande demais.", 502)
+                    parts, size = [], 0
+                    async for chunk in response.aiter_bytes():
+                        size += len(chunk)
+                        if size > MAX_DOWNLOAD:
+                            raise ProviderError("O resultado do provedor é grande demais.", 502)
+                        parts.append(chunk)
+                    content, kind = b"".join(parts), response.headers.get("content-type", "")
             break
         except httpx.HTTPError as exc:
             if attempt == 3:
-                log.warning("could not download a result (%s); keeping the provider's link", type(exc).__name__)
+                log.warning("could not download a result (%s)", type(exc).__name__)
+                if strict:
+                    raise ProviderError("Não foi possível baixar o resultado do provedor agora. Tente de novo: o que já "
+                                        "foi gerado é baixado sem nova cobrança.", 502) from None
                 return output.url
             await asyncio.sleep(2 * attempt)
     ext = Path(urlparse(output.url).path).suffix.lstrip(".").lower()
-    return library.save_file(response.content, response.headers.get("content-type", ""),
-                             ext if re.fullmatch(r"[a-z0-9]{2,5}", ext) else fallback_ext)
+    return library.save_file(content, kind, ext if re.fullmatch(r"[a-z0-9]{2,5}", ext) else fallback_ext)
 
 
 async def collect_video(provider: Provider, key: str, job_id: str) -> dict:

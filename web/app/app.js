@@ -20,8 +20,8 @@ function h(tag, attrs, ...filhos) {
 const usd = (x, casas = 2) => "US$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: Math.max(casas, 2) });
 const brl = (x) => "R$ " + Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const cred = (n) => `${Number(n || 0).toLocaleString("pt-BR")} crédito${n === 1 ? "" : "s"}`;
-const DESCRICAO_MODO = { gratuito: "Para testar sem gastar: modelos gratuitos e créditos promocionais dos provedores.",
-  economico: "Cenas curtas de IA e fotos do produto em movimento. O menor custo.",
+const DESCRICAO_MODO = { gratuito: "Para testar sem gastar: só cotas gratuitas e bônus promocionais comprovados. Nunca troca por um modelo pago.",
+  economico: "Cenas curtas de IA a partir da foto original e fotos do produto em movimento. O menor custo.",
   equilibrado: "Mais cenas de IA, em 720p, e voz mais natural.",
   premium: "Os modelos mais caros (Kling, Veo, ElevenLabs). Para vídeos especiais." };
 const modoAtual = (v) => (v && v.modo) || S.modo || S.estado.config.modo;
@@ -34,12 +34,15 @@ function seletorQualidade(atual, duracao, aoMudar) {
   return h("div", {}, h("div", { class: "grupo-titulo" }, "Qualidade"),
     h("div", { class: "escolhas", role: "radiogroup", "aria-label": "Qualidade" }, Object.entries(modos).map(([m, x]) => {
       const c = x.custo[duracao] || x.custo[15];
-      const preco = !x.disponivel ? "indisponível agora" : m === "gratuito" ? (c.usd > 0 ? `usa ≈ ${usd(c.usd)} do bônus dos provedores` : "sem custo")
+      const preco = !x.disponivel ? "indisponível agora" : m === "gratuito" ? (c.creditos > 0 ? `usa ${cred(c.creditos)} (bônus promocional)` : "sem custo")
         : c.creditos > 0 ? `≈ ${brl(c.brl)} · ${cred(c.creditos)}` : "sem custo";
+      const extra = !x.disponivel ? "" : x.so_fotos ? " · somente fotos, sem cenas de IA" : x.uso_pessoal ? " · só uso pessoal" : "";
       return h("label", { title: DESCRICAO_MODO[m] || "" }, h("input", { type: "radio", name: "modo", value: m, checked: m === atual, disabled: !x.disponivel,
-        onchange: () => aoMudar(m) }), h("span", {}, h("strong", {}, x.nome), " · ", h("small", { class: "custo" }, preco + (x.so_fotos && x.disponivel ? " · só fotos" : ""))));
+        onchange: () => aoMudar(m) }), h("span", {}, h("strong", {}, x.nome), " · ", h("small", { class: "custo" }, preco + extra)));
     })),
-    h("p", { class: "custo", style: "margin:6px 0 0" }, DESCRICAO_MODO[atual] || ""));
+    h("p", { class: "custo", style: "margin:6px 0 0" }, DESCRICAO_MODO[atual] || ""),
+    modos[atual] && modos[atual].disponivel && modos[atual].so_fotos ? h("p", { class: "msg", style: "margin:6px 0 0" }, "Sem IA de vídeo neste modo agora: o vídeo sai com a foto do produto em movimento, narração e legendas.") : "",
+    modos[atual] && modos[atual].uso_pessoal ? h("p", { class: "msg erro", style: "margin:6px 0 0" }, "Teste pessoal: os clipes gratuitos da Magic Hour não podem ser usados em anúncios nem publicações comerciais.") : "");
 }
 const TRADUZ = [
   [/^(.*) did not accept this key.*$/i, "$1 não aceitou esta chave."],
@@ -241,7 +244,14 @@ async function receberPrint(arquivo) {
 async function comecar() {
   if (!S.print || !S.print.url) return;
   try {
-    S.video = await api("/api/v/videos", { method: "POST", body: { print: S.print.url, info: S.info || "", estilo: S.estilo, duracao: S.duracao, modo: modoAtual() } });
+    let corpo = { print: S.print.url, info: S.info || "", estilo: S.estilo, duracao: S.duracao, modo: modoAtual() };
+    // a leitura do print e o primeiro roteiro também custam: a pessoa confirma antes de qualquer chamada
+    const p = await api("/api/v/videos/plano", { method: "POST", body: corpo });
+    if (p.total.precisa_confirmar) {
+      if (!(await confirmarCusto(p))) return;
+      corpo = { ...corpo, confirmado: true, max_creditos: p.total.creditos };
+    }
+    S.video = await api("/api/v/videos", { method: "POST", body: corpo });
     S.print = null; S.info = "";
     history.pushState({}, "", "/video/" + S.video.id);
     telaCriar(); acompanhar();
@@ -319,13 +329,18 @@ function telaRoteiro() {
   const v = S.video, rot = v.roteiro, j = v.job || {};
   const escrevendo = j.rodando && j.fase === "roteiro";
   const gravando = j.rodando && j.fase === "narracao";
-  const salvarRoteiro = async () => {
+  const salvarRoteiro = () => {
     const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => ({ id: el.dataset.cena,
       narracao: el.querySelector('[name="narracao"]').value, texto_tela: el.querySelector('[name="texto_tela"]').value }));
-    try {
-      S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
-      document.getElementById("narracao").replaceWith(cartaoNarracao());
-    } catch (e) { avisar(e.message); }
+    // a próxima ação (gravar, aprovar, gerar) espera este salvamento terminar
+    S.salvando = (async () => {
+      try {
+        S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
+        const n = document.getElementById("narracao");
+        if (n) n.replaceWith(cartaoNarracao());
+      } catch (e) { avisar(e.message); }
+    })();
+    return S.salvando;
   };
   const roteiro = h("div", { class: "cartao dados roteiro" + (escrevendo ? " ocupado" : "") },
     h("div", { class: "linha-botoes", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Roteiro"),
@@ -372,6 +387,7 @@ function cartaoNarracao() {
 }
 
 async function aprovar() {
+  if (S.salvando) await S.salvando;
   try {
     if (!S.video.aprovada) S.video = await api(`/api/v/videos/${S.video.id}/narracao/aprovar`, { method: "POST" });
     S.editar = false; telaCriar();
@@ -391,7 +407,8 @@ function telaVideo() {
         h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro"))),
       h("div", { class: "cartao opcoes" },
         h("h2", { style: "margin:0" }, "Gerar o vídeo"),
-        h("p", {}, "Cenas curtas de IA a partir da foto do produto, intercaladas com a foto em movimento, narração e legendas (1080×1920)."),
+        h("p", {}, (S.estado.modos[modoAtual(v)] || {}).so_fotos ? "Somente fotos: a foto do produto em movimento, com narração e legendas (1080×1920), sem cenas de IA."
+          : "Cenas curtas de IA a partir da foto do produto, intercaladas com a foto em movimento, narração e legendas (1080×1920)."),
         seletorQualidade(modoAtual(v), v.duracao, async (m) => { await mudar({ modo: m }); telaVideo(); }),
         j.erro ? h("div", { class: "msg erro" }, traduz(j.erro)) : "",
         h("button", { class: "botao principal grande", onclick: () => gerar("video") }, "Gerar meu vídeo"), custo)));
@@ -408,6 +425,7 @@ async function estimar(v, el) {
 }
 
 async function gerar(fase, etapas = []) {
+  if (S.salvando) await S.salvando;
   const v = S.video;
   if (!v) return;
   try {
@@ -493,6 +511,7 @@ function telaResultado() {
     h("p", { class: "sub" }, `${v.produto.nome} · ${Math.round(r.dur)} s · ${r.w}×${r.h} · estilo ${S.estado.estilos[rot.estilo] || rot.estilo}`),
     web ? h("p", { class: "msg", style: "margin-bottom:16px" }, `Baixe o MP4: os arquivos ficam neste site por ${web.ttl_horas} horas.`) : "",
     erro ? h("div", { class: "msg erro", style: "margin-bottom:16px" }, traduz(erro)) : "",
+    v.uso_pessoal ? h("div", { class: "msg erro", style: "margin-bottom:16px" }, "Somente para uso pessoal: este vídeo tem clipes do plano gratuito da Magic Hour, que não permite uso comercial. Não publique como anúncio.") : "",
     !v.atual ? h("div", { class: "msg", style: "margin-bottom:16px" }, "Você mudou algo depois da última montagem. ",
       h("button", { class: "botao pequeno", onclick: () => gerar("video") }, "Atualizar o vídeo")) : "",
     h("div", { class: "resultado" },

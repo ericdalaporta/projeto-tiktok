@@ -5,6 +5,7 @@ and videos are billed (https://ai.google.dev/gemini-api/docs/pricing)."""
 from __future__ import annotations
 
 import base64
+import logging
 from pathlib import Path
 
 from . import _kit as kit
@@ -15,7 +16,48 @@ NAME = "Google Gemini"
 RATIOS = ["1:1", "3:4", "4:3", "9:16", "16:9"]
 FREE = "Free tier (limited)"
 VOICES = ["Kore", "Puck", "Charon", "Zephyr", "Fenrir", "Leda", "Aoede", "Orus"]
-TTS_MODEL = "gemini-2.5-flash-preview-tts"
+# gemini-2.5-flash-preview-tts é desligado pelo Google em 18/12/2026 (aistudio.google.com/docs/deprecations).
+# O 3.8 Flash-Lite TTS tem camada gratuita no AI Studio (só sem faturamento no projeto) e trata o texto como
+# transcrição literal: instruções de estilo misturadas ao texto seriam lidas em voz alta.
+TTS_MODEL = "gemini-3.8-flash-lite-tts"
+TTS_DESLIGADOS = {"gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"}
+log = logging.getLogger("open-higgsfield")
+
+
+def modelo_tts(pedido: str) -> str:
+    """O modelo de voz a usar: o pedido (GEMINI_TTS_MODEL) se ainda existir, senão o vigente."""
+    pedido = (pedido or "").strip()
+    if not pedido:
+        return TTS_MODEL
+    if pedido in TTS_DESLIGADOS:
+        log.warning("GEMINI_TTS_MODEL=%s foi desligado pelo Google; usando %s", pedido, TTS_MODEL)
+        return TTS_MODEL
+    return pedido
+
+
+def _transcricao(model: str, text: str, style: str) -> str:
+    """Os modelos 2.x aceitavam o estilo como prefixo do texto; do 3.x em diante o texto é lido literalmente, então o
+    estilo não vai junto (a voz escolhida dá o tom)."""
+    if style and model.startswith("gemini-2."):
+        return f"{style}:\n{text}"
+    return text
+
+
+def audio_de(dados: bytes, mime: str) -> Output:
+    """O áudio que o Google devolveu: WAV/MP3 já prontos ficam como estão; PCM cru vira WAV (sem cabeçalho duplo)."""
+    mime = (mime or "").lower()
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WAVE":
+        return Output(content=dados, content_type="audio/wav")
+    if "mpeg" in mime or "mp3" in mime or dados[:3] == b"ID3":
+        return Output(content=dados, content_type="audio/mpeg")
+    rate = 24000
+    for piece in mime.split(";"):
+        if piece.strip().startswith("rate="):
+            try:
+                rate = int(piece.split("=")[1])
+            except ValueError:
+                pass
+    return Output(content=kit.wav(dados, rate), content_type="audio/wav")
 
 
 class Gemini(Provider):
@@ -127,20 +169,17 @@ class Gemini(Provider):
         content, kind = await kit.ok_bytes(NAME, "GET", uri, headers=self._headers(key))
         return VideoStatus("done", outputs=[Output(content=content, content_type=kind or "video/mp4")])
 
-    async def speech(self, key: str, model: str, voice: str, text: str) -> Output:
-        data = await kit.ok_json(NAME, "POST", f"{API}/models/{model or TTS_MODEL}:generateContent", headers=self._headers(key),
-                                 json={"contents": [{"parts": [{"text": text}]}], "generationConfig": {
+    async def speech(self, key: str, model: str, voice: str, text: str, style: str = "") -> Output:
+        model = modelo_tts(model)
+        data = await kit.ok_json(NAME, "POST", f"{API}/models/{model}:generateContent", headers=self._headers(key),
+                                 json={"contents": [{"parts": [{"text": _transcricao(model, text, style)}]}], "generationConfig": {
                                      "responseModalities": ["AUDIO"],
                                      "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}})
         for cand in data.get("candidates") or []:
             for part in (cand.get("content") or {}).get("parts") or []:
                 blob = part.get("inlineData") or {}
                 if blob.get("data"):
-                    rate = 24000
-                    for piece in str(blob.get("mimeType") or "").split(";"):
-                        if piece.strip().startswith("rate="):
-                            rate = int(piece.split("=")[1])
-                    return Output(content=kit.wav(base64.b64decode(blob["data"]), rate), content_type="audio/wav")
+                    return audio_de(base64.b64decode(blob["data"]), str(blob.get("mimeType") or ""))
         raise ProviderError("Google returned no audio.")
 
     async def chat(self, key: str, body: dict) -> tuple[int, dict]:

@@ -1,6 +1,7 @@
 # TikTok Shop Studio como site (modo web): ffmpeg, fontes e dependências incluídos.
 #   docker build -t tiktok-shop-studio .
-#   docker run -p 8080:8080 --env-file .env -v tss-dados:/data tiktok-shop-studio
+#   docker run -p 127.0.0.1:8080:8080 --env-file .env -v tss-dados:/data tiktok-shop-studio
+# HOSTS_PERMITIDOS (no .env) lista os domínios aceitos; os outros recebem 403.
 # As chaves das IAs e os limites de gasto vêm das variáveis de ambiente (veja .env.example).
 FROM python:3.12-slim
 
@@ -14,9 +15,10 @@ COPY . .
 RUN mkdir /data && chown app /data
 
 USER app
-ENV TSS_WEB=1 DATA_DIR=/data PORT=8080 PYTHONUNBUFFERED=1
+ENV TSS_WEB=1 DATA_DIR=/data HOST=0.0.0.0 PORT=8080 PYTHONUNBUFFERED=1 FORWARDED_ALLOW_IPS=127.0.0.1
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
     CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/saude' % os.environ.get('PORT', '8080'), timeout=4)"
-# --proxy-headers: atrás do proxy HTTPS da hospedagem, os cookies saem com Secure
-CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips='*' --no-server-header --log-level warning"]
+# --proxy-headers: atrás do proxy HTTPS da hospedagem, os cookies saem com Secure. Só os endereços de
+# FORWARDED_ALLOW_IPS (o proxy) podem informar o IP e o esquema do visitante; ajuste para o IP do seu proxy.
+CMD ["sh", "-c", "exec uvicorn app:app --host ${HOST:-0.0.0.0} --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips=\"${FORWARDED_ALLOW_IPS:-127.0.0.1}\" --no-server-header --log-level warning"]

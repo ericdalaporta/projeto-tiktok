@@ -33,6 +33,7 @@ _lock = threading.Lock()
 # Hosted for several people (see hosted.py): whose library this request works with, and what to set up for a new one
 tenant: contextvars.ContextVar[str] = contextvars.ContextVar("library_tenant", default="")
 tenant_hooks: list[Callable[[], None]] = []
+save_hooks: list[Callable[[str], None]] = []          # chamadas com o nome de cada arquivo novo (dono no modo web)
 _known_tenants: set[str] = set()
 
 
@@ -137,6 +138,8 @@ def save_file(content: bytes, content_type: str, fallback_ext: str = "bin") -> s
     partial = FILES / (name + ".part")
     partial.write_bytes(content)
     partial.replace(FILES / name)
+    for hook in save_hooks:
+        hook(name)
     return f"/files/{name}"
 
 

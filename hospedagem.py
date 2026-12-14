@@ -5,7 +5,11 @@
 - Cada navegador recebe uma sessão anônima (cookie aleatório de 128 bits, HttpOnly): só vê os próprios vídeos.
 - Armazenamento temporário: vídeos e arquivos são apagados `TTL_HORAS` depois da última alteração.
 - Controle de custos: cada sessão gasta só os próprios créditos (creditos.py); o site tem um teto diário em US$
-  (LIMITE_DIA_USD), produções simultâneas limitadas e chamadas às IAs de texto e voz limitadas por hora.
+  (LIMITE_DIA_USD), produções simultâneas limitadas (todas, inclusive as gratuitas e só de montagem) e chamadas às
+  IAs limitadas por hora e por sessão.
+- Arquivos: cada envio e cada arquivo gerado pertence à sessão que o criou; /files só entrega ao dono (outra sessão
+  recebe 404 mesmo com a URL). Arquivos sem dono registrado são privados.
+- Hosts: só os nomes em HOSTS_PERMITIDOS (além de localhost, para a verificação de saúde) são aceitos.
 - Só o aplicativo novo fica exposto: as ferramentas antigas (/studio) e as rotas que gastam sem controle não respondem.
 - Administração (trocar chaves, modo e orçamento): quem souber o `ADMIN_TOKEN`."""
 
@@ -13,6 +17,7 @@ from __future__ import annotations
 
 import collections
 import contextvars
+import logging
 import hashlib
 import hmac
 import json
@@ -42,6 +47,10 @@ MAX_VIDEOS = int(_num("MAX_VIDEOS_SESSAO", 10))
 MAX_PRODUCOES = max(1, int(_num("MAX_PRODUCOES", 3)))
 IA_POR_HORA = int(_num("IA_POR_HORA_SESSAO", 30))
 MAX_UPLOAD = int(_num("MAX_UPLOAD_MB", 50) * 1024 * 1024)
+COTA_ENVIO = int(_num("COTA_ENVIO_MB_DIA", 300) * 1024 * 1024)    # soma dos envios de uma sessão em 24 h
+ENVIOS_POR_HORA = int(_num("ENVIOS_POR_HORA", 30))
+HOSTS = {h.strip().lower() for h in os.environ.get("HOSTS_PERMITIDOS", "").split(",") if h.strip()}
+log = logging.getLogger("open-higgsfield")
 
 COOKIE_SESSAO, COOKIE_ADMIN = "tss_sessao", "tss_admin"
 sessao: contextvars.ContextVar[str] = contextvars.ContextVar("sessao", default="")
@@ -74,6 +83,18 @@ def permitido(metodo: str, caminho: str) -> str:
     if _ADMIN.match(f"{metodo} {caminho}"):
         return "admin"
     return ""
+
+
+_LOCAL = re.compile(r"(127\.0\.0\.1|localhost|\[::1\])(:\d+)?")
+
+
+def host_permitido(host: str) -> bool:
+    """Modo web: só os hosts de HOSTS_PERMITIDOS (sem a porta) e localhost (verificação de saúde do container)."""
+    host = (host or "").strip().lower()
+    if _LOCAL.fullmatch(host):
+        return True
+    nome = re.sub(r":\d+$", "", host)
+    return nome in HOSTS
 
 
 def nova_sessao() -> str:
@@ -111,21 +132,80 @@ def conferir_token(token: str, origem: str) -> bool:
 _chamadas: dict[str, collections.deque] = collections.defaultdict(collections.deque)
 
 
-def contar_chamada(sid: str) -> None:
-    if not ATIVO or not sid:
+def contar_chamada(sid: str, n: int = 1) -> None:
+    """Conta `n` chamadas às IAs (texto, voz e vídeo) da sessão na última hora; recusa sem contar se passar do limite."""
+    if not ATIVO or not sid or n <= 0:
         return
-    fila = _chamadas[sid]
-    agora = time.time()
-    while fila and agora - fila[0] > 3600:
-        fila.popleft()
-    if len(fila) >= IA_POR_HORA:
-        raise Recusado(429, "Você fez muitos pedidos nesta hora. Espere um pouco e tente de novo.")
-    fila.append(agora)
+    with _trava:
+        fila = _chamadas[sid]
+        agora = time.time()
+        while fila and agora - fila[0] > 3600:
+            fila.popleft()
+        if len(fila) + n > IA_POR_HORA:
+            raise Recusado(429, "Você fez muitos pedidos nesta hora. Espere um pouco e tente de novo.")
+        fila.extend([agora] * n)
+
+
+_envios: dict[str, collections.deque] = collections.defaultdict(collections.deque)
+
+
+def contar_envio(sid: str, tamanho: int) -> None:
+    """Limita quantos arquivos (por hora) e quantos bytes (em 24 h) cada sessão envia."""
+    if not ATIVO:
+        return
+    with _trava:
+        fila = _envios[sid]
+        agora = time.time()
+        while fila and agora - fila[0][0] > 86400:
+            fila.popleft()
+        if sum(1 for t, _ in fila if agora - t < 3600) >= ENVIOS_POR_HORA:
+            raise Recusado(429, "Muitos envios nesta hora. Espere um pouco.")
+        if sum(b for _, b in fila) + tamanho > COTA_ENVIO:
+            raise Recusado(413, f"Você já enviou {COTA_ENVIO // 2**20} MB hoje. Tente amanhã.")
+        fila.append((agora, tamanho))
+
+
+# ── dono de cada arquivo ─────────────────────────────────────────────────────────────────
+def _donos() -> Path:
+    return library.DATA / "donos"
+
+
+def _marcar_dono(nome: str) -> None:
+    sid = sessao.get()
+    if ATIVO and sid:
+        _donos().mkdir(parents=True, exist_ok=True)
+        (_donos() / nome).write_text(sid, "utf-8")
+
+
+def dono_de(nome: str) -> str:
+    nome = nome.rsplit("/", 1)[-1]
+    if not library.FILE_NAME.match(nome):
+        return ""
+    try:
+        return (_donos() / nome).read_text("utf-8").strip()
+    except OSError:
+        return ""
+
+
+def pode_usar(url_ou_nome: str) -> bool:
+    """Se a sessão atual pode ler ou usar este arquivo. Fora do modo web, sempre; no site, só o dono."""
+    if not ATIVO:
+        return True
+    sid = sessao.get()
+    return bool(sid) and hmac.compare_digest(dono_de(url_ou_nome), sid)
+
+
+if ATIVO:
+    library.save_hooks.append(_marcar_dono)
 
 
 # ── gastos ───────────────────────────────────────────────────────────────────────────────
 _trava = threading.Lock()
-_reservas: dict[str, float] = {}       # produção → US$ reservado
+_reservas: dict[str, float] = {}       # produção → US$ reservado (toda produção ocupa uma vaga, mesmo sem custo)
+
+
+class GastosIlegiveis(Exception):
+    pass
 
 
 def _arquivo_gastos() -> Path:
@@ -137,10 +217,19 @@ def _dia() -> str:
 
 
 def _ler() -> dict:
+    """Os gastos do dia. Arquivo ausente = dia sem gastos; arquivo ilegível NÃO zera o total (GastosIlegiveis)."""
     try:
-        data = json.loads(_arquivo_gastos().read_text("utf-8"))
-    except (OSError, ValueError):
-        data = {}
+        texto = _arquivo_gastos().read_text("utf-8")
+    except FileNotFoundError:
+        texto = ""
+    except OSError as exc:
+        raise GastosIlegiveis(str(exc)) from None
+    try:
+        data = json.loads(texto) if texto.strip() else {}
+        if not isinstance(data, dict) or (data and not isinstance(data.get("sessoes"), dict)):
+            raise ValueError("formato")
+    except ValueError:
+        raise GastosIlegiveis("gastos.json corrompido") from None
     if data.get("dia") != _dia():
         data = {"dia": _dia(), "total": 0.0, "sessoes": {}}
     return data
@@ -148,8 +237,11 @@ def _ler() -> dict:
 
 def gastos(sid: str) -> dict:
     with _trava:
-        data = _ler()
-    return {"sessao": round(data["sessoes"].get(sid, 0.0), 4), "site": round(data["total"], 4)}
+        try:
+            data = _ler()
+        except GastosIlegiveis:
+            return {"sessao": None, "site": None, "erro": "registro de gastos ilegível"}
+    return {"sessao": round(data["sessoes"].get(sid, 0.0), 6), "site": round(data["total"], 6)}
 
 
 def registrar(sid: str, usd: float) -> None:
@@ -157,24 +249,41 @@ def registrar(sid: str, usd: float) -> None:
     if not ATIVO or usd <= 0:
         return
     with _trava:
-        data = _ler()
-        data["total"] = round(data["total"] + usd, 4)
-        data["sessoes"][sid] = round(data["sessoes"].get(sid, 0.0) + usd, 4)
+        try:
+            data = _ler()
+        except GastosIlegiveis:
+            # não perde o arquivo nem o gasto: guarda o ilegível ao lado e bloqueia o resto do dia
+            copia = _arquivo_gastos().with_name(f"gastos.ilegivel-{int(time.time())}.json")
+            try:
+                _arquivo_gastos().replace(copia)
+            except OSError:
+                pass
+            log.error("gastos.json ilegível (copiado para %s): o site fica no teto diário até amanhã", copia.name)
+            data = {"dia": _dia(), "total": LIMITE_DIA, "sessoes": {}, "ilegivel": copia.name}
+        data["total"] = round(data["total"] + usd, 6)
+        data["sessoes"][sid] = round(data["sessoes"].get(sid, 0.0) + usd, 6)
         tmp = _arquivo_gastos().with_suffix(".tmp")
         tmp.write_text(json.dumps(data), "utf-8")
         tmp.replace(_arquivo_gastos())
 
 
 def reservar(producao: str, usd: float) -> None:
-    """Antes de uma produção paga: recusa se o site passaria do teto diário ou se já há produções demais."""
+    """Antes de qualquer produção (paga ou não, inclusive recorte e montagem): recusa se já há produções demais ao
+    mesmo tempo, se o site passaria do teto diário ou se o registro de gastos está ilegível."""
     if not ATIVO:
         return
     with _trava:
-        if sum(1 for u in _reservas.values() if u > 0) >= MAX_PRODUCOES and usd > 0:
+        if producao not in _reservas and len(_reservas) >= MAX_PRODUCOES:
             raise Recusado(429, "Muitos vídeos sendo produzidos agora. Tente de novo em alguns minutos.")
-        if _ler()["total"] + sum(_reservas.values()) + usd > LIMITE_DIA + 1e-6:
+        try:
+            gasto = _ler()["total"]
+        except GastosIlegiveis:
+            log.error("gastos.json ilegível: produções pagas bloqueadas até a correção")
+            raise Recusado(503, "O controle de gastos do site está indisponível. Tente mais tarde.") from None
+        outras = sum(u for k, u in _reservas.items() if k != producao)
+        if usd > 0 and gasto + outras + usd > LIMITE_DIA + 1e-9:
             raise Recusado(429, "O limite de produção do site por hoje foi atingido. Tente amanhã.")
-        _reservas[producao] = usd
+        _reservas[producao] = max(0.0, usd)
 
 
 def liberar(producao: str) -> None:
@@ -214,4 +323,8 @@ def limpar(pasta_videos: Path, rodando: set[str]) -> int:
                 f.unlink(missing_ok=True)
         except OSError:
             continue
+    if _donos().is_dir():                       # registro de dono de arquivo que já foi apagado
+        for f in _donos().iterdir():
+            if not (library.FILES / f.name).exists():
+                f.unlink(missing_ok=True)
     return apagados

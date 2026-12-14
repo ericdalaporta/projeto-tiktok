@@ -1,6 +1,11 @@
 """Chamadas às IAs do criador (as chaves ficam no servidor). Cada função devolve o arquivo gerado e, quando o
 provedor informa, o custo real em US$ (OpenRouter e Runware informam; fal e WaveSpeed cobram pela tabela de preço,
-que ias.py confere; Magic Hour cobra em créditos próprios)."""
+que ias.py confere; Magic Hour cobra em créditos próprios).
+
+Vídeo: o pedido é enviado uma vez e o id da tarefa no provedor é entregue a `ao_enviar` ANTES da espera, para que o
+criador o guarde. Com `tarefa` (o que foi guardado), a função não envia de novo: só consulta a mesma tarefa (depois
+de uma queda, de "Parar" ou de uma falha no download), sem nova inferência nem nova cobrança.
+FalhaRemota = o provedor disse que a geração falhou (nada a retomar); outros erros (rede, tempo) podem ser retomados."""
 
 from __future__ import annotations
 
@@ -25,6 +30,10 @@ WAVESPEED = "https://api.wavespeed.ai/api/v3"
 RUNWARE = "https://api.runware.ai/v1"
 MAGICHOUR = "https://api.magichour.ai/v1"
 ESPERA = 900                     # segundos, no máximo, por geração
+
+
+class FalhaRemota(ProviderError):
+    """O provedor concluiu a tarefa com erro: não há resultado a buscar."""
 
 
 def data_url(path: Path) -> str:
@@ -66,28 +75,47 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     return resposta, float(custo or 0)
 
 
+Aviso = Optional[Callable[[dict], None]]
+
+
+def _avisar(ao_enviar: Aviso, tarefa: dict) -> None:
+    if ao_enviar:
+        ao_enviar(tarefa)
+
+
 # ── fal.ai (fila) ──────────────────────────────────────────────────────────────────────────
-async def fal(key: str, esquema: dict, entrada: dict, parar: Callable[[], bool]) -> dict:
+async def fal(key: str, esquema: dict, entrada: dict, parar: Callable[[], bool], tarefa: Optional[dict] = None,
+              ao_enviar: Aviso = None) -> dict:
     cab = {"Authorization": f"Key {key}"}
-    job = await kit.ok_json("fal.ai", "POST", f"{FILA_FAL}/{esquema['post']}", headers=cab, json=entrada)
+    if not (tarefa and tarefa.get("status_url") and tarefa.get("response_url")):
+        job = await kit.ok_json("fal.ai", "POST", f"{FILA_FAL}/{esquema['post']}", headers=cab, json=entrada)
+        if not job.get("status_url") or not job.get("response_url"):
+            raise ProviderError("O fal não aceitou o pedido.", 502)
+        tarefa = {"prov": "fal", "id": str(job.get("request_id") or ""), "status_url": job["status_url"],
+                  "response_url": job["response_url"]}
+        _avisar(ao_enviar, tarefa)
 
     async def consulta():
-        estado = await kit.ok_json("fal.ai", "GET", job["status_url"], headers=cab)
+        estado = await kit.ok_json("fal.ai", "GET", tarefa["status_url"], headers=cab)
         if estado.get("status") == "COMPLETED":
-            return await kit.ok_json("fal.ai", "GET", job["response_url"], headers=cab)
+            return await kit.ok_json("fal.ai", "GET", tarefa["response_url"], headers=cab)
         if estado.get("status") in ("FAILED", "ERROR", "CANCELLED"):
-            raise ProviderError(str(estado.get("error") or "O fal não conseguiu gerar."), 502)
+            raise FalhaRemota(str(estado.get("error") or "O fal não conseguiu gerar."), 502)
         return None
     return await _esperar(consulta, parar)
 
 
 # ── WaveSpeedAI ────────────────────────────────────────────────────────────────────────────
-async def wavespeed(key: str, modelo: str, entrada: dict, parar: Callable[[], bool]) -> str:
+async def wavespeed(key: str, modelo: str, entrada: dict, parar: Callable[[], bool], tarefa: Optional[dict] = None,
+                    ao_enviar: Aviso = None) -> str:
     cab = {"Authorization": f"Bearer {key}"}
-    r = await kit.ok_json("WaveSpeedAI", "POST", f"{WAVESPEED}/{modelo}", headers=cab, json=entrada)
-    pid = (r.get("data") or {}).get("id")
+    pid = (tarefa or {}).get("id")
     if not pid:
-        raise ProviderError("A WaveSpeedAI não aceitou o pedido.", 502)
+        r = await kit.ok_json("WaveSpeedAI", "POST", f"{WAVESPEED}/{modelo}", headers=cab, json=entrada)
+        pid = (r.get("data") or {}).get("id")
+        if not pid:
+            raise ProviderError("A WaveSpeedAI não aceitou o pedido.", 502)
+        _avisar(ao_enviar, {"prov": "wavespeed", "id": pid})
 
     async def consulta():
         d = (await kit.ok_json("WaveSpeedAI", "GET", f"{WAVESPEED}/predictions/{pid}/result", headers=cab)).get("data") or {}
@@ -95,32 +123,65 @@ async def wavespeed(key: str, modelo: str, entrada: dict, parar: Callable[[], bo
             saida = d["outputs"][0]
             return saida if isinstance(saida, str) else saida.get("url")
         if d.get("status") == "failed":
-            raise ProviderError(str(d.get("error") or "A WaveSpeedAI não conseguiu gerar."), 502)
+            raise FalhaRemota(str(d.get("error") or "A WaveSpeedAI não conseguiu gerar."), 502)
         return None
     return await _esperar(consulta, parar)
 
 
 # ── Runware ────────────────────────────────────────────────────────────────────────────────
-async def runware(key: str, tarefa: dict) -> tuple[str, float]:
-    """(url, US$ cobrado). Este modelo da Runware só responde de forma síncrona."""
-    tarefa = {"taskUUID": str(uuid.uuid4()), "includeCost": True, "deliveryMethod": "sync", **tarefa}
-    resp = await kit.call("Runware", "POST", RUNWARE, headers={"Authorization": f"Bearer {key}"}, json=[tarefa],
-                          timeout=httpx.Timeout(ESPERA, connect=15.0))
-    data = kit.body_of(resp)
-    if resp.status_code >= 400 or data.get("errors"):
-        erro = (data.get("errors") or [{}])[0]
-        raise ProviderError(str(erro.get("message") or kit.message("Runware", data, resp.status_code)), resp.status_code or 502)
-    item = (data.get("data") or [{}])[0]
-    url = item.get("videoURL") or item.get("imageURL") or item.get("audioURL")
-    if not url:
-        raise ProviderError("A Runware não devolveu arquivo.", 502)
-    return url, float(item.get("cost") or 0)
+def _runware_erro(data: dict, uid: str) -> Optional[str]:
+    for e in data.get("errors") or []:
+        if not isinstance(e, dict) or e.get("taskUUID") in (None, uid):
+            return str((e or {}).get("message") or "A Runware recusou o pedido.")
+    return None
+
+
+async def runware(key: str, pedido: dict, parar: Callable[[], bool], tarefa: Optional[dict] = None,
+                  ao_enviar: Aviso = None) -> tuple[str, Optional[float]]:
+    """(url, US$ cobrado ou None se a Runware não informou). Envio assíncrono (deliveryMethod "async"): o taskUUID é
+    criado aqui e entregue a `ao_enviar` antes do envio; depois, "getResponse" com o mesmo UUID até o estado final.
+    Com `tarefa`, só consulta (nunca reenvia o mesmo pedido)."""
+    cab = {"Authorization": f"Bearer {key}"}
+    uid = (tarefa or {}).get("id")
+    if not uid:
+        uid = str(uuid.uuid4())
+        _avisar(ao_enviar, {"prov": "runware", "id": uid})      # guardado antes: uma resposta perdida é retomável
+        corpo = {**pedido, "taskUUID": uid, "includeCost": True, "deliveryMethod": "async"}
+        resp = await kit.call("Runware", "POST", RUNWARE, headers=cab, json=[corpo],
+                              timeout=httpx.Timeout(120.0, connect=15.0))
+        data = kit.body_of(resp)
+        erro = _runware_erro(data, uid)
+        if resp.status_code >= 400 or erro:
+            raise FalhaRemota(erro or kit.message("Runware", data, resp.status_code), resp.status_code or 502)
+
+    async def consulta():
+        resp = await kit.call("Runware", "POST", RUNWARE, headers=cab,
+                              json=[{"taskType": "getResponse", "taskUUID": uid}], timeout=httpx.Timeout(60.0, connect=15.0))
+        data = kit.body_of(resp)
+        if resp.status_code >= 500:
+            return None                                           # instabilidade: consulta de novo
+        erro = _runware_erro(data, uid)
+        if resp.status_code >= 400 or erro:
+            raise FalhaRemota(erro or kit.message("Runware", data, resp.status_code), resp.status_code)
+        item = next((d for d in data.get("data") or [] if d.get("taskUUID") in (None, uid)), {})
+        estado = str(item.get("status") or "").lower()
+        url = item.get("videoURL") or item.get("imageURL") or item.get("audioURL")
+        if estado in ("error", "failed"):
+            raise FalhaRemota(str(item.get("message") or "A Runware não conseguiu gerar."), 502)
+        if url and estado in ("", "success"):
+            custo = item.get("cost")
+            return url, (float(custo) if custo is not None else None)
+        return None                                               # "processing" (ou ainda sem item)
+    return await _esperar(consulta, parar, 5.0)
 
 
 # ── Magic Hour ─────────────────────────────────────────────────────────────────────────────
-async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: Callable[[], bool]) -> tuple[str, int]:
-    """(url, créditos Magic Hour cobrados)."""
+async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: Callable[[], bool],
+                    tarefa: Optional[dict] = None, ao_enviar: Aviso = None) -> tuple[str, int]:
+    """(url, créditos Magic Hour cobrados). Só para teste pessoal (a licença gratuita não é comercial)."""
     cab = {"Authorization": f"Bearer {key}"}
+    if (tarefa or {}).get("id"):
+        return await _magichour_espera(cab, {"id": tarefa["id"]}, parar)
     ext = imagem.suffix.lstrip(".").lower() or "png"
     up = await kit.ok_json("Magic Hour", "POST", f"{MAGICHOUR}/files/upload-urls", headers=cab,
                            json={"items": [{"type": "image", "extension": ext}]})
@@ -134,41 +195,60 @@ async def magichour(key: str, imagem: Path, prompt: str, segundos: int, parar: C
     job = await kit.ok_json("Magic Hour", "POST", f"{MAGICHOUR}/image-to-video", headers=cab, json={
         "name": "cena", "end_seconds": segundos, "model": "ltx-2.5", "resolution": "480p",
         "style": {"prompt": prompt}, "assets": {"image_file_path": item["file_path"]}})
+    if not job.get("id"):
+        raise ProviderError("A Magic Hour não aceitou o pedido.", 502)
+    _avisar(ao_enviar, {"prov": "magichour", "id": job["id"]})
+    return await _magichour_espera(cab, job, parar)
 
+
+async def _magichour_espera(cab: dict, job: dict, parar: Callable[[], bool]) -> tuple[str, int]:
     async def consulta():
         d = await kit.ok_json("Magic Hour", "GET", f"{MAGICHOUR}/video-projects/{job['id']}", headers=cab)
         if d.get("status") == "complete" and d.get("downloads"):
             return d["downloads"][0]["url"], int(d.get("credits_charged") or job.get("credits_charged") or 0)
         if d.get("status") in ("error", "canceled"):
-            raise ProviderError(str((d.get("error") or {}).get("message") or "A Magic Hour não conseguiu gerar."), 502)
+            raise FalhaRemota(str((d.get("error") or {}).get("message") or "A Magic Hour não conseguiu gerar."), 502)
         return None
     return await _esperar(consulta, parar, 6.0)
 
 
 # ── as três gerações do fluxo ──────────────────────────────────────────────────────────────
+def pedido_runware(o: dict, prompt: str, imagem: str, segundos: int) -> dict:
+    """videoInference com quadro inicial: sem width/height (o esquema proíbe dimensões junto de inputs.frameImages; a
+    proporção vem da imagem, que já é vertical 9:16)."""
+    return {"taskType": "videoInference", "model": o["id"], "positivePrompt": prompt, "duration": int(segundos),
+            "resolution": "480p", "inputs": {"frameImages": [imagem]}, "outputFormat": "MP4"}
+
+
 async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str, segundos: float,
-                parar: Callable[[], bool]) -> tuple[Output, float, float, str]:
-    """(arquivo, segundos cobrados, US$ cobrado, observação) de um clipe a partir da imagem."""
+                parar: Callable[[], bool], tarefa: Optional[dict] = None,
+                ao_enviar: Aviso = None) -> tuple[Output, float, float, str]:
+    """(arquivo, segundos cobrados, US$ cobrado, observação) de um clipe a partir da imagem. Com `tarefa` (do mesmo
+    provedor), retoma a consulta em vez de enviar outro pedido."""
     pid, key = o["provider_id"], ias.chave_de(cookies, o["provider_id"])
     if not key:
         raise ProviderError(f"Falta {ias.CHAVES[pid]} no servidor.", 401)
+    if tarefa and tarefa.get("prov") != pid:
+        tarefa = None
     cobrado = ias.segundos_cobrados(o, segundos)
     if pid == "fal":
-        entrada, cobrado = ias.pedido_video(o["esquema"], prompt, data_url(imagem), segundos, negativo)
-        url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar))
+        entrada, cobrado = ias.pedido_video(o["esquema"], prompt, "" if tarefa else data_url(imagem), segundos, negativo)
+        url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar, tarefa, ao_enviar))
         return Output(url=url, content_type=tipo or "video/mp4"), cobrado, cobrado * o["usd"], ""
     if pid == "wavespeed":
-        url = await wavespeed(key, o["id"], {"image": data_url(imagem), "prompt": prompt, "duration": int(cobrado),
-                                             "resolution": "480p"}, parar)
+        entrada = {} if tarefa else {"image": data_url(imagem), "prompt": prompt, "duration": int(cobrado),
+                                     "resolution": "480p"}
+        url = await wavespeed(key, o["id"], entrada, parar, tarefa, ao_enviar)
         return Output(url=url, content_type="video/mp4"), cobrado, cobrado * o["usd"], ""
     if pid == "runware":
-        url, custo = await runware(key, {"taskType": "videoInference", "model": o["id"], "positivePrompt": prompt,
-                                         "duration": int(cobrado), "resolution": "480p", "width": 480, "height": 864,
-                                         "inputs": {"frameImages": [data_url(imagem)]}, "outputFormat": "MP4"})
-        return Output(url=url, content_type="video/mp4"), cobrado, custo or cobrado * o["usd"], ""
+        pedido = {} if tarefa else pedido_runware(o, prompt, data_url(imagem), int(cobrado))
+        url, custo = await runware(key, pedido, parar, tarefa, ao_enviar)
+        if custo is None:                 # a Runware não informou: registra pela tabela, marcado como estimado
+            return Output(url=url, content_type="video/mp4"), cobrado, cobrado * o["usd"], "custo estimado (sem cost)"
+        return Output(url=url, content_type="video/mp4"), cobrado, custo, ""
     if pid == "magichour":
-        url, creditos = await magichour(key, imagem, prompt, int(cobrado), parar)
-        return Output(url=url, content_type="video/mp4"), cobrado, 0.0, f"{creditos} créditos Magic Hour"
+        url, creditos = await magichour(key, imagem, prompt, int(cobrado), parar, tarefa, ao_enviar)
+        return Output(url=url, content_type="video/mp4"), cobrado, 0.0, f"{creditos} créditos Magic Hour (uso pessoal)"
     raise ProviderError("Provedor de vídeo desconhecido.", 500)
 
 
@@ -189,8 +269,9 @@ async def voz(cookies: dict, o: dict, texto_: str, genero: str, estilo: str, par
     familia = "elevenlabs" if "eleven" in o["id"] else "gemini"
     nome = ias.VOZES[familia].get(genero) or ias.VOZES[familia]["feminina"]
     if pid == "gemini":
-        modelo = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-        return await PROVIDERS["gemini"].speech(key, modelo, nome, f"{estilo}:\n{texto_}"), 0.0
+        from providers import gemini
+        modelo = gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", ""))
+        return await PROVIDERS["gemini"].speech(key, modelo, nome, texto_, style=estilo), 0.0
     entrada = ias.pedido_voz(o["esquema"], texto_, nome, estilo)
     url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar))
     return Output(url=url, content_type=tipo or "audio/mpeg"), ias.custo_voz(o, len(texto_))

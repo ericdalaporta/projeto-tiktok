@@ -13,7 +13,16 @@ Cada modo (Gratuito, Econômico, Equilibrado, Premium) tem poucos modelos por fi
 primeiro que passa na verificação é usado: existe e está ativo (fal: API de modelos, com licença comercial; OpenRouter
 e Runware: listas públicas), o fluxo consegue montar o pedido (fal: pelo esquema OpenAPI do modelo) e o preço é
 conhecido. Preços de referência foram lidos na documentação de cada provedor na data CONFERIDO; quando o provedor
-publica preço por API (fal com FAL_KEY, OpenRouter, Runware, WaveSpeed com chave), o valor ao vivo prevalece."""
+publica preço por API (fal com FAL_KEY, OpenRouter, Runware), o valor ao vivo prevalece, se vier na mesma unidade.
+
+Orçamento: um modo com teto (Econômico: META_BRL por vídeo de 15 s) nunca troca o primeiro modelo de uma lista por um
+substituto se a troca fizer o vídeo passar do teto; a finalidade fica indisponível em vez de encarecer.
+
+Modo Gratuito: só usa uma opção com gratuidade comprovada pelo administrador. OpenRouter ":free" (não cobra);
+Gemini TTS só com GEMINI_SEM_FATURAMENTO=1 (projeto do Google sem faturamento); Runware só com o bônus promocional
+informado em RUNWARE_BONUS_USD e RUNWARE_SEM_RECARGA=1 (sem cartão nem recarga automática), até o bônus acabar;
+Magic Hour gratuito só para teste pessoal no app local (MAGIC_HOUR_TESTE_PESSOAL=1): a licença gratuita não permite
+uso comercial, e o vídeo sai marcado como "uso pessoal". Nada é trocado por um modelo pago."""
 
 from __future__ import annotations
 
@@ -39,12 +48,12 @@ from providers import PROVIDERS, ProviderError
 MODOS = {"gratuito": "Gratuito (teste)", "economico": "Econômico", "equilibrado": "Equilibrado", "premium": "Premium"}
 FINALIDADES = {"texto": "Análise e roteiro", "quadro": "Cena inicial", "video": "Vídeo", "voz": "Narração"}
 CENAS = {15: 3, 30: 5, 45: 7}                 # cenas por duração do vídeo
-CONFERIDO = "14/12/2026"
+CONFERIDO = "13/12/2026"
 COTACAO = float(os.environ.get("COTACAO_USD_BRL", "5.40"))     # R$ por US$ (ajuste no servidor)
 
 # Plano híbrido por modo: quantas cenas usam vídeo de IA, segundos de cada clipe e quantas cenas iniciais editadas.
 PLANO = {"gratuito": {"ia_max": 2, "clipe": 4.0, "quadros": 0},
-         "economico": {"ia_max": 2, "clipe": 3.0, "quadros": 1},
+         "economico": {"ia_max": 2, "clipe": 3.0, "quadros": 0},     # a foto original, sem imagem intermediária
          "equilibrado": {"ia_max": 3, "clipe": 4.0, "quadros": 2},
          "premium": {"ia_max": 7, "clipe": 6.0, "quadros": 7}}
 
@@ -67,8 +76,11 @@ MODELOS = {
     "google/gemini-3.8-flash-lite-tts": ("fal", "Gemini 3.8 Flash Lite TTS", "Google", "voz", 0.03, "mil caracteres", 0.03, ""),
     "elevenlabs/tts/eleven-v4-turbo": ("fal", "ElevenLabs v4 Turbo", "ElevenLabs", "voz", 0.04, "mil caracteres", 0.04, ""),
     "elevenlabs/tts/eleven-v4": ("fal", "ElevenLabs v4", "ElevenLabs", "voz", 0.08, "mil caracteres", 0.08, ""),
-    "gemini-tts": ("gemini", "Gemini TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
+    "gemini-tts": ("gemini", "Gemini 3.8 Flash-Lite TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
 }
+# unidade em que cada preço de referência foi lido (o preço ao vivo só substitui o de referência na mesma unidade)
+UNIDADE_REF = {"fal-ai/flux-2/flash/edit": "mp", "bytedance/seedream/v5/flash/edit": "imagem",
+               "fal-ai/nano-banana-2/edit": "imagem"}
 # OpenRouter (texto com visão): o preço vem da lista pública do OpenRouter, ao vivo; ":free" não cobra (com limites)
 OPENROUTER = {
     "google/gemma-4-31b-it:free": ("Gemma 4 31B (grátis)", "Google"),
@@ -81,7 +93,7 @@ POR_MODO = {
     "gratuito": {"texto": ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"], "quadro": [],
                  "video": ["minimax:h3@lite", "ltx-2.5"], "voz": ["gemini-tts"]},
     "economico": {"texto": ["google/gemini-3.1-flash-lite", "google/gemini-3.8-flash"],
-                  "quadro": ["fal-ai/flux-2/flash/edit", "bytedance/seedream/v5/flash/edit"],
+                  "quadro": [],                     # sem cena inicial criada: os clipes partem da foto original
                   "video": ["fal-ai/longcat-video/distilled/image-to-video/480p",
                             "fal-ai/longcat-video/distilled/image-to-video/720p", "minimax/h3-lite/image-to-video"],
                   "voz": ["google/gemini-3.8-flash-lite-tts", "elevenlabs/tts/eleven-v4-turbo"]},
@@ -101,6 +113,43 @@ CHAVES = {"fal": "FAL_KEY", "openrouter": "OPENROUTER_API_KEY", "runware": "RUNW
           "wavespeed": "WAVESPEED_API_KEY", "magichour": "MAGIC_HOUR_API_KEY"}
 VOZES = {"elevenlabs": {"feminina": "Jessica", "masculina": "Liam"},
          "gemini": {"feminina": "Aoede", "masculina": "Puck"}}
+
+# Teto por vídeo de 15 s (US$) dos modos com orçamento: nenhum substituto pode passar dele.
+META_BRL = float(os.environ.get("META_BRL", "0.33"))
+ORCAMENTO_USD = {"economico": META_BRL / COTACAO}
+
+
+def _sim(nome: str) -> bool:
+    return os.environ.get(nome, "").strip().lower() in ("1", "true", "sim", "yes")
+
+
+def bonus_runware() -> float:
+    try:
+        return max(0.0, float(os.environ.get("RUNWARE_BONUS_USD", "0") or 0))
+    except ValueError:
+        return 0.0
+
+
+def gratuidade(o: dict) -> str:
+    """"" se esta opção comprovadamente não gera cobrança (ou só usa bônus promocional declarado); senão, o motivo."""
+    p = o["provider_id"]
+    if p == "openrouter":
+        return "" if o["id"].endswith(":free") else "modelo pago"
+    if p == "gemini":
+        return "" if _sim("GEMINI_SEM_FATURAMENTO") else \
+            "confirme que o projeto do Google não tem faturamento (GEMINI_SEM_FATURAMENTO=1)"
+    if p == "runware":
+        if not (bonus_runware() > 0 and _sim("RUNWARE_SEM_RECARGA")):
+            return "informe o bônus promocional (RUNWARE_BONUS_USD) e confirme a conta sem cartão nem recarga " \
+                   "automática (RUNWARE_SEM_RECARGA=1)"
+        return ""
+    if p == "magichour":
+        if os.environ.get("TSS_WEB") == "1":
+            return "a licença gratuita da Magic Hour é só para uso pessoal (indisponível no site)"
+        return "" if _sim("MAGIC_HOUR_TESTE_PESSOAL") else \
+            "a licença gratuita da Magic Hour é só para uso pessoal (ative com MAGIC_HOUR_TESTE_PESSOAL=1)"
+    return "sem cota gratuita comprovada"
+
 
 TEXTO_MAX_SAIDA = 2500
 TEXTO_ENTRADA_EST = 6000
@@ -424,8 +473,28 @@ def _base(mid: str) -> dict:
             "usd_ref": usd, "base_ref": base, "usd": usd, "ativo": False, "erro": "", "preco_api": None}
 
 
-def _ajustar(r: dict, preco: float, unidade: str) -> None:
+def _unidade(u: str) -> str:
+    u = (u or "").strip().lower()
+    if u in ("s", "sec", "seg") or any(x in u for x in ("second", "segundo")):
+        return "s"
+    if "megapixel" in u or u == "mp":
+        return "mp"
+    if "caracter" in u or "character" in u or "char" in u:
+        return "mil" if any(x in u for x in ("1000", "1k", "thousand", "mil")) else "caractere"
+    if "image" in u or "imagem" in u:
+        return "imagem"
+    return u
+
+
+def _ajustar(r: dict, preco: float, unidade: str, mid: str = "") -> None:
     r["preco_api"] = [preco, unidade]
+    ref = UNIDADE_REF.get(mid) or _unidade(r["unidade"] if r["unidade"] != "mil caracteres" else "1000 characters")
+    viva = _unidade(unidade)
+    if viva == "caractere" and ref == "mil":
+        preco, viva = preco * 1000, "mil"
+    if unidade and viva != ref:          # outra unidade: não dá para comparar; mantém a referência e avisa
+        r["preco_mudou"] = f"o provedor informa US$ {preco} por {unidade}, unidade diferente da referência; mantida"
+        return
     if r["base_ref"] and abs(preco - r["base_ref"]) > 1e-9:
         r["usd"] = round(r["usd_ref"] * preco / r["base_ref"], 6)
         r["preco_mudou"] = f"o provedor lista agora US$ {preco} por {unidade or 'unidade'} (era US$ {r['base_ref']})"
@@ -467,7 +536,7 @@ async def _verificar_fal(key: str) -> dict:
             if aposenta and str(aposenta)[:10] <= time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7 * 86400)):
                 r["ativo"], r["erro"] = False, f"será aposentado em {str(aposenta)[:10]}"
         if e in precos and precos[e].get("unit_price") is not None:
-            _ajustar(r, float(precos[e]["unit_price"]), str(precos[e].get("unit") or ""))
+            _ajustar(r, float(precos[e]["unit_price"]), str(precos[e].get("unit") or ""), e)
         out[e] = r
     if aviso:
         out["_aviso"] = aviso
@@ -499,21 +568,24 @@ async def _verificar_openrouter() -> dict:
 
 
 async def _verificar_outros(cookies: dict) -> dict:
-    """Runware: preço público por modelo (JSON da documentação); WaveSpeed: preço pela API, com chave; Magic Hour e
-    Gemini: referência da documentação (créditos promocionais / cota gratuita)."""
+    """Runware: preço público por modelo (JSON da documentação); WaveSpeed: só confirma, com chave, que o modelo existe
+    (o preço é o da documentação); Magic Hour e Gemini: referência da documentação (créditos promocionais / cota
+    gratuita). `verificado` diz se a confirmação ao vivo deu certo agora; o modo Gratuito exige isso."""
     out = {}
     for mid, x in MODELOS.items():
         if x[0] in ("fal",):
             continue
         r = _base(mid)
-        r["ativo"], r["licenca"] = True, "commercial"
+        r["ativo"], r["verificado"] = True, x[0] in ("gemini", "magichour")
+        r["licenca"] = "personal" if x[0] == "magichour" else "commercial"
         try:
             if x[0] == "runware":
                 esq = await _get(RUNWARE_ESQUEMA.format("minimax-h3-lite"))
                 rates = ((esq.get("info") or {}).get("x-pricing") or {}).get("rates") or []
                 taxa = next((t for t in rates if t.get("label") == "480p" and t.get("unit") == "durationSecond"), None)
                 if taxa:
-                    _ajustar(r, float(taxa["amount"]), "segundo")
+                    _ajustar(r, float(taxa["amount"]), "segundo", mid)
+                    r["verificado"] = True
                 else:
                     r["ativo"], r["erro"] = False, "preço de 480p não encontrado na Runware"
             elif x[0] == "wavespeed" and chave_de(cookies, "wavespeed"):
@@ -521,7 +593,10 @@ async def _verificar_outros(cookies: dict) -> dict:
                 m = next((m for m in lista.get("data") or [] if m.get("model_id") == mid), None)
                 if not m:
                     r["ativo"], r["erro"] = False, "não está mais na WaveSpeed"
+                else:
+                    r["verificado"] = True
         except (ProviderError, httpx.HTTPError, ValueError) as exc:
+            r["verificado"] = False
             r["erro"] = f"não foi possível confirmar agora ({exc}); usando o preço da documentação"
         out[mid] = r
     return out
@@ -569,9 +644,10 @@ def _fonte(r: dict) -> str:
     if r["prov"] == "openrouter":
         return "lista pública do OpenRouter (ao vivo); cobrança pelo custo informado em cada resposta"
     if r["prov"] == "magichour":
-        return f"créditos promocionais da Magic Hour (300 no cadastro + 100/dia); documentação conferida em {CONFERIDO}"
+        return (f"créditos gratuitos da Magic Hour, só para uso pessoal (sem direito comercial); documentação conferida "
+                f"em {CONFERIDO}")
     if r["prov"] == "gemini":
-        return f"cota gratuita da API do Google; cobra se a chave tiver faturamento ativo (conferido em {CONFERIDO})"
+        return f"cota gratuita da API do Google; cobra se o projeto tiver faturamento ativo (conferido em {CONFERIDO})"
     f = f"documentação do provedor ({r['config']}), conferida em {CONFERIDO}"
     if r.get("preco_api"):
         f += f"; confirmado ao vivo: US$ {r['preco_api'][0]} por {r['preco_api'][1]}"
@@ -586,7 +662,8 @@ def _opcao(ver: dict, mid: str) -> Optional[dict]:
         return None
     o = {"id": mid, "finalidade": r["finalidade"], "provider_id": r["prov"], "provedor": PROVEDORES[r["prov"]],
          "rotulo": r["rotulo"], "criador": r["criador"], "ativo": r["ativo"], "erro": r["erro"], "fonte": _fonte(r),
-         "ultima": _lidos().get(f"{r['prov']}:{mid}")}
+         "ultima": _lidos().get(f"{r['prov']}:{mid}"), "verificado": r.get("verificado", True),
+         "licenca": r.get("licenca", "")}
     if r["prov"] == "openrouter":
         o.update({"in": r.get("in", 0), "out": r.get("out", 0), "imagem": r.get("imagem", 0), "unidade": "chamada",
                   "gratis": r.get("gratis", False)})
@@ -647,6 +724,7 @@ def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:
     verificação e tem chave no servidor. Sem modelo de vídeo, o vídeo sai só com as fotos do produto em movimento."""
     modo = modo if modo in MODOS else "economico"
     escolha: dict = {"modo": modo, "plano": PLANO[modo], "avisos": [], "falta": []}
+    substitutos: list[str] = []
     for fin, lista in POR_MODO[modo].items():
         escolhido, motivos = None, []
         for mid in lista:
@@ -657,14 +735,47 @@ def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:
             if not chave_de(cookies or {}, o["provider_id"]) or chave(cookies or {}, o["provider_id"])["estado"] == "recusada":
                 motivos.append(f"{o['rotulo']}: falta {CHAVES[o['provider_id']]} no servidor")
                 continue
+            if modo == "gratuito":
+                if (motivo := gratuidade(o)) or not o.get("verificado", True):
+                    motivos.append(f"{o['rotulo']}: {motivo or 'não foi possível confirmar agora'}")
+                    continue
+                if o["provider_id"] == "runware" and _bonus_restante() < custo_cena(o, PLANO[modo]["clipe"])[1] * PLANO[modo]["ia_max"]:
+                    motivos.append(f"{o['rotulo']}: o bônus promocional declarado acabou")
+                    continue
             escolhido = o
+            if mid != lista[0]:
+                substitutos.append(fin)
             break
         escolha[fin] = escolhido
         if lista and not escolhido:
             escolha["falta"].append(FINALIDADES[fin])
         if motivos and lista:
             escolha["avisos"].append(f"{FINALIDADES[fin]}: " + "; ".join(motivos))
+    teto = ORCAMENTO_USD.get(modo)
+    if teto is not None:
+        # um substituto só entra se o vídeo continuar dentro do orçamento; o mais caro sai primeiro
+        while estimar(escolha, 15)["usd"] > teto + 1e-9 and substitutos:
+            fin = max(substitutos, key=lambda f: _parte(escolha, f))
+            substitutos.remove(fin)
+            escolha["avisos"].append(f"{FINALIDADES[fin]}: o substituto {escolha[fin]['rotulo']} passaria do orçamento "
+                                     f"de R$ {META_BRL:.2f} por vídeo; indisponível em vez de encarecer")
+            escolha[fin] = None
+            escolha["falta"].append(FINALIDADES[fin])
+        if estimar(escolha, 15)["usd"] > teto + 1e-9:
+            escolha["acima_orcamento"] = True
+            escolha["avisos"].append(f"O custo estimado passou do orçamento de R$ {META_BRL:.2f} por vídeo de 15 s "
+                                     "(o preço do provedor mudou?).")
+    escolha["uso_pessoal"] = (escolha.get("video") or {}).get("licenca") == "personal"
     return escolha
+
+
+def _parte(escolha: dict, fin: str) -> float:
+    return estimar(escolha, 15)["partes"].get(fin, 0.0)
+
+
+def _bonus_restante() -> float:
+    import creditos                      # (creditos importa este módulo)
+    return bonus_runware() - creditos.gasto_modelo("runware:")
 
 
 def catalogo(ver: dict, cookies: Optional[dict] = None) -> dict:

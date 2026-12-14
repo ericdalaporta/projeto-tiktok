@@ -14,9 +14,14 @@ O fluxo tem três fases que a pessoa dispara (/gerar com `fase`): "roteiro" (esc
 A análise e o primeiro roteiro rodam sozinhos quando o print chega.
 
 Cada etapa guarda uma assinatura do que a gerou: mudar a fala pede outra narração; mudar uma cena refaz só aquela
-cena; a montagem é refeita quando algo mudou. Nada que custe dinheiro roda sem confirmação: /gerar recalcula o plano
-e recusa (402) etapas pagas sem `confirmado` e um `max_creditos` que cubra o teto. Cada chamada paga é descontada
-dos créditos da conta pelo custo real (creditos.py); no site, sem saldo a etapa não começa."""
+cena; a montagem é refeita quando algo mudou. Nada que custe dinheiro roda sem confirmação: a criação (análise e
+primeiro roteiro) e /gerar recalculam o plano e recusam (402) etapas pagas sem `confirmado` e um `max_creditos` que
+cubra o teto. Vaga no site, teto diário, saldo, consentimento e limite por hora são reservados como uma unidade:
+qualquer recusa desfaz tudo e nenhum projeto fica criado. Cada chamada paga é descontada dos créditos da conta pelo
+custo real (creditos.py); no site, sem saldo a etapa não começa.
+
+Cenas de IA: o id da tarefa no provedor fica guardado na cena antes da espera; uma nova tentativa (depois de "Parar",
+de uma queda ou de um download que falhou) consulta a mesma tarefa em vez de pagar outra geração."""
 
 from __future__ import annotations
 
@@ -76,6 +81,9 @@ CONFIG_PADRAO = {"modo": "economico", "voz": "feminina", "som_ambiente": True}
 _lock = threading.Lock()
 _running: dict[str, asyncio.Task] = {}
 _parar: set[str] = set()
+_VAGAS_CENAS = asyncio.Semaphore(max(1, int(os.environ.get("MAX_CENAS_SIMULTANEAS", "3"))))   # no processo inteiro
+_bonus_em_uso: dict[str, float] = {}     # modo Gratuito: US$ do bônus da Runware reservados por produção em andamento
+TAREFA_VALIDADE = 24 * 3600              # depois disso, uma tarefa guardada não é mais retomada
 
 
 # ── armazenamento ────────────────────────────────────────────────────────────────────────
@@ -134,19 +142,21 @@ def conta(v: dict) -> str:
     return v.get("sessao") or "local"
 
 
-def _gastar(v: dict, usd: float, etapa: str, modelo: str, obs: str = "") -> None:
+def _gastar(v: dict, usd: float, etapa: str, modelo: str, obs: str = "", alvo: str = "",
+            estimado: Optional[float] = None, id_provedor: str = "") -> None:
     """Registra uma chamada paga concluída: custo real no vídeo, no teto diário do site e nos créditos da conta."""
     usd = float(usd or 0)
-    c = creditos.cobrar(conta(v), v["id"], usd, v["id"], etapa, modelo, obs)
+    c = creditos.cobrar(conta(v), v["id"], usd, v["id"], etapa, modelo, obs, alvo=alvo or etapa, estimado=estimado,
+                        id_provedor=id_provedor)
     v["gasto"] = round(v.get("gasto", 0) + usd, 6)
     v["creditos"] = int(v.get("creditos") or 0) + c
     hospedagem.registrar(v.get("sessao") or "", usd)
 
 
-def _falhou(v: dict, etapa: str, modelo: str, exc: ProviderError) -> None:
+def _falhou(v: dict, etapa: str, modelo: str, exc: ProviderError, alvo: str = "") -> None:
     if exc.status != 499:
         ias.registrar(modelo, False, exc.message)
-        creditos.falha(conta(v), v["id"], etapa, modelo, exc.message)
+        creditos.falha(conta(v), v["id"], etapa, modelo, exc.message, alvo or etapa)
 
 def _assina(*partes) -> str:
     return hashlib.sha1(json.dumps(partes, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -207,6 +217,10 @@ def ffmpeg_ok() -> bool:
     return Path(_exe("ffmpeg")).is_file() or bool(shutil.which(_exe("ffmpeg")))
 
 
+def ffprobe_ok() -> bool:
+    return Path(_exe("ffprobe")).is_file() or bool(shutil.which(_exe("ffprobe")))
+
+
 # ── chamadas às IAs ──────────────────────────────────────────────────────────────────────
 def _json_de(texto: str) -> dict:
     texto = re.sub(r"^```(?:json)?|```$", "", texto.strip(), flags=re.M).strip()
@@ -231,9 +245,14 @@ async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str
     except ProviderError as exc:
         _falhou(v, etapa, oid, exc)
         raise
-    _gastar(v, usd, etapa, oid)          # o OpenRouter cobra a resposta mesmo que ela venha fora do formato
+    _gastar(v, usd, etapa, oid, estimado=ias.custo_texto(opcao))   # cobrada mesmo que venha fora do formato
+    try:
+        dados = _json_de(texto)
+    except ProviderError as exc:          # chamada cobrada, mas sem resultado utilizável: não conta como sucesso
+        ias.registrar(oid, False, exc.message)
+        raise
     ias.registrar(oid, True)
-    return _json_de(texto)
+    return dados
 
 # ── 1. análise do print ──────────────────────────────────────────────────────────────────
 PROMPT_ANALISE = """Você recebe um print (captura de tela) de um produto do TikTok Shop ou de outra loja.
@@ -492,14 +511,18 @@ async def narrar(v: dict, cookies: dict, escolha: dict) -> None:
     texto = texto_narrado(v)
     try:
         saida, usd = await geradores.voz(cookies, opcao, texto, genero, TOM, lambda: v["id"] in _parar)
-        url = await keep(saida, "mp3")
     except ProviderError as exc:
         _falhou(v, "narracao", oid, exc)
         raise
-    ias.registrar(oid, True)
-    _gastar(v, usd, "narracao", oid)
+    _gastar(v, usd, "narracao", oid, estimado=ias.custo_voz(opcao, len(texto)))
+    url = await keep(saida, "mp3", strict=True)
     path = library.file_path(url)
-    dur = (await sonda(path))["dur"]
+    info = await sonda(path)
+    dur = info["dur"]
+    if not info["audio"] or dur < 1.0:
+        ias.registrar(oid, False, "áudio vazio")
+        raise ProviderError("A narração veio sem áudio. Grave de novo.", 502)
+    ias.registrar(oid, True)
     alvo = v["duracao"] + 2.5
     if dur > alvo:                       # fala longa demais: acelera um pouco, sem mudar o tom
         fator = min(1.18, dur / alvo)
@@ -512,6 +535,8 @@ async def narrar(v: dict, cookies: dict, escolha: dict) -> None:
         finally:
             shutil.rmtree(work, ignore_errors=True)
     pausas = await silencios(path)
+    if fala_audivel(dur, pausas) < max(1.0, 0.25 * dur):   # quase tudo silêncio: não serve para montar
+        raise ProviderError("A narração veio quase sem fala audível. Grave de novo.", 502)
     v["narracao"] = {"url": url, "dur": dur, "pausas": pausas, "sig": assinatura_narracao(v), "aprovada": False,
                      "modelo": oid, "voz": genero}
     v["render"] = None
@@ -525,30 +550,44 @@ async def silencios(path: Path) -> list[list[float]]:
     return [[a, b] for a, b in zip(inicios, fins)]
 
 
+def fala_audivel(dur: float, pausas: list) -> float:
+    """Segundos da narração que não são silêncio."""
+    return max(0.0, dur - sum(max(0.0, min(b, dur) - max(a, 0.0)) for a, b in pausas))
+
+
 def dividir(v: dict, dur: float, pausas: list) -> list[dict]:
     """Início, fim da fala e fim de cada cena na narração: cada fronteira vai para a pausa mais próxima do ponto em que
-    o texto daquela cena termina (proporção de letras)."""
+    o texto daquela cena termina (proporção de letras). Os intervalos são sempre crescentes (ini < fala_fim <= fim),
+    cada cena tem uma duração mínima e sobra espaço para as cenas seguintes."""
     cenas = v["roteiro"]["cenas"]
+    n = len(cenas)
     pesos = [len(c["narracao"]) + 8 for c in cenas]
     total = sum(pesos)
+    pausas = sorted([float(a), float(b)] for a, b in pausas if float(b) > float(a))
     fala_ini = pausas[0][1] if pausas and pausas[0][0] < 0.05 else 0.0
     fala_fim = pausas[-1][0] if pausas and pausas[-1][1] >= dur - 0.05 else dur
-    span = max(0.5, fala_fim - fala_ini)
+    if fala_fim - fala_ini < max(0.5, 0.3 * dur):      # quase só silêncio: as pausas não dizem onde está a fala
+        fala_ini, fala_fim = 0.0, dur
+    span = fala_fim - fala_ini
+    minimo = min(0.6, fala_fim / n * 0.8)               # duração mínima de cada cena
     meio = [p for p in pausas if p[0] > fala_ini + 0.3 and p[1] < fala_fim - 0.3]
-    limites, acumulado, inicio, usadas = [], 0.0, 0.0, set()
-    for i, c in enumerate(cenas):
+    limites, acumulado, inicio, proxima = [], 0.0, 0.0, 0
+    for i in range(n):
         acumulado += pesos[i]
-        if i == len(cenas) - 1:
-            fim_fala, fim = fala_fim, dur + 0.45
+        if i == n - 1:
+            fim_fala = max(fala_fim, inicio + 0.75 * minimo)
+            fim = max(dur + 0.45, fim_fala)
         else:
-            esperado = fala_ini + span * acumulado / total
-            perto = [(abs((p[0] + p[1]) / 2 - esperado), k) for k, p in enumerate(meio)
-                     if k not in usadas and (p[0] + p[1]) / 2 > inicio + 0.6]
-            perto.sort()
+            lo = inicio + minimo
+            hi = fala_fim - (n - 1 - i) * minimo
+            esperado = min(max(fala_ini + span * acumulado / total, lo), hi)
+            perto = sorted((abs((p[0] + p[1]) / 2 - esperado), k) for k, p in enumerate(meio)
+                           if k >= proxima and lo <= (p[0] + p[1]) / 2 <= hi)
             if perto and perto[0][0] < 1.3:
                 k = perto[0][1]
-                usadas.add(k)
-                fim_fala, fim = meio[k][0], (meio[k][0] + meio[k][1]) / 2
+                proxima = k + 1
+                fim = (meio[k][0] + meio[k][1]) / 2
+                fim_fala = max(meio[k][0], inicio + 0.75 * minimo)
             else:
                 fim_fala = fim = esperado
         limites.append({"ini": round(inicio, 3), "fala_fim": round(fim_fala, 3), "fim": round(fim, 3)})
@@ -566,9 +605,15 @@ REGRAS_VIDEO = ("Realistic smartphone footage, natural light, physically plausib
 
 
 def assinatura_cena(v: dict, cena: dict, escolha: dict) -> str:
-    """Trocar de modelo não torna as cenas prontas "velhas": só o conteúdo conta."""
+    """Tudo o que entra no clipe: ação, cena inicial, foto e quadro do produto, estilo, aparência e duração pedida.
+    Trocar de modelo não torna as cenas prontas "velhas": só o conteúdo conta."""
     quadro = cena["quadro"] == "cena" and bool(escolha.get("quadro"))
-    return _assina(cena["movimento"], cena["cena"] if quadro else "", v.get("produto_img"), v["roteiro"]["estilo"])
+    cenas = v["roteiro"]["cenas"]
+    i = next((k for k, c in enumerate(cenas) if c is cena or c.get("id") == cena.get("id")), 0)
+    segundos = segundos_ia(v, i, escolha) if escolha.get("plano") else None
+    p = v.get("produto") or {}
+    return _assina(cena["movimento"], cena["cena"] if quadro else "", v.get("produto_img"), v.get("quadro_base"),
+                   v["roteiro"]["estilo"], p.get("aparencia") or p.get("nome"), segundos)
 
 
 def precisa_clipe(c: dict) -> bool:
@@ -589,12 +634,12 @@ async def quadro_da_cena(v: dict, cena: dict, cookies: dict, escolha: dict) -> s
     try:
         saida, usd = await geradores.quadro(cookies, opcao, library.file_path(v["produto_img"]), prompt,
                                             lambda: v["id"] in _parar)
-        bruto = await keep(saida, "png")
     except ProviderError as exc:
-        _falhou(v, "quadro", oid, exc)
+        _falhou(v, "quadro", oid, exc, cena["id"])
         raise
+    _gastar(v, usd, "quadro", oid, alvo=cena["id"], estimado=float(opcao["usd"]))
+    bruto = await keep(saida, "png", strict=True)
     ias.registrar(oid, True)
-    _gastar(v, usd, "quadro", oid)
     work = tempfile.mkdtemp(prefix="criador-")
     try:
         await ff("-i", str(library.file_path(bruto)), "-vf",
@@ -632,18 +677,37 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
     aparencia = v["produto"].get("aparencia") or v["produto"].get("nome")
     prompt = f"{cena['movimento']}. {estilo} The product: {aparencia}. {REGRAS_VIDEO}"[:2400]
     oid = f"{video['provider_id']}:{video['id']}"
+    sig = assinatura_cena(v, cena, escolha)
+    segundos = segundos_ia(v, i, escolha)
+    guardada = cena.get("tarefa") or {}
+    retomar = guardada if (guardada.get("sig") == sig and guardada.get("modelo") == oid
+                           and time.time() - guardada.get("em", 0) < TAREFA_VALIDADE) else None
+
+    def ao_enviar(tarefa: dict) -> None:          # o id remoto fica no projeto antes da espera
+        cena["tarefa"] = {**tarefa, "sig": sig, "modelo": oid, "em": int(time.time()), "cobrado": False}
+        salvar(v)
     try:
         saida, cobrado, usd, obs = await geradores.video(cookies, video, library.file_path(quadro), prompt, NEGATIVO,
-                                                         segundos_ia(v, i, escolha), lambda: v["id"] in _parar)
-        url = await keep(saida, "mp4")
+                                                         segundos, lambda: v["id"] in _parar, retomar, ao_enviar)
     except ProviderError as exc:
-        _falhou(v, "cena", oid, exc)
+        if isinstance(exc, geradores.FalhaRemota):
+            cena.pop("tarefa", None)               # o provedor encerrou com erro: a próxima tentativa envia de novo
+        _falhou(v, "cena", oid, exc, cena["id"])
         raise
+    tarefa = cena.get("tarefa") or {}
+    if not tarefa.get("cobrado"):                  # cada tarefa remota é cobrada uma única vez
+        _gastar(v, usd, "cena", oid, obs or f"{cobrado:g} s", alvo=cena["id"],
+                estimado=ias.custo_cena(video, segundos)[1], id_provedor=str(tarefa.get("id") or ""))
+        if tarefa:
+            tarefa["cobrado"] = True
+        salvar(v)
+    url = await keep(saida, "mp4", strict=True)    # falhou? a tarefa continua guardada: baixa depois, sem nova cobrança
     ias.registrar(oid, True)
-    _gastar(v, usd, "cena", oid, obs or f"{cobrado:g} s")
     info = await sonda(library.file_path(url))
-    cena["clipe"] = {"url": url, "dur": info["dur"], "audio": info["audio"], "sig": assinatura_cena(v, cena, escolha),
-                     "modelo": oid, "arquivo": False}
+    if video["provider_id"] == "magichour":
+        v["uso_pessoal"] = True                    # licença gratuita da Magic Hour: não é para uso comercial
+    cena["clipe"] = {"url": url, "dur": info["dur"], "audio": info["audio"], "sig": sig, "modelo": oid, "arquivo": False}
+    cena.pop("tarefa", None)
     cena["erro"] = ""
 
 
@@ -672,7 +736,7 @@ def blocos(texto: str, ini: float, fim: float) -> list[dict]:
     if atual:
         grupos.append(atual)
     total = sum(len(p) + 1.5 for g in grupos for p in g) or 1
-    span = max(0.4, fim - ini)
+    span = max(0.1, fim - ini)                 # nunca passa do fim da fala (a próxima cena começa ali)
     out, t = [], ini
     for g in grupos:
         tempos = []
@@ -681,6 +745,24 @@ def blocos(texto: str, ini: float, fim: float) -> list[dict]:
             tempos.append((t, t + d))
             t += d
         out.append({"palavras": g, "tempos": tempos, "ini": tempos[0][0], "fim": tempos[-1][1]})
+    return out
+
+
+def sem_sobrepor(grupos: list[dict]) -> list[dict]:
+    """Legendas em ordem e sem sobreposição: cada bloco termina antes de o próximo começar."""
+    out: list[dict] = []
+    for g in sorted(grupos, key=lambda x: x["ini"]):
+        g = {**g, "tempos": list(g["tempos"])}
+        if out and out[-1]["fim"] > g["ini"]:
+            ant = out[-1]
+            corte = max(g["ini"], ant["ini"] + 0.05)
+            ant["fim"] = corte
+            ant["tempos"] = [(min(a, corte), min(b, corte)) for a, b in ant["tempos"]]
+            if corte > g["ini"]:
+                g["ini"] = corte
+        g["tempos"] = [(max(a, g["ini"]), max(b, g["ini"])) for a, b in g["tempos"]]
+        g["fim"] = max(g["fim"], g["ini"] + 0.05)
+        out.append(g)
     return out
 
 
@@ -712,9 +794,14 @@ def srt(grupos: list[dict]) -> str:
 
 
 def assinatura_render(v: dict) -> str:
+    """Tudo o que entra na montagem: falas, tipo de cada cena, clipes, imagens, foto e quadro do produto, narração e
+    tempos, textos na tela e som ambiente. Mudar qualquer um deixa o vídeo "desatualizado"."""
     cenas = v["roteiro"]["cenas"] if v.get("roteiro") else []
-    return _assina([(c.get("clipe") or {}).get("url") for c in cenas], [c["texto_tela"] for c in cenas],
-                   (v.get("narracao") or {}).get("url"), (v.get("roteiro") or {}).get("gancho"), config()["som_ambiente"])
+    narr = v.get("narracao") or {}
+    return _assina([(c.get("narracao"), c.get("tipo"), (c.get("clipe") or {}).get("url"),
+                     (c.get("imagem") or {}).get("url"), c.get("texto_tela")) for c in cenas],
+                   narr.get("url"), narr.get("limites"), (v.get("roteiro") or {}).get("gancho"),
+                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"])
 
 
 SAIDA_SEG = ("-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-r", str(FPS), "-pix_fmt", "yuv420p",
@@ -753,7 +840,9 @@ async def montar(v: dict) -> None:
         for i, c in enumerate(cenas):
             lim = limites[i] if i < len(limites) else {"ini": i * 3.0, "fala_fim": i * 3.0 + 2.8, "fim": i * 3.0 + 3}
             alvo = max(0.6, lim["fim"] - lim["ini"])
-            foto = library.file_path((c.get("imagem") or {}).get("url") or v["quadro_base"])
+            imagem = c.get("imagem") or {}
+            atual = imagem.get("url") and imagem.get("sig") == _assina(c.get("cena"), v.get("produto_img"))
+            foto = library.file_path(imagem["url"] if atual else v["quadro_base"])
             partes = []
             clipe = library.file_path(c["clipe"]["url"]) if c.get("clipe") and (precisa_clipe(c) or c["clipe"].get("arquivo")) else None
             if clipe:
@@ -783,6 +872,7 @@ async def montar(v: dict) -> None:
             texto = (v["roteiro"].get("gancho") if i == 0 else "") or c.get("texto_tela") or ""
             if texto.strip():
                 telas.append({"ini": lim["ini"], "fim": lim["ini"] + min(alvo, 2.8 if i else alvo), "texto": texto.strip()})
+        grupos = sem_sobrepor(grupos)
         Path(work, "lista.txt").write_text("".join(f"file '{s}'\n" for s in segs), "utf-8")
         await ff("-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy", "juntas.mp4", cwd=work)
         fonte = "Poppins ExtraBold" if (FONTES / "Poppins-ExtraBold.ttf").is_file() else "Arial"
@@ -823,16 +913,23 @@ def plano(v: dict, escolha: dict, fase: str, pedido: list) -> list[dict]:
     itens: list[dict] = []
     forcar = {(p.get("etapa"), p.get("cena")) for p in pedido if isinstance(p, dict)}
 
-    def item(etapa: str, rotulo: str, opcao: Optional[dict], usd: float, cena: Optional[str] = None) -> None:
-        itens.append({"etapa": etapa, "cena": cena, "rotulo": rotulo, "usd": round(usd, 6), "creditos": creditos.de_usd(usd),
-                      "tipo": "pago" if usd > 0 else "local", "ia": (opcao or {}).get("rotulo", "No servidor"),
-                      "provedor": (opcao or {}).get("provedor", "")})
+    def item(etapa: str, rotulo: str, opcao: Optional[dict], chamadas: list[float], cena: Optional[str] = None) -> None:
+        usd = sum(chamadas)                    # créditos = soma do que cada chamada pode debitar (mesmo arredondamento)
+        itens.append({"etapa": etapa, "cena": cena, "rotulo": rotulo, "usd": round(usd, 6),
+                      "creditos": creditos.de_chamadas(chamadas), "chamadas": sum(1 for u in chamadas if u > 0) or
+                      (1 if opcao else 0), "tipo": "pago" if usd > 0 else "local",
+                      "ia": (opcao or {}).get("rotulo", "No servidor"), "provedor": (opcao or {}).get("provedor", ""),
+                      "provider_id": (opcao or {}).get("provider_id", "")})
+    if fase == "criacao":
+        texto = escolha.get("texto")
+        item("roteiro", "Leitura do produto e primeiro roteiro", texto, [ias.custo_texto(texto)] * 2 if texto else [])
+        return itens
     if fase == "roteiro":
-        item("roteiro", "Roteiro e gancho", escolha.get("texto"), ias.custo_texto(escolha["texto"]) if escolha.get("texto") else 0)
+        item("roteiro", "Roteiro e gancho", escolha.get("texto"), [ias.custo_texto(escolha["texto"])] if escolha.get("texto") else [])
         return itens
     if fase == "narracao":
         voz = escolha.get("voz")
-        item("narracao", "Narração", voz, ias.custo_voz(voz, len(texto_narrado(v))) if voz else 0)
+        item("narracao", "Narração", voz, [ias.custo_voz(voz, len(texto_narrado(v)))] if voz else [])
         return itens
     video, quadro = escolha.get("video"), escolha.get("quadro")
     for i, c in enumerate((v.get("roteiro") or {}).get("cenas") or []):
@@ -843,17 +940,83 @@ def plano(v: dict, escolha: dict, fase: str, pedido: list) -> list[dict]:
         if not refazer or not video:
             continue
         segundos, usd = ias.custo_cena(video, segundos_ia(v, i, escolha))
+        t = c.get("tarefa") or {}
+        if (t.get("cobrado") and t.get("sig") == assinatura_cena(v, c, escolha)
+                and t.get("modelo") == f"{video['provider_id']}:{video['id']}" and time.time() - t.get("em", 0) < TAREFA_VALIDADE):
+            item("cena", f"Cena {i + 1} · baixar o clipe já pago", video, [], c["id"])     # sem nova cobrança
+            continue
+        chamadas = [usd]
         if quadro and c["quadro"] == "cena" and not (c.get("imagem") and c["imagem"].get("sig") == _assina(c["cena"], v["produto_img"])):
-            usd += float(quadro["usd"])
-        item("cena", f"Cena {i + 1} · vídeo de IA de {segundos:g} s".replace(".", ","), video, usd, c["id"])
-    item("montagem", "Montagem com fotos do produto, narração e legendas", None, 0.0)
+            chamadas.append(float(quadro["usd"]))
+        item("cena", f"Cena {i + 1} · vídeo de IA de {segundos:g} s".replace(".", ","), video, chamadas, c["id"])
+    item("montagem", "Montagem com fotos do produto, narração e legendas", None, [])
     return itens
 
 
 def total(itens: list[dict]) -> dict:
     usd = round(sum(i["usd"] for i in itens), 6)
     c = sum(i["creditos"] for i in itens)
-    return {"usd": usd, "creditos": c, "brl": round(usd * ias.COTACAO, 3), "pago": c > 0, "precisa_confirmar": c > 0}
+    return {"usd": usd, "creditos": c, "brl": round(usd * ias.COTACAO, 3), "pago": c > 0, "precisa_confirmar": c > 0,
+            "chamadas": sum(i.get("chamadas", 0) for i in itens)}
+
+
+def _visitante() -> bool:
+    return hospedagem.ATIVO and not hospedagem.admin.get()
+
+
+def _para_visitante(itens: list[dict], t: dict) -> tuple[list[dict], dict]:
+    """No site, o visitante vê créditos (o preço dele), não o custo interno em US$ nem os provedores por trás."""
+    if not _visitante():
+        return itens, t
+    itens = [{k: x for k, x in i.items() if k not in ("usd", "provider_id")} for i in itens]
+    return itens, {"creditos": t["creditos"], "brl": creditos.em_brl(t["creditos"]), "pago": t["pago"],
+                   "precisa_confirmar": t["precisa_confirmar"]}
+
+
+def _gratuito_ok(v: dict, escolha: dict, itens: list[dict]) -> float:
+    """Modo Gratuito: recusa qualquer item pago que não seja coberto por bônus promocional declarado (nunca troca por
+    um modelo pago) e devolve quanto do bônus da Runware esta produção vai usar."""
+    if escolha.get("modo") != "gratuito":
+        return 0.0
+    bonus = 0.0
+    for i in itens:
+        if i["usd"] <= 0:
+            continue
+        if i.get("provider_id") != "runware":
+            raise hospedagem.Recusado(402, "O modo Gratuito não faz cobranças: esta etapa teria custo. Escolha outro modo.")
+        bonus += i["usd"]
+    if bonus and bonus > ias._bonus_restante() - sum(u for k, u in _bonus_em_uso.items() if k != v["id"]) + 1e-9:
+        raise hospedagem.Recusado(402, "O bônus promocional da Runware não cobre esta etapa. Nada foi cobrado.")
+    return bonus
+
+
+def _reservar(v: dict, chave: str, escolha: dict, itens: list[dict], body: dict) -> None:
+    """Vaga no site, teto diário, saldo, consentimento, bônus gratuito e limite por hora como uma unidade: qualquer
+    recusa desfaz o que já foi reservado (nada fica preso)."""
+    t = total(itens)
+    hospedagem.reservar(chave, t["usd"])
+    try:
+        creditos.reservar(conta(v), chave, t["creditos"])
+        if t["precisa_confirmar"]:
+            try:
+                limite = int(body.get("max_creditos"))
+            except (TypeError, ValueError):
+                limite = -1
+            if body.get("confirmado") is not True or limite < t["creditos"]:
+                raise hospedagem.Recusado(402, f"Esta etapa custa até {t['creditos']} créditos. Confirme para continuar.")
+        bonus = _gratuito_ok(v, escolha, itens)
+        hospedagem.contar_chamada(v.get("sessao") or "", t["chamadas"])
+        if bonus:
+            _bonus_em_uso[chave] = bonus
+    except BaseException:
+        _soltar(chave)
+        raise
+
+
+def _soltar(chave: str) -> None:
+    creditos.liberar(chave)
+    hospedagem.liberar(chave)
+    _bonus_em_uso.pop(chave, None)
 
 
 def _job(v: dict, **campos) -> None:
@@ -876,11 +1039,10 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
             pedidas = {i["cena"] for i in itens if i["etapa"] == "cena"}
             if pedidas:
                 _job(v, etapa="cenas", mensagem=ETAPAS["cenas"])
-                vagas = asyncio.Semaphore(3)
                 erros: list[str] = []
 
                 async def uma(i: int, c: dict) -> None:
-                    async with vagas:
+                    async with _VAGAS_CENAS:
                         if v["id"] in _parar:
                             return
                         try:
@@ -889,7 +1051,12 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
                             c["erro"] = exc.message
                             erros.append(f"Cena {i + 1}: {exc.message}")
                         salvar(v)
-                await asyncio.gather(*(uma(i, c) for i, c in enumerate(v["roteiro"]["cenas"]) if c["id"] in pedidas))
+                # espera TODAS as cenas (nenhuma reserva é solta enquanto outra ainda roda)
+                resultados = await asyncio.gather(*(uma(i, c) for i, c in enumerate(v["roteiro"]["cenas"])
+                                                    if c["id"] in pedidas), return_exceptions=True)
+                inesperado = next((r for r in resultados if isinstance(r, BaseException)), None)
+                if inesperado:
+                    raise inesperado
                 if erros:
                     raise ProviderError(erros[0], 502)
             if v["id"] in _parar:
@@ -899,33 +1066,42 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
         _job(v, rodando=False, etapa="pronto", mensagem="", feito=len(itens))
     except ProviderError as exc:
         _job(v, rodando=False, erro=exc.message, mensagem="")
-    except Exception as exc:                      # um erro inesperado não pode deixar o vídeo "produzindo" para sempre
+    except Exception:                             # um erro inesperado não pode deixar o vídeo "produzindo" para sempre
         log.exception("criador: falha inesperada")
-        _job(v, rodando=False, erro=f"Erro inesperado: {exc}", mensagem="")
+        _job(v, rodando=False, erro="Erro inesperado. Tente de novo.", mensagem="")
     finally:
         _running.pop(vid, None)
         _dono.pop(vid, None)
         _parar.discard(vid)
-        hospedagem.liberar(vid)
-        creditos.liberar(vid)
+        _soltar(vid)
 
 
 def _iniciar(vid: str, coro) -> None:
     _running[vid] = asyncio.get_running_loop().create_task(coro)
 
 
-def _ocupado(v: dict) -> None:
-    if v["id"] in _running:
+_dono: dict[str, str] = {}          # vídeo ocupado (em produção ou sendo preparado) → sessão
+
+
+def _ocupar(v: dict) -> None:
+    """Marca o vídeo como ocupado. Síncrono (sem await entre conferir e marcar): dois cliques simultâneos não
+    disparam duas produções. No site, uma produção por visitante."""
+    if v["id"] in _dono or v["id"] in _running:
         raise ProviderError("Espere a etapa atual terminar.", 409)
-    if hospedagem.ATIVO and any(_dono.get(x) == v.get("sessao") for x in _running):
+    if hospedagem.ATIVO and any(s == v.get("sessao") for s in _dono.values()):
         raise ProviderError("Espere o outro vídeo terminar: uma produção por vez.", 409)
+    _dono[v["id"]] = v.get("sessao") or ""
 
 
-_dono: dict[str, str] = {}          # vídeo em produção → sessão (modo web: uma produção por visitante)
+def _ocupado(v: dict) -> bool:
+    return v["id"] in _dono or v["id"] in _running
 
 
 def publico(v: dict) -> dict:
-    out = {k: x for k, x in v.items() if k != "sessao"}
+    out = {k: x for k, x in v.items() if k != "sessao" and not (k == "gasto" and _visitante())}
+    if (v.get("roteiro") or {}).get("cenas"):          # ids e endereços das tarefas nos provedores ficam no servidor
+        out["roteiro"] = {**v["roteiro"], "cenas": [{k: x for k, x in c.items() if k != "tarefa"}
+                                                    for c in v["roteiro"]["cenas"]]}
     out["job"] = {**(v.get("job") or {}), "rodando": v["id"] in _running}
     narr = v.get("narracao") or {}
     out["narracao_atual"] = bool(narr and v.get("roteiro") and narr.get("sig") == assinatura_narracao(v))
@@ -961,11 +1137,15 @@ async def estado(request: Request):
     for m in ias.MODOS:
         e = ias.escolher(ver, m, cookies)
         est = {d: ias.estimar(e, d) for d in ias.CENAS}
+        custo = {d: {**x, "creditos": _creditos_video(e, x)} for d, x in est.items()}
+        if _visitante():               # o visitante vê o preço em créditos, não o custo interno nem os avisos técnicos
+            custo = {d: {"creditos": x["creditos"], "brl": creditos.em_brl(x["creditos"]), "cenas_ia": x["cenas_ia"],
+                         "cenas": x["cenas"]} for d, x in custo.items()}
         modos[m] = {"nome": ias.MODOS[m], "disponivel": not e["falta"] or e["falta"] == [ias.FINALIDADES["quadro"]],
-                    "so_fotos": not e.get("video"), "plano": e["plano"], "avisos": e["avisos"], "falta": e["falta"],
+                    "so_fotos": not e.get("video"), "plano": e["plano"], "uso_pessoal": bool(e.get("uso_pessoal")),
+                    "avisos": [] if _visitante() else e["avisos"], "falta": e["falta"],
                     "modelos": {f: (e.get(f) or {}).get("rotulo") for f in ias.FINALIDADES},
-                    "provedores": {f: (e.get(f) or {}).get("provedor") for f in ias.FINALIDADES},
-                    "custo": {d: {**x, "creditos": creditos.de_usd(x["usd"])} for d, x in est.items()}}
+                    "provedores": {f: (e.get(f) or {}).get("provedor") for f in ias.FINALIDADES}, "custo": custo}
     admin = not hospedagem.ATIVO or hospedagem.admin.get()
     web = None
     if hospedagem.ATIVO:
@@ -976,13 +1156,27 @@ async def estado(request: Request):
     out = {"config": cfg, "estilos": {k: n for k, (n, _) in ESTILOS.items()}, "duracoes": list(ias.CENAS),
            "modos": modos, "finalidades": ias.FINALIDADES, "ffmpeg": ffmpeg_ok(), "web": web,
            "saldo": creditos.saldo(hospedagem.sessao.get() or "local"),
-           "cobranca": {"cotacao": ias.COTACAO, "margem": creditos.MARGEM, "credito_brl": creditos.CREDITO_BRL}}
+           "cobranca": {"credito_brl": creditos.CREDITO_BRL} if _visitante() else
+           {"cotacao": ias.COTACAO, "margem": creditos.MARGEM, "credito_brl": creditos.CREDITO_BRL}}
     if admin:
         out["catalogo"] = ias.catalogo(ver, cookies)
         out["avisos"] = ver.get("avisos") or []
         out["verificado_em"] = ver.get("em")
         out["custos"] = creditos.relatorio(30)
+        if creditos.ilegivel():
+            out["avisos"] = [f"Registro de créditos ilegível ({creditos.ilegivel()}): gastos bloqueados."] + out["avisos"]
     return out
+
+
+def _creditos_video(e: dict, est: dict) -> int:
+    """Créditos de um vídeo inteiro, com cada chamada arredondada como no débito."""
+    p, n = est["partes"], est["cenas_ia"]
+    chamadas = [p["texto"] / 2] * 2 if p["texto"] else []
+    chamadas += [p["voz"]] if p["voz"] else []
+    chamadas += [p["video"] / n] * n if n and p["video"] else []
+    q = min(e["plano"]["quadros"], n) if e.get("quadro") else 0
+    chamadas += [p["quadro"] / q] * q if q and p["quadro"] else []
+    return creditos.de_chamadas(chamadas)
 
 
 @router.post(API + "/creditos")
@@ -1016,7 +1210,9 @@ async def entrar_admin(request: Request):
     body = await json_body(request)
     if not hospedagem.ATIVO or not hospedagem.ADMIN_TOKEN:
         return error(404, "Este site não tem administrador configurado.")
-    origem = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+    # o endereço vem do Uvicorn (--proxy-headers só confia em FORWARDED_ALLOW_IPS); um X-Forwarded-For enviado pelo
+    # visitante não troca de "origem" para escapar do limite de tentativas
+    origem = request.client.host if request.client else ""
     if not hospedagem.conferir_token(body.get("token"), origem):
         return error(403, "Token incorreto.")
     resposta = JSONResponse({"ok": True})
@@ -1033,21 +1229,84 @@ async def sair_admin():
 
 
 TIPOS_ENVIO = {"image/png", "image/jpeg", "image/webp", "video/mp4", "video/quicktime", "video/webm"}
+MAX_PIXELS = 40_000_000                 # por imagem ou quadro de vídeo
+MAX_LADO = 8192
+MAX_SEGUNDOS_ENVIO = 180.0
+
+
+def tipo_pelo_conteudo(dados: bytes) -> str:
+    """O tipo real pelos primeiros bytes (a extensão e o tipo declarados não bastam)."""
+    if dados.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if dados.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP":
+        return "image/webp"
+    if dados[4:8] == b"ftyp":
+        return "video/quicktime" if dados[8:12] == b"qt  " else "video/mp4"
+    if dados.startswith(b"\x1a\x45\xdf\xa3"):
+        return "video/webm"
+    return ""
+
+
+async def conferir_midia(path: Path, tipo: str) -> None:
+    """Abre o arquivo de verdade (só protocolo de arquivo local) e confere dimensões e duração antes de aceitar."""
+    try:
+        out = await _rodar(_exe("ffprobe"), "-v", "error", "-protocol_whitelist", "file", "-show_entries",
+                           "stream=codec_type,width,height:format=duration", "-of", "json", str(path), timeout=30)
+        data = json.loads(out[out.index("{"):])
+    except (ProviderError, ValueError, OSError):
+        raise ProviderError("Não foi possível abrir este arquivo. Envie outra imagem ou vídeo.", 415) from None
+    video = next((x for x in data.get("streams") or [] if x.get("codec_type") == "video"), {})
+    w, h = int(video.get("width") or 0), int(video.get("height") or 0)
+    if not w or not h:
+        raise ProviderError("O arquivo não tem imagem.", 415)
+    if w * h > MAX_PIXELS or max(w, h) > MAX_LADO:
+        raise ProviderError(f"Imagem grande demais ({w}×{h}). Use até {MAX_LADO} px de lado.", 413)
+    if tipo.startswith("video/"):
+        try:
+            dur = float((data.get("format") or {}).get("duration") or 0)
+        except ValueError:
+            dur = 0.0
+        if not 0 < dur <= MAX_SEGUNDOS_ENVIO:
+            raise ProviderError(f"Use um vídeo de até {MAX_SEGUNDOS_ENVIO:g} segundos.", 413)
+    try:                                   # decodifica o primeiro quadro (arquivo malformado para aqui)
+        await _rodar(_exe("ffmpeg"), "-hide_banner", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+                     "-i", str(path), "-frames:v", "1", "-f", "null", "-", timeout=60)
+    except ProviderError:
+        raise ProviderError("Não foi possível abrir este arquivo. Envie outra imagem ou vídeo.", 415) from None
 
 
 @router.post(API + "/upload")
 async def enviar(file: UploadFile):
-    """O print do produto (ou o arquivo que substitui uma cena). Só imagens e vídeos comuns."""
-    tipo = (file.content_type or "").split(";")[0].strip().lower()
-    if tipo not in TIPOS_ENVIO:
-        tipo = library.TYPES.get(Path(file.filename or "").suffix.lstrip(".").lower(), "")
-    if tipo not in TIPOS_ENVIO:
+    """O print do produto (ou o arquivo que substitui uma cena). Só imagens e vídeos comuns, conferidos pelo conteúdo."""
+    declarado = (file.content_type or "").split(";")[0].strip().lower()
+    if declarado not in TIPOS_ENVIO:
+        declarado = library.TYPES.get(Path(file.filename or "").suffix.lstrip(".").lower(), "")
+    if declarado not in TIPOS_ENVIO:
         return error(400, "Envie uma imagem (PNG, JPG ou WEBP) ou um vídeo (MP4, MOV ou WEBM).")
     limite = hospedagem.MAX_UPLOAD if hospedagem.ATIVO else 200 * 1024 * 1024
     conteudo = await file.read(limite + 1)
     if len(conteudo) > limite:
         return error(413, f"O arquivo pode ter no máximo {limite // 2**20} MB.")
+    tipo = tipo_pelo_conteudo(conteudo[:64])
+    if not tipo or tipo.split("/")[0] != declarado.split("/")[0]:
+        return error(415, "O conteúdo do arquivo não é uma imagem PNG, JPG ou WEBP nem um vídeo MP4, MOV ou WEBM.")
+    hospedagem.contar_envio(hospedagem.sessao.get(), len(conteudo))
+    work = tempfile.mkdtemp(prefix="envio-")
+    try:
+        path = Path(work, "envio." + library.EXTENSIONS[tipo])
+        path.write_bytes(conteudo)
+        await conferir_midia(path, tipo)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     return {"url": library.save_file(conteudo, tipo)}
+
+
+def _meu_arquivo(url: str) -> Optional[Path]:
+    """O arquivo, se existe e é da sessão atual (no site, o de outra sessão é tratado como inexistente)."""
+    path = library.file_path(url)
+    return path if path and hospedagem.pode_usar(url) else None
 
 
 def _meus() -> list[dict]:
@@ -1072,20 +1331,8 @@ async def listar():
     return {"videos": out, "expira_horas": hospedagem.TTL_HORAS if hospedagem.ATIVO else None}
 
 
-@router.post(API + "/videos")
-async def criar(request: Request):
-    """Recebe o print (já enviado em /api/v/upload) e as informações extras; lê o produto e escreve o primeiro roteiro."""
-    body = await json_body(request)
-    url = str(body.get("print") or "")
-    path = library.file_path(url)
-    if not path or not library.content_type_of(path).startswith("image/"):
-        return error(400, "Envie a imagem do print do produto.")
-    if hospedagem.ATIVO:
-        if len(await asyncio.to_thread(_meus)) >= hospedagem.MAX_VIDEOS:
-            return error(429, f"Você já tem {hospedagem.MAX_VIDEOS} vídeos. Exclua algum em Meus vídeos para criar outro.")
-        if any(_dono.get(x) == hospedagem.sessao.get() for x in _running):
-            return error(409, "Espere o outro vídeo terminar: uma produção por vez.")
-    v = novo(url)
+def _rascunho(body: dict) -> dict:
+    v = novo(str(body.get("print") or ""))
     if body.get("modo") in ias.MODOS:
         v["modo"] = body["modo"]
     v["info"] = str(body.get("info") or "").strip()[:1500]
@@ -1093,47 +1340,82 @@ async def criar(request: Request):
         v["estilo"] = body["estilo"]
     if body.get("duracao") in ias.CENAS:
         v["duracao"] = body["duracao"]
-    salvar(v)
-    cookies = dict(request.cookies)
-    escolha = await escolher(v, cookies)
-    if not escolha.get("texto"):
-        await recortar(v)
-        v["job"] = {"rodando": False, "erro": "A leitura automática do print não está disponível agora. Preencha os dados "
-                    "do produto à mão.", "precisa_ia": True}
-        salvar(v)
-        return publico(v)
-    hospedagem.contar_chamada(v["sessao"])
-    teto = ias.custo_texto(escolha["texto"], 2)
-    creditos.reservar(conta(v), v["id"], creditos.de_usd(teto))
-    hospedagem.reservar(v["id"], teto)
-    _job(v, rodando=True, fase="roteiro", etapa="analise", mensagem=ETAPAS["analise"], erro="")
+    return v
 
-    async def ler_e_escrever() -> None:
-        try:
-            await analisar(v, cookies, escolha)
+
+@router.post(API + "/videos/plano")
+async def plano_criacao(request: Request):
+    """O custo da criação (leitura do print e primeiro roteiro), para a pessoa confirmar antes de qualquer gasto."""
+    v = _rascunho(await json_body(request))
+    escolha = await escolher(v, dict(request.cookies))
+    itens = plano(v, escolha, "criacao", [])
+    itens, t = _para_visitante(itens, total(itens))
+    return {"itens": itens, "total": t, "escolha": _resumo(escolha), "saldo": creditos.saldo(conta(v))}
+
+
+@router.post(API + "/videos")
+async def criar(request: Request):
+    """Recebe o print (já enviado em /api/v/upload) e as informações extras; lê o produto e escreve o primeiro roteiro.
+    Nada é gravado antes de a vaga, o saldo e a confirmação do gasto estarem garantidos."""
+    body = await json_body(request)
+    url = str(body.get("print") or "")
+    path = _meu_arquivo(url)
+    if not path or not library.content_type_of(path).startswith("image/"):
+        return error(400, "Envie a imagem do print do produto.")
+    if hospedagem.ATIVO and len(await asyncio.to_thread(_meus)) >= hospedagem.MAX_VIDEOS:
+        return error(429, f"Você já tem {hospedagem.MAX_VIDEOS} vídeos. Exclua algum em Meus vídeos para criar outro.")
+    v = _rascunho(body)
+    _ocupar(v)                                   # um clique duplo não cria dois vídeos nem duas análises pagas
+    iniciado = False
+    try:
+        cookies = dict(request.cookies)
+        escolha = await escolher(v, cookies)
+        if not escolha.get("texto"):
+            _reservar(v, v["id"], escolha, [], body)                # vaga no site para o recorte (sem custo)
+            try:
+                await recortar(v)
+            finally:
+                _soltar(v["id"])
+            v["job"] = {"rodando": False, "erro": "A leitura automática do print não está disponível agora. Preencha os "
+                        "dados do produto à mão.", "precisa_ia": True}
             salvar(v)
-            if escolha.get("texto"):
-                _job(v, etapa="roteiro", mensagem=ETAPAS["roteiro"])
-                await escrever_roteiro(v, cookies, escolha)
-            _job(v, rodando=False, etapa="analisado", mensagem="")
-        except ProviderError as exc:
-            if not v.get("quadro_base"):
-                try:
-                    await recortar(v)
-                except ProviderError:
-                    pass
-            _job(v, rodando=False, erro=exc.message, mensagem="")
-        except Exception as exc:                  # noqa: BLE001
-            log.exception("criador: falha inesperada na análise")
-            _job(v, rodando=False, erro=f"Erro inesperado: {exc}", mensagem="")
-        finally:
-            _running.pop(v["id"], None)
+            return publico(v)
+        _reservar(v, v["id"], escolha, plano(v, escolha, "criacao", []), body)
+        try:
+            v["job"] = {"rodando": True, "fase": "roteiro", "etapa": "analise", "mensagem": ETAPAS["analise"], "erro": ""}
+            salvar(v)
+        except BaseException:
+            _soltar(v["id"])
+            raise
+
+        async def ler_e_escrever() -> None:
+            try:
+                await analisar(v, cookies, escolha)
+                salvar(v)
+                if escolha.get("texto"):
+                    _job(v, etapa="roteiro", mensagem=ETAPAS["roteiro"])
+                    await escrever_roteiro(v, cookies, escolha)
+                _job(v, rodando=False, etapa="analisado", mensagem="")
+            except ProviderError as exc:
+                if not v.get("quadro_base"):
+                    try:
+                        await recortar(v)
+                    except ProviderError:
+                        pass
+                _job(v, rodando=False, erro=exc.message, mensagem="")
+            except Exception:                         # noqa: BLE001
+                log.exception("criador: falha inesperada na análise")
+                _job(v, rodando=False, erro="Erro inesperado. Tente de novo.", mensagem="")
+            finally:
+                _running.pop(v["id"], None)
+                _dono.pop(v["id"], None)
+                _soltar(v["id"])
+        _iniciar(v["id"], ler_e_escrever())
+        iniciado = True
+        return publico(v)
+    finally:
+        if not iniciado:
             _dono.pop(v["id"], None)
-            hospedagem.liberar(v["id"])
-            creditos.liberar(v["id"])
-    _dono[v["id"]] = v["sessao"]
-    _iniciar(v["id"], ler_e_escrever())
-    return publico(v)
 
 
 @router.get(API + "/videos/{vid}")
@@ -1144,7 +1426,7 @@ async def ver(vid: str):
 @router.delete(API + "/videos/{vid}")
 async def apagar(vid: str):
     v = carregar(vid)
-    if v["id"] in _running:
+    if _ocupado(v):
         return error(409, "Espere a etapa atual terminar.")
     _arquivo(vid).unlink(missing_ok=True)
     return {"ok": True}
@@ -1153,7 +1435,7 @@ async def apagar(vid: str):
 @router.patch(API + "/videos/{vid}")
 async def editar(request: Request, vid: str):
     v = carregar(vid)
-    if v["id"] in _running:
+    if _ocupado(v):
         return error(409, "Espere a etapa atual terminar.")
     body = await json_body(request)
     p = body.get("produto")
@@ -1184,7 +1466,13 @@ async def editar(request: Request, vid: str):
             return error(400, "Recorte inválido.")
         if caixa["w"] > 0.03 and caixa["h"] > 0.03:
             v["caixa"] = caixa
-            await recortar(v)
+            _ocupar(v)
+            try:
+                hospedagem.reservar(v["id"], 0)
+                await recortar(v)          # foto e quadro novos: a assinatura das cenas e da montagem muda junto
+            finally:
+                hospedagem.liberar(v["id"])
+                _dono.pop(v["id"], None)
     r = body.get("roteiro")
     if isinstance(r, dict) and v.get("roteiro"):
         for campo in ("gancho", "titulo", "legenda_post"):
@@ -1198,6 +1486,7 @@ async def editar(request: Request, vid: str):
                         alvo[campo] = str(c[campo] or "").strip()[:limite]
                 if c.get("quadro") in ("produto", "cena"):
                     alvo["quadro"] = c["quadro"]
+        marcar_ia(v)                       # a edição não passa do número de cenas pagas (e cenas criadas) do modo
     salvar(v)
     return publico(v)
 
@@ -1216,9 +1505,17 @@ async def aprovar_narracao(vid: str):
 async def trocar_por_arquivo(request: Request, vid: str, sid: str):
     """Substitui o vídeo de uma cena por um arquivo da pessoa (vídeo ou foto)."""
     v = carregar(vid)
-    _ocupado(v)
-    url = str((await json_body(request)).get("url") or "")
-    path = library.file_path(url)
+    _ocupar(v)
+    try:
+        hospedagem.reservar(v["id"], 0)              # conversão no ffmpeg também ocupa uma vaga do site
+        return await _trocar(v, sid, str((await json_body(request)).get("url") or ""))
+    finally:
+        hospedagem.liberar(v["id"])
+        _dono.pop(v["id"], None)
+
+
+async def _trocar(v: dict, sid: str, url: str):
+    path = _meu_arquivo(url)                         # só um arquivo enviado por esta sessão
     cena = next((c for c in (v.get("roteiro") or {}).get("cenas") or [] if c["id"] == sid), None)
     if not cena or not path:
         return error(400, "Envie um vídeo ou uma foto.")
@@ -1237,6 +1534,7 @@ async def trocar_por_arquivo(request: Request, vid: str, sid: str):
         return error(400, "Envie um vídeo ou uma foto.")
     info = await sonda(path)
     cena["clipe"] = {"url": url, "dur": info["dur"], "audio": info["audio"], "sig": "", "modelo": "arquivo", "arquivo": True}
+    cena.pop("tarefa", None)
     cena["erro"] = ""
     salvar(v)
     return publico(v)
@@ -1254,15 +1552,19 @@ async def ver_plano(request: Request, vid: str):
     v = carregar(vid)
     body = await json_body(request)
     escolha = await escolher(v, dict(request.cookies))
+    if _fase(body) == "video" and not escolha.get("video"):
+        v = {**v, "roteiro": {**v["roteiro"], "cenas": [{**c, "tipo": "foto"} for c in v["roteiro"]["cenas"]]}} \
+            if v.get("roteiro") else v
     itens = plano(v, escolha, _fase(body), body.get("etapas") or [])
-    return {"itens": itens, "total": total(itens), "escolha": _resumo(escolha), "saldo": creditos.saldo(conta(v))}
+    itens, t = _para_visitante(itens, total(itens))
+    return {"itens": itens, "total": t, "escolha": _resumo(escolha), "saldo": creditos.saldo(conta(v))}
 
 
 def _resumo(escolha: dict) -> dict:
     return {**{f: (escolha.get(f) or {}).get("rotulo") for f in ias.FINALIDADES},
             **{f + "_provedor": (escolha.get(f) or {}).get("provedor") for f in ias.FINALIDADES},
-            "falta": escolha.get("falta"), "avisos": escolha.get("avisos"), "modo": escolha.get("modo"),
-            "plano": escolha.get("plano")}
+            "falta": escolha.get("falta"), "avisos": [] if _visitante() else escolha.get("avisos"),
+            "modo": escolha.get("modo"), "plano": escolha.get("plano"), "uso_pessoal": bool(escolha.get("uso_pessoal"))}
 
 
 PRECISA = {"roteiro": "texto", "narracao": "voz", "video": None}
@@ -1272,7 +1574,19 @@ PRECISA = {"roteiro": "texto", "narracao": "voz", "video": None}
 async def gerar(request: Request, vid: str):
     """Dispara uma fase: "roteiro" (reescrever), "narracao" (gravar) ou "video" (cenas e montagem)."""
     v = carregar(vid)
-    _ocupado(v)
+    _ocupar(v)                       # conferir e marcar sem await no meio: cliques simultâneos não duplicam
+    iniciado = False
+    try:
+        resposta = await _gerar(request, v)
+        iniciado = v["id"] in _running
+        return resposta
+    finally:
+        if not iniciado:
+            _dono.pop(v["id"], None)
+
+
+async def _gerar(request: Request, v: dict):
+    vid = v["id"]
     body = await json_body(request)
     fase, pedido = _fase(body), body.get("etapas") or []
     if not (v["produto"].get("nome") or "").strip():
@@ -1289,26 +1603,14 @@ async def gerar(request: Request, vid: str):
         for c in v["roteiro"]["cenas"]:          # sem IA de vídeo: o vídeo sai só com as fotos do produto em movimento
             c["tipo"] = "foto"
     itens = plano(v, escolha, fase, pedido)
-    t = total(itens)
-    if t["precisa_confirmar"]:
-        try:
-            limite = int(body.get("max_creditos"))
-        except (TypeError, ValueError):
-            limite = -1
-        if body.get("confirmado") is not True or limite < t["creditos"]:
-            return error(402, f"Esta etapa custa até {t['creditos']} créditos. Confirme para continuar.")
-    if fase != "video":
-        hospedagem.contar_chamada(v.get("sessao") or "")
-    creditos.reservar(conta(v), vid, t["creditos"])
+    _reservar(v, vid, escolha, itens, body)          # 429/402/503 aqui não deixam nada reservado
     try:
-        hospedagem.reservar(vid, t["usd"])
-    except hospedagem.Recusado:
-        creditos.liberar(vid)
+        v["job"] = {"rodando": True, "fase": fase, "etapa": "inicio", "mensagem": "Preparando...", "erro": ""}
+        salvar(v)
+        _iniciar(vid, executar(vid, fase, pedido, cookies, escolha))
+    except BaseException:
+        _soltar(vid)
         raise
-    v["job"] = {"rodando": True, "fase": fase, "etapa": "inicio", "mensagem": "Preparando...", "erro": ""}
-    salvar(v)
-    _dono[vid] = v.get("sessao") or ""
-    _iniciar(vid, executar(vid, fase, pedido, cookies, escolha))
     return publico(v)
 
 
