@@ -285,21 +285,28 @@ def _json_de(texto: str) -> dict:
 
 async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str, imagem: Optional[Path] = None,
                     temperatura: float = 0.4) -> dict:
-    """Pergunta ao modelo de texto do OpenRouter (com imagem, se houver) e devolve o JSON da resposta."""
-    oid = f"openrouter:{opcao['id']}"
-    key = ias.chave_de(cookies, "openrouter")
-    if not key:
-        raise ProviderError("Falta OPENROUTER_API_KEY no servidor.", 401)
-    # modelo ":free" saturado (429 no limite compartilhado): tenta os outros ":free" verificados; nunca um pago
+    """Pergunta ao modelo de texto (OpenRouter ou API direta do Google, com imagem, se houver) e devolve o JSON."""
+    if not ias.chave_de(cookies, opcao.get("provider_id") or "openrouter"):
+        raise ProviderError(f"Falta {ias.CHAVES.get(opcao.get('provider_id') or 'openrouter')} no servidor.", 401)
+    # modelo gratuito saturado (429: limite por minuto ou do dia): tenta os outros gratuitos verificados, de qualquer
+    # provedor (OpenRouter ":free" ou a cota gratuita do Google); nunca um pago
     opcoes = [opcao]
-    if opcao["id"].endswith(":free"):
+    if ias.texto_gratis(opcao):
         ver = await ias.verificar(cookies)
-        opcoes += [o for mid in ias.POR_MODO["gratuito"]["texto"] if mid.endswith(":free") and mid != opcao["id"]
-                   and (o := ias._opcao(ver, mid)) and o["ativo"]]
+        opcoes += [o for mid in ias.POR_MODO["gratuito"]["texto"] if mid != opcao["id"]
+                   and (o := ias._opcao(ver, mid)) and o["ativo"] and ias.texto_gratis(o)
+                   and ias.chave_de(cookies, o["provider_id"])]
     for n, opcao in enumerate(opcoes):
-        oid, ultima = f"openrouter:{opcao['id']}", n == len(opcoes) - 1
+        prov = opcao.get("provider_id") or "openrouter"
+        oid, ultima = f"{prov}:{opcao['id']}", n == len(opcoes) - 1
         try:
-            texto, usd, informado = await geradores.texto(key, opcao, prompt, imagem, temperatura)
+            if prov == "gemini":
+                texto = await geradores.texto_gemini(ias.chave_de(cookies, "gemini"), ias.GEMINI_TEXTO, prompt, imagem,
+                                                     temperatura)
+                usd, informado = 0.0, False
+            else:
+                texto, usd, informado = await geradores.texto(ias.chave_de(cookies, "openrouter"), opcao, prompt,
+                                                               imagem, temperatura)
         except ProviderError as exc:
             _falhou(v, etapa, oid, exc)
             if exc.status != 429 or ultima:
@@ -316,6 +323,7 @@ async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str
                 raise
             continue
         ias.registrar(oid, True)
+        dados["_modelo"] = opcao["id"]     # o modelo que respondeu de fato (pode ser outro gratuito, depois de um 429)
         return dados
     raise ProviderError("A IA não respondeu. Tente de novo.", 502)
 
@@ -346,7 +354,8 @@ Responda só com JSON neste formato:
   "subcategoria": "tipo mais específico, só se estiver escrito ou for evidente na imagem, ou vazio",
   "duvidas_compra": ["dúvidas que quem compra este tipo de produto costuma ter (inferido; não responda)"],
   "demonstracoes": ["o que dá para mostrar com ESTE produto como ele aparece, sem peças, embalagem ou uso que não se veem"],
-  "riscos_ia": ["o que um gerador de vídeo tende a deformar NESTE produto, só destas chaves: texto, conectores, transparente, reflexivo, repetidos, textil, mecanico, detalhes_pequenos, liquido, corpo"],
+  "riscos_ia": [{"risco": "uma destas chaves: texto, conectores, transparente, reflexivo, repetidos, textil, mecanico, detalhes_pequenos, liquido, corpo", "onde": "a parte VISÍVEL nesta foto que justifica (ex.: 'pinos dourados na borda'); sem parte visível, não inclua"}],
+  "apresentacao": "como o produto aparece na foto, uma destas: na_mao, vestido (no corpo ou no pé de alguém), pendurado, sobre_superficie, isolado (fundo liso, sem mão)",
   "tipo_imagem": "foto se for uma fotografia real do produto, print se for captura de tela de loja ou app",
   "caixa_produto": [ymin, xmin, ymax, xmax],
   "observacoes": "algo importante que a pessoa deve conferir, ou vazio"
@@ -380,12 +389,20 @@ async def analisar(v: dict, cookies: dict, escolha: dict) -> None:
                           ("diferenciais", "diferenciais_visiveis"), ("duvidas", "duvidas_compra"),
                           ("demonstracoes", "demonstracoes")):
         p[campo] = [str(x).strip()[:200] for x in _lista(dados.get(origem)) if str(x).strip()][:10]
-    p["riscos_ia"] = [r for r in (norm_chave(x) for x in _lista(dados.get("riscos_ia"))) if r in direcao.RISCOS][:6]
+    riscos, onde = [], {}
+    for x in _lista(dados.get("riscos_ia")):        # {"risco", "onde"} (ou só a chave, em respostas mais simples)
+        chave = norm_chave(x.get("risco") if isinstance(x, dict) else x)
+        if chave in direcao.RISCOS and chave not in riscos:
+            riscos.append(chave)
+            onde[chave] = str(x.get("onde") or "").strip()[:120] if isinstance(x, dict) else ""
+    p["riscos_ia"], p["riscos_onde"] = riscos[:6], onde
+    apresentacao = norm_chave(dados.get("apresentacao") or "")
+    p["apresentacao"] = apresentacao if apresentacao in direcao.APRESENTACOES else ""
     caixa = dados.get("caixa_produto")
     if str(dados.get("tipo_imagem") or "").lower() == "foto":
         caixa = None                  # foto real: o quadro inteiro (mãos, cenário e luz) é o melhor ponto de partida
     v["caixa"] = _caixa_normal(caixa) if isinstance(caixa, list) and len(caixa) == 4 else None
-    v["analise"] = {"modelo": opcao["id"], "em": int(time.time())}
+    v["analise"] = {"modelo": dados.get("_modelo") or opcao["id"], "em": int(time.time())}
     await recortar(v)
 
 
@@ -584,11 +601,19 @@ GANCHOS = ("curiosidade sobre um detalhe que se vê", "situação do dia a dia e
 
 
 def _restricoes_visuais(v: dict) -> str:
-    """Como o risco visual do produto limita câmera e ação (texto para o pedido do roteiro)."""
+    """Como o risco visual do produto e o jeito como ele aparece na foto limitam câmera e ação (texto para o pedido do
+    roteiro)."""
+    ap = (v.get("produto") or {}).get("apresentacao") or ""
+    foto = ""
+    if ap in direcao.SEM_MAOS:
+        foto = (f"- Na foto o produto está {direcao.APRESENTACOES[ap]}, sem mão segurando: as ações partem disso. "
+                + ("A pessoa continua usando o produto, com um movimento pequeno e natural; ninguém tira nem pega o "
+                   "produto. " if ap == "vestido" else "Ninguém pega o produto: a câmera é que se move (aproxima, "
+                   "inclina, muda o foco). ") + "Não peça mãos que a foto não mostra.\n")
     r = entendimento(v)["risco"]
     if r["nivel"] == "baixo":
-        return ""
-    base = (f"- Este produto é difícil para a IA de vídeo ({', '.join(r['explicacao'])}; risco {r['nivel']}): ")
+        return foto
+    base = foto + (f"- Este produto é difícil para a IA de vídeo ({', '.join(r['explicacao'])}; risco {r['nivel']}): ")
     if r["nivel"] == "alto":
         return base + ("nada de girar o produto, mostrar lados ou o verso que a foto não mostra, instalar, encaixar em "
                        "peças que não aparecem, abrir, despejar ou vestir. Prefira aproximar, inclinar poucos graus, "
@@ -726,7 +751,7 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
     melhor: Optional[tuple[dict, list, list]] = None
     # a segunda tentativa (fala curta demais ou alegação sem apoio nos dados) só com modelo ":free": não passa do
     # que foi reservado; com modelo pago, o que der para corrigir aqui é corrigido sem nova chamada
-    for tentativa in range(2 if opcao["id"].endswith(":free") else 1):
+    for tentativa in range(2 if ias.texto_gratis(opcao) else 1):
         curto = melhor and _palavras(melhor[1]) < minimo and _palavras(melhor[1])
         graves = melhor and [x for x in melhor[2] if x["gravidade"] == "grave"]
         dados = await perguntar(v, cookies, opcao, prompt_roteiro(v, v.get("roteiro"), curto or None, graves or None),
@@ -748,17 +773,18 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
     v["roteiro"] = {"estilo": estilo if estilo != "auto" else "maos", "estrategia": str(dados.get("estrategia") or "")[:80],
                     "angulo": str(dados.get("angulo") or "").strip()[:300],
                     "alternativas": [str(x).strip()[:120] for x in _lista(dados.get("alternativas"))][:4],
-                    "continuidade": str(dados.get("continuidade") or "").strip()[:500],
+                    "continuidade": _sem_rotulo(dados.get("continuidade"))[:500],
                     "titulo": str(dados.get("titulo") or v["produto"]["nome"])[:80],
                     "gancho": str(dados.get("gancho") or "").strip()[:60], "cenas": cenas,
                     "legenda_post": str(dados.get("legenda_post") or "")[:1500],
                     "hashtags": [str(h)[:40] for h in dados.get("hashtags") or [] if str(h).startswith("#")][:8],
                     "ganchos_considerados": [str(x).strip()[:120] for x in _lista(dados.get("ganchos_considerados"))][:6],
-                    "modelo": opcao["id"]}
+                    "modelo": dados.get("_modelo") or opcao["id"]}
     marcar_ia(v)
     ajustes = [{"tipo": "texto_corrigido", "gravidade": "info", "cena": 0, "descricao": f"Corrigido: {x}."}
                for x in dict.fromkeys(direcao.corrigir_roteiro(v["roteiro"], problemas))]
-    ajustes += direcao.ajustar_cenas(cenas, entendimento(v)["risco"], v["produto"].get("aparencia") or "")
+    ajustes += direcao.ajustar_cenas(cenas, entendimento(v)["risco"], v["produto"].get("aparencia") or "",
+                                     v["produto"].get("apresentacao") or "")
     v["roteiro"]["ajustes"] = ajustes
     v["narracao"] = None
     v["render"] = None
@@ -775,6 +801,14 @@ def _palavras(cenas: list) -> int:
     return sum(len(str(c.get("narracao") or "").split()) for c in cenas)
 
 
+_EM_INGLES = re.compile(r"^\s*(in english|em ingl[eê]s)\s*[:\-–]\s*", re.I)
+
+
+def _sem_rotulo(texto) -> str:
+    """Tira o "IN ENGLISH:" que alguns modelos copiam do modelo de resposta."""
+    return _EM_INGLES.sub("", str(texto or "")).strip()
+
+
 def _cenas_do_roteiro(dados: dict, n: int) -> list[dict]:
     """As cenas válidas do JSON, com um movimento de câmera conhecido e diferente do da cena anterior."""
     cenas = []
@@ -784,8 +818,8 @@ def _cenas_do_roteiro(dados: dict, n: int) -> list[dict]:
         cenas.append({"id": uuid.uuid4().hex[:10], "narracao": str(c["narracao"]).strip()[:400],
                       "texto_tela": str(c.get("texto_tela") or "").strip()[:60],
                       "quadro": "cena" if c.get("quadro") == "cena" else "produto", "ia": bool(c.get("ia")),
-                      "cena": str(c.get("cena") or "").strip()[:600], "movimento": str(c.get("movimento") or "").strip()[:600],
-                      "enquadramento": str(c.get("enquadramento") or "").strip()[:80],
+                      "cena": _sem_rotulo(c.get("cena"))[:600], "movimento": _sem_rotulo(c.get("movimento"))[:600],
+                      "enquadramento": _sem_rotulo(c.get("enquadramento"))[:80],
                       "camera": str(c.get("camera") or "").strip().lower(),
                       "imagem": None, "clipe": None, "erro": ""})
     variar_cameras(cenas)
@@ -980,8 +1014,9 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     padrao = {"movimento": cena.get("movimento") or ("Slow handheld push-in" if i == 0 else "Hands turn the product to show a detail"),
               "camera": cena.get("camera") if cena.get("camera") in CAMERAS else None, "correcao": cena.get("correcao")}
     # risco do produto e correção pedida limitam ação e câmera também em roteiros anteriores a essas regras
+    apresentacao = (v.get("produto") or {}).get("apresentacao") or ""
     acao, camera_k = direcao.direcao_do_clipe(padrao, entendimento(v)["risco"], "push_in" if i == 0 else "orbit",
-                                              (v.get("produto") or {}).get("aparencia") or "")
+                                              (v.get("produto") or {}).get("aparencia") or "", apresentacao)
     acao = acao.rstrip(". ")
     camera_k = camera_k if camera_k in CAMERAS else "push_in"
     camera = CAMERAS[camera_k]
@@ -994,6 +1029,14 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     fisica = ("Hands look natural, five fingers, stable plausible grip; one continuous take with smooth physical motion, "
               "no cuts, nothing appears or disappears.")
     sem = "No on-screen text, captions, watermark or added logos; nobody speaks."
+    if apresentacao in direcao.SEM_MAOS:           # sem mão na foto: o estilo não pede mãos que a IA teria de inventar
+        tipo = ("smartphone close-up of the product as it is worn in the first frame" if apresentacao == "vestido"
+                else "smartphone close-up of the product exactly as it is placed in the first frame")
+        if not rot.get("continuidade"):
+            lugar = "Same setting, surface and light as the first frame"
+        fisica = ("No hands appear unless they are already in the first frame; one continuous take with smooth "
+                  "physical motion, no cuts, nothing appears or disappears.")
+        visual = visual.replace("subtle natural hand motion", "subtle handheld camera motion")
     guarda = _preservacao(v, cena)
     f = familia_video(o)
     if len(guarda) > 500:          # correção pedida e produto difícil: o realismo curto abre espaço para a preservação
@@ -1190,12 +1233,11 @@ async def quadros_para_revisao(clipe: Path, referencia: Path, work: str, n: int 
 
 
 async def _modelo_revisao(cookies: dict) -> Optional[dict]:
-    """O primeiro modelo de visão gratuito (":free") ativo, em qualquer modo de qualidade: a revisão não custa nada."""
-    if not ias.chave_de(cookies, "openrouter"):
-        return None
+    """O primeiro modelo de visão gratuito ativo (OpenRouter ":free" ou cota gratuita do Google), em qualquer modo de
+    qualidade: a revisão não custa nada."""
     ver = await ias.verificar(cookies)
-    return next((o for mid in ias.POR_MODO["gratuito"]["texto"] if mid.endswith(":free")
-                 and (o := ias._opcao(ver, mid)) and o["ativo"]), None)
+    return next((o for mid in ias.POR_MODO["gratuito"]["texto"] if (o := ias._opcao(ver, mid)) and o["ativo"]
+                 and ias.texto_gratis(o) and ias.chave_de(cookies, o["provider_id"])), None)
 
 
 def _nota_da_revisao(dados: dict) -> dict:
@@ -1254,7 +1296,7 @@ async def revisar_cena(v: dict, cena: dict, cookies: dict) -> None:
                                            marca=p.get("marca_visivel") or "nenhum texto informado",
                                            acao=cena.get("movimento") or "-")
             dados = await perguntar(v, cookies, opcao, prompt, "revisao", imagem, temperatura=0.1)
-            cena["qc"] = {**base, "estado": "feita", "modelo": opcao["id"], **_nota_da_revisao(dados)}
+            cena["qc"] = {**base, "estado": "feita", "modelo": dados.get("_modelo") or opcao["id"], **_nota_da_revisao(dados)}
     except ProviderError as exc:
         cena["qc"] = {**base, "estado": "indisponivel", "erro": exc.message[:200]}
     except Exception:                               # a revisão nunca derruba a produção

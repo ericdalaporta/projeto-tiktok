@@ -78,7 +78,10 @@ MODELOS = {
     "elevenlabs/tts/eleven-v4-turbo": ("fal", "ElevenLabs v4 Turbo", "ElevenLabs", "voz", 0.04, "mil caracteres", 0.04, ""),
     "elevenlabs/tts/eleven-v4": ("fal", "ElevenLabs v4", "ElevenLabs", "voz", 0.08, "mil caracteres", 0.08, ""),
     "gemini-tts": ("gemini", "Gemini 3.8 Flash-Lite TTS (API do Google)", "Google", "voz", 0.0, "mil caracteres", 0.0, "cota gratuita do Google AI Studio"),
+    # leitura do produto e roteiro pela API direta do Google: outra cota gratuita, para quando a do OpenRouter acaba
+    "gemini-texto": ("gemini", "Gemini 3.1 Flash Lite (API do Google)", "Google", "texto", 0.0, "chamada", 0.0, "cota gratuita do Google AI Studio"),
 }
+GEMINI_TEXTO = os.environ.get("GEMINI_TEXTO_MODEL") or "gemini-3.1-flash-lite"
 # créditos da conta do provedor por segundo de vídeo (480p no plano Free): não viram US$, mas pedem confirmação
 CREDITOS_EXTERNOS = {"magichour": (24, "créditos Magic Hour")}
 # unidade em que cada preço de referência foi lido (o preço ao vivo só substitui o de referência na mesma unidade)
@@ -93,7 +96,7 @@ OPENROUTER = {
     "anthropic/claude-sonnet-5.5": ("Claude Sonnet 5.5", "Anthropic"),
 }
 POR_MODO = {
-    "gratuito": {"texto": ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"], "quadro": [],
+    "gratuito": {"texto": ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free", "gemini-texto"], "quadro": [],
                  "video": ["minimax:h3@lite", "minimax-h3", "ltx-2.5"], "voz": ["gemini-tts"]},
     "economico": {"texto": ["google/gemini-3.1-flash-lite", "google/gemini-3.8-flash"],
                   "quadro": [],                     # sem cena inicial criada: os clipes partem da foto original
@@ -141,6 +144,11 @@ def bonus_runware() -> float:
         return 0.0
 
 
+def texto_gratis(o: dict) -> bool:
+    """Modelo de texto sem cobrança: ":free" do OpenRouter ou a API direta do Google (cota gratuita confirmada)."""
+    return bool(o) and (o["id"].endswith(":free") or (o.get("provider_id") == "gemini" and not gratuidade(o)))
+
+
 def gratuidade(o: dict) -> str:
     """"" se esta opção comprovadamente não gera cobrança (ou só usa bônus promocional declarado); senão, o motivo."""
     p = o["provider_id"]
@@ -148,7 +156,7 @@ def gratuidade(o: dict) -> str:
         return "" if o["id"].endswith(":free") else "modelo pago"
     if p == "gemini":
         from providers import gemini
-        if gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", "")) != gemini.TTS_MODEL:
+        if o["id"] == "gemini-tts" and gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", "")) != gemini.TTS_MODEL:
             return "modelo de voz fora da lista gratuita"
         return "" if _sim("GEMINI_SEM_FATURAMENTO") else \
             "confirme que o projeto do Google não tem faturamento (GEMINI_SEM_FATURAMENTO=1)"
@@ -610,9 +618,10 @@ async def _verificar_outros(cookies: dict) -> dict:
             if x[0] == "gemini":
                 from providers import gemini
                 key = chave_de(cookies, "gemini")
-                if key and not gratuidade({"provider_id": "gemini"}):
-                    modelo = await _get(f"{gemini.API}/models/{gemini.TTS_MODEL}", headers={"x-goog-api-key": key})
-                    r["verificado"] = (modelo.get("name") == f"models/{gemini.TTS_MODEL}"
+                nome = GEMINI_TEXTO if mid == "gemini-texto" else gemini.TTS_MODEL
+                if key and not gratuidade({"provider_id": "gemini", "id": mid}):
+                    modelo = await _get(f"{gemini.API}/models/{nome}", headers={"x-goog-api-key": key})
+                    r["verificado"] = (modelo.get("name") == f"models/{nome}"
                                        and "generateContent" in modelo.get("supportedGenerationMethods", []))
                 if not r["verificado"]:
                     r["ativo"], r["erro"] = False, "confira a chave, a cota gratuita e o acesso ao modelo de voz"

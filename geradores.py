@@ -81,6 +81,23 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     return resposta, float(custo or 0), uso.get("cost") is not None
 
 
+async def texto_gemini(key: str, modelo: str, prompt: str, imagem: Optional[Path], temperatura: float) -> str:
+    """Resposta (JSON em texto) da API direta do Google. Sem faturamento no projeto, não há cobrança: acima da cota
+    gratuita o Google recusa (429)."""
+    from providers import gemini
+    partes: list = [{"text": prompt}]
+    if imagem:
+        partes.append({"inline_data": {"mime_type": library.content_type_of(imagem) or "image/png",
+                                       "data": base64.b64encode(imagem.read_bytes()).decode()}})
+    d = await kit.ok_json("Google Gemini", "POST", f"{gemini.API}/models/{modelo}:generateContent",
+                          headers={"x-goog-api-key": key}, json={
+                              "contents": [{"role": "user", "parts": partes}],
+                              "generationConfig": {"temperature": temperatura, "maxOutputTokens": ias.TEXTO_MAX_SAIDA,
+                                                   "responseMimeType": "application/json"}})
+    partes = ((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    return "".join(str(p.get("text") or "") for p in partes if not p.get("thought"))
+
+
 Aviso = Optional[Callable[[dict], None]]
 
 

@@ -315,7 +315,8 @@ class PrimeiroVideoReal(unittest.TestCase):
         v = {"id": "teste-free", "sessao": ""}
         with patch.object(ias, "chave_de", return_value="k"), patch.object(ias, "verificar", falsa_verificacao), \
                 patch.object(geradores, "texto", side_effect=falso_texto):
-            self.assertEqual(asyncio.run(criador.perguntar(v, {}, gemma, "p", "roteiro")), {"ok": True})
+            self.assertEqual(asyncio.run(criador.perguntar(v, {}, gemma, "p", "roteiro")),
+                             {"ok": True, "_modelo": "nvidia/nemotron-3.5-super-vl:free"})   # quem respondeu de fato
         self.assertEqual(usados, ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"])
 
     def test_magic_hour_envia_o_modelo_escolhido_em_480p(self):

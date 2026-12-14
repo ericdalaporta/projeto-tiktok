@@ -71,7 +71,8 @@ CATEGORIAS = {
     "cosmeticos": {
         "nome": "cosméticos e cuidados pessoais",
         "palavras": ("serum", "creme", "hidratante", "shampoo", "condicionador", "maquiagem", "batom", "base ",
-                     "perfume", "protetor solar", "skincare", "mascara capilar", "esmalte", "oleo", "sabonete", "cosmetico"),
+                     "perfume", "protetor solar", "skincare", "mascara capilar", "esmalte", "oleo", "sabonete", "cosmetico",
+                     "conta-gotas", "conta gotas", "pipeta", "locao", "tonico", "balm"),
         "mostrar": "embalagem, rótulo, tampa, aplicador, a rotina em que entra",
         "ganchos": "momento da rotina; detalhe da embalagem; pergunta honesta sobre a rotina",
         "duvidas": "tipo de pele, fragrância, quantidade (só com dados)",
@@ -170,7 +171,7 @@ def classificar(produto: dict) -> str:
     texto = " " + norm(" ".join(str(produto.get(k) or "") for k in ("categoria", "subcategoria", "nome"))) + " "
     melhor, pontos = "geral", 0
     for chave, cat in CATEGORIAS.items():
-        n = sum(1 for p in cat["palavras"] if re.search(r"\b" + re.escape(p.strip()) + r"\b", texto))
+        n = sum(1 for p in cat["palavras"] if re.search(r"\b" + re.escape(p.strip()) + r"(s|es)?\b", texto))
         if n > pontos:
             melhor, pontos = chave, n
     return melhor
@@ -200,7 +201,8 @@ RISCOS = {  # chave: (peso, palavras no que a análise disse, explicação para 
                   "superfície que reflete luz"),
     "textil": (1, ("tecido", "estampa", "listrad", "xadrez", "renda", "malha", "costura", "trico", "croche"),
                "tecido ou estampa"),
-    "detalhes_pequenos": (1, ("pequeno", "miniatura", "detalhe", "fino", "delicad"), "detalhes pequenos"),
+    "detalhes_pequenos": (1, ("pequeno", "miniatura", "detalhe", "fino", "delicad", "fio ", "cabo ", "cordao", "corrente"),
+                          "detalhes pequenos ou fios finos"),
     "corpo": (1, ("vestido no corpo", "no pulso", "no rosto", "no pe ", "usando"), "uso no corpo"),
 }
 
@@ -211,13 +213,24 @@ def risco_visual(produto: dict, medidas: Optional[dict] = None) -> dict:
     cat = CATEGORIAS.get(classificar(produto), GERAL)
     texto = " ".join(str(produto.get(k) or "") for k in ("aparencia", "nome", "categoria", "marca_visivel"))
     texto += " " + " ".join(str(x) for k in ("diferenciais", "caracteristicas") for x in produto.get(k) or [])
-    achados = set(cat["riscos"])
+    # só conta o que há sobre ESTA foto: palavras da descrição, o que a IA apontou com a parte visível que justifica e
+    # as medições locais. Os riscos típicos da categoria são só pista: sozinhos, deixavam todo produto em "alto"
+    # (e pediam "conectores" para um frasco de vidro)
+    achados = set()
     for chave, (_, palavras, _) in RISCOS.items():
         if _tem(texto, palavras):
             achados.add(chave)
+    onde = produto.get("riscos_onde")
     for r in produto.get("riscos_ia") or []:       # o que a análise por IA percebeu na foto
-        if r in RISCOS:
+        if r not in RISCOS:
+            continue
+        if onde is None:                            # análise antiga (sem "onde"): vale se a categoria confirma
+            if r in cat["riscos"]:
+                achados.add(r)
+        elif (onde.get(r) or "").strip():
             achados.add(r)
+    if not achados and not (produto.get("aparencia") or "").strip():
+        achados = set(cat["riscos"])                # nada descrito: a pista da categoria é o que há
     if (produto.get("marca_visivel") or "").strip():
         achados.add("texto")
     m = medidas or {}
@@ -251,9 +264,34 @@ SEGURA = ("The hand holds the product steady with the same face toward the camer
           "only a few degrees, so the light glides across the visible surface; nothing is rotated to unseen sides.")
 
 
-def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "") -> list[dict]:
-    """Câmera e ação compatíveis com o risco: em produto difícil, nada de giros, lados não vistos, instalação ou
-    líquidos inventados. Devolve o que foi mudado (para mostrar à pessoa). Só para roteiros novos."""
+# como o produto aparece na foto (análise): sem mão na foto, a IA de vídeo teria de inventar mãos que pegam o produto
+APRESENTACOES = {"na_mao": "na mão de alguém", "vestido": "vestido ou calçado por uma pessoa",
+                 "pendurado": "pendurado", "sobre_superficie": "apoiado numa superfície", "isolado": "isolado, fundo liso"}
+SEM_MAOS = {"vestido", "pendurado", "sobre_superficie", "isolado"}
+_MAOS = re.compile(r"\bhands?\b[^.;]{0,60}\b(hold\w*|grab\w*|pick\w*|lift\w*|mov\w*|tilt\w*|turn\w*|rotat\w*|coil\w*|"
+                   r"rest\w*|plac\w*|put\w*|push\w*|pull\w*|bring\w*|rais\w*|shak\w*|open\w*|tak\w*)|"
+                   r"\b(picks?|lifts?|grabs?|holds?) (up )?(the|it|them)\b|"
+                   r"\b(points?|pointing|taps?|tapping) (at|to|on)\b|\b(icon|button|on-screen)\b", re.I)
+SO_CAMERA = {
+    "vestido": ("The person keeps wearing the product exactly as in the first frame, with one small natural movement; "
+                "the camera moves slowly closer. No hands grab or take off the product."),
+    "outro": ("The product stays exactly where it is in the first frame; only the camera moves, slowly and smoothly. "
+              "No hands or new objects enter the frame."),
+}
+
+
+def acao_para_apresentacao(movimento: str, apresentacao: str) -> Optional[str]:
+    """Ação segura quando a ação pedida exige mãos que a foto não tem (produto vestido, pendurado, apoiado ou isolado).
+    None se a ação já é compatível."""
+    if apresentacao not in SEM_MAOS or not _MAOS.search(movimento or ""):
+        return None
+    return SO_CAMERA["vestido" if apresentacao == "vestido" else "outro"]
+
+
+def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresentacao: str = "") -> list[dict]:
+    """Câmera e ação compatíveis com o risco e com a foto: em produto difícil, nada de giros, lados não vistos,
+    instalação ou líquidos inventados; sem mão na foto, nada de mãos pegando o produto. Devolve o que foi mudado (para
+    mostrar à pessoa). Só para roteiros novos."""
     mudancas = []
     permitidas = CAMERAS_PERMITIDAS[risco["nivel"]]
     visivel = norm(objetos_visiveis)
@@ -268,9 +306,17 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "") -> list[
             achado = padrao.search(mov)
             if achado and norm(achado.group(0)).split()[0] not in visivel:
                 motivo = motivo or porque
+        if not motivo and (sem_maos := acao_para_apresentacao(mov, apresentacao)):
+            c.setdefault("movimento_original", mov)
+            c["movimento"] = sem_maos
+            mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i,
+                             "descricao": f"Ação da cena {i} sem mãos: na foto o produto está "
+                                          f"{APRESENTACOES[apresentacao]} e a IA teria de inventar mãos."})
+            mov = c["movimento"]
         if motivo:
             c["movimento_original"] = mov
-            c["movimento"] = SEGURA
+            c["movimento"] = SEGURA if apresentacao not in SEM_MAOS else SO_CAMERA[
+                "vestido" if apresentacao == "vestido" else "outro"]
             mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i,
                              "descricao": f"Ação da cena {i} simplificada ({motivo}) para preservar o produto."})
         if permitidas and c.get("camera") not in permitidas:
@@ -283,16 +329,18 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "") -> list[
     return mudancas
 
 
-def direcao_do_clipe(cena: dict, risco: dict, camera_padrao: str, objetos_visiveis: str = "") -> tuple[str, str]:
+def direcao_do_clipe(cena: dict, risco: dict, camera_padrao: str, objetos_visiveis: str = "",
+                     apresentacao: str = "") -> tuple[str, str]:
     """(ação, câmera) que vão no pedido ao modelo de vídeo. As mesmas regras de `ajustar_cenas`, aplicadas na hora do
     pedido (vale também para roteiros escritos antes delas), mais o que a correção pedida exige: "forma" e
     "enquadramento" pedem câmera parada e nenhum giro; "salto", um único avanço lento. Não altera a cena."""
     c = {"tipo": "ia", "movimento": cena.get("movimento") or "", "camera": cena.get("camera") or camera_padrao}
-    ajustar_cenas([c], risco, objetos_visiveis)
+    ajustar_cenas([c], risco, objetos_visiveis, apresentacao)
     correcao = set(cena.get("correcao") or [])
     if correcao & {"forma", "enquadramento"}:
         if _GIRO.search(c["movimento"]):
-            c["movimento"] = SEGURA
+            c["movimento"] = SEGURA if apresentacao not in SEM_MAOS else SO_CAMERA[
+                "vestido" if apresentacao == "vestido" else "outro"]
         c["camera"] = "estavel"
     elif "salto" in correcao and c["camera"] not in ("estavel", "push_in"):
         c["camera"] = "push_in"
@@ -348,6 +396,19 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
     (r"confort|macio|duravel|durabilidade|dura (anos|muito|mais)|resistente|indestrut|impermeavel|a prova d.?agua|"
      r"nao quebra|nao vaza|nao amassa|nao desbota|nao escurece|mantem (gelad|quent)|antiaderente", "grave",
      "benefício não informado"),
+    (r"protege|protecao (contra|da|do|para)|ventila|respiravel|respira melhor|amortec|absorve (o )?impacto|"
+     r"aplicacao (bem |mais )?precisa|dosagem (certa|precisa)", "grave", "benefício não informado"),
+    (r"\b(usa|usar|funciona|serve|conecta|liga)r? (no|na|com|em) (seu |sua |qualquer )?(computador|celular|notebook|pc|"
+     r"iphone|android|tv|televisao|videogame|carro|tablet)", "grave", "compatibilidade ou instalação não informada"),
+    (r"\b(bom|otimo|longo|grande) comprimento|comprimento ideal|cabo longo|fio longo|tamanho ideal|cabe em qualquer",
+     "grave", "medida não informada"),
+    (r"\b(ceramica|porcelana|inox|aco inoxidavel|aluminio|couro|algodao|poliester|silicone|bambu|madeira|titanio|"
+     r"fibra de carbono|linho|seda|vidro temperado|borosilicato)\b", "grave", "material não informado"),
+    (r"bebidas? quentes?|liquidos? quentes?|agua fervente|micro.?ondas|"
+     r"aguenta (o )?(fogo|calor)|vai (ao|no) (fogo|forno|micro.?ondas|freezer|lava.?loucas)|direto (no|na) (fogo|chama|"
+     r"brasa|grelha|fogueira)|suporta (o )?(calor|fogo)|resiste (ao )?(calor|fogo)|pode ir (ao|no)|atoxic|livre de bpa|"
+     r"seguro para (crianca|bebe|alimento)|grau alimenticio|hipoalergenic", "grave",
+     "uso ou segurança não informados (calor, fogo, alimento, crianças)"),
     (r"compativel|serve em (qualquer|todo)|encaixa em (qualquer|todo)|universal|facil de instalar|instala em", "grave",
      "compatibilidade ou instalação não informada"),
     (r"textura|absorve|sensorial|cheiro|fragrancia|perfuma\b|nao deixa (a pele )?oleos", "grave",
@@ -376,6 +437,12 @@ def _corpus(v: dict) -> str:
     if p.get("preco_original"):          # preço riscado no print: falar em desconto é verdade
         partes.append("desconto oferta promocao")
     return " " + norm(" ".join(partes)) + " "
+
+
+def _raizes(trecho: str) -> set:
+    """O começo de cada palavra de uma alegação: "protege" e "protecao contra" têm a mesma raiz. Cada ideia do padrão
+    precisa de apoio próprio nos dados; "proteção contra luz" nos dados não apoia "aplicação precisa"."""
+    return {w[:5] for w in re.findall(r"[a-z0-9]+", trecho)} - _VAZIAS
 
 
 def _limpo(t: str) -> str:
@@ -421,8 +488,10 @@ def conferir_roteiro(v: dict, roteiro: dict, metas: Optional[tuple] = None) -> l
                 itens.append({"tipo": "numero_sem_apoio", "gravidade": "grave", "cena": i,
                               "descricao": f"Cena {i}: \"{m.group(0).strip()}\" não aparece nos dados do produto."})
         for padrao, grav, desc in ALEGACOES:
-            achado = re.search(padrao, t)
-            if achado and not re.search(padrao, fatos):
+            apoio = [_raizes(m.group(0)) for m in re.finditer(padrao, fatos)]
+            achado = next((m for m in re.finditer(padrao, t)
+                           if not any(_raizes(m.group(0)) <= r or r <= _raizes(m.group(0)) for r in apoio)), None)
+            if achado:
                 itens.append({"tipo": "alegacao", "gravidade": grav, "cena": i,
                               "descricao": f"Cena {i}: {desc} (\"{achado.group(0)}\") sem apoio nos dados."})
     if cenas:
