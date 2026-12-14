@@ -193,3 +193,19 @@ dialog td:last-child { text-align: right; white-space: nowrap; }
 .conferencia ul { margin: 6px 0 0; padding-left: 20px; }
 .entendido { display: grid; gap: 4px; margin-top: 8px; }
 .entendido p { margin: 6px 0 0; }
+.estados-cena { list-style: none; padding: 0; margin: 14px auto 0; display: grid; gap: 6px; max-width: 360px; text-align: left; }
+.estados-cena li { padding: 6px 10px; border-radius: 8px; background: #f4f2fb; font-size: 14px; }
+.estados-cena .estado-pronta { background: #e3f6ec; }
+.estados-cena .estado-falhou { background: #fde8e8; }
+.marcar { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.marcar input { margin-top: 3px; }
+.correcoes { display: grid; gap: 6px; padding: 10px; border: 1px dashed #d9d4ee; border-radius: 10px; }
+.versoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.versao { display: grid; gap: 4px; width: 120px; justify-items: start; }
+.versao video { width: 120px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: #111; }
+.versao.atual video { outline: 3px solid #7c4dff; }
+.com-custo > summary { cursor: pointer; }
+.anteriores { display: flex; gap: 12px; flex-wrap: wrap; }
+.anteriores video { width: 150px; aspect-ratio: 9 / 16; border-radius: 10px; background: #111; }
+select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid #d9d4ee; background: #fff; }
+input[type=range] { width: 100%; }

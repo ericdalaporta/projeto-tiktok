@@ -76,7 +76,7 @@ ESTILOS = {
     "cinematico": ("Cinematográfico", "Cinematic product presentation: slow dolly or orbit moves, soft lifestyle lighting, "
                    "shallow depth of field, hero shots of the product."),
 }
-ETAPAS = {"analise": "Entendendo seu produto...", "roteiro": "Criando um gancho...",
+ETAPAS = {"analise": "Entendendo seu produto...", "roteiro": "Criando o conceito, o gancho e o roteiro...",
           "narracao": "Gravando a narração...", "cenas": "Produzindo as cenas...", "montagem": "Finalizando seu vídeo..."}
 CONFIG_PADRAO = {"modo": "economico", "voz": "feminina", "som_ambiente": True, "paralaxe": False}
 
@@ -177,7 +177,37 @@ def novo(print_url: str) -> dict:
             "produto": {"nome": "", "preco": "", "preco_original": "", "caracteristicas": [], "beneficios": [],
                         "categoria": "", "avaliacao": "", "vendidos": "", "observacoes": ""},
             "analise": None, "estilo": "auto", "duracao": 15, "roteiro": None, "narracao": None, "render": None,
-            "job": {}, "gasto": 0.0}
+            "job": {}, "gasto": 0.0, "edicao": {"animacao": "auto"}}
+
+
+# ── edição local (sem IA e sem custo): legenda, volumes e animação da foto ─────────────────
+EDICAO_PADRAO = {"legenda": "padrao", "voz": 1.0, "ambiente": 0.14, "animacao": None}
+ANIMACOES = {"auto": "Automática (escolhe a mais segura para a foto)", "zoom": "Zoom suave",
+             "profundidade": "Profundidade (a câmera passa diante do produto)",
+             "detalhes": "Planos de detalhe da própria foto"}
+LEGENDAS = {"padrao": "Padrão (aprovada)", "dinamica": "Moderna dinâmica", "minima": "Mínima",
+            "contraste": "Alto contraste", "destaque": "Palavra-chave em destaque"}
+
+
+def edicao(v: dict) -> dict:
+    """A edição do vídeo com os valores padrão preenchidos. Vídeo sem edição: animação de antes (opção global)."""
+    return {**EDICAO_PADRAO, **{k: x for k, x in (v.get("edicao") or {}).items() if k in EDICAO_PADRAO}}
+
+
+def validar_edicao(dados: dict) -> dict:
+    """Só valores conhecidos e dentro dos limites; o resto é ignorado."""
+    out = {}
+    if dados.get("legenda") in LEGENDAS:
+        out["legenda"] = dados["legenda"]
+    if dados.get("animacao") in ANIMACOES:
+        out["animacao"] = dados["animacao"]
+    for k, lo, hi in (("voz", 0.5, 1.6), ("ambiente", 0.0, 0.4)):
+        if k in dados:
+            try:
+                out[k] = round(min(hi, max(lo, float(dados[k]))), 2)
+            except (TypeError, ValueError):
+                pass
+    return out
 
 
 # ── ffmpeg ───────────────────────────────────────────────────────────────────────────────
@@ -318,6 +348,7 @@ async def analisar(v: dict, cookies: dict, escolha: dict) -> None:
     opcao = escolha.get("texto")
     if not opcao:
         raise ProviderError("A leitura automática do print não está disponível agora.", 401)
+    await endireitar(v)
     path = library.file_path(v["print"])
     if not path:
         raise ProviderError("O print não está mais na pasta do app. Envie de novo.", 400)
@@ -384,6 +415,7 @@ def _caixa_normal(c: list) -> Optional[dict]:
 
 async def recortar(v: dict) -> None:
     """A foto do produto recortada do print, e o quadro 9:16 com ela sobre um fundo desfocado da própria foto."""
+    await endireitar(v)
     path = library.file_path(v["print"])
     info = await sonda(path)
     iw, ih = info["w"] or 1, info["h"] or 1
@@ -408,6 +440,71 @@ async def recortar(v: dict) -> None:
         v["quadro_base"] = library.save_file(Path(work, "quadro.png").read_bytes(), "image/png", "png")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    await asyncio.to_thread(avaliar_foto, v)
+
+
+FILTRO_EXIF = {2: "hflip", 3: "hflip,vflip", 4: "vflip", 5: "transpose=0", 6: "transpose=1", 7: "transpose=3",
+               8: "transpose=2"}
+_gira_exif: dict = {}
+
+
+async def _ffmpeg_gira_exif() -> bool:
+    """Se este ffmpeg já aplica a orientação EXIF ao ler JPEG (as versões recentes aplicam, as antigas não). Testado
+    uma vez com uma imagem de 4×2 marcada como "girar 90°"."""
+    if "ok" not in _gira_exif:
+        work = tempfile.mkdtemp(prefix="criador-")
+        try:
+            await ff("-f", "lavfi", "-i", "color=red:s=4x2", "-frames:v", "1", "a.jpg", cwd=work)
+            dados = Path(work, "a.jpg").read_bytes()
+            tiff = (b"MM\x00\x2a\x00\x00\x00\x08\x00\x01" + b"\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00"
+                    + b"\x00\x00\x00\x00")
+            app1 = b"\xff\xe1" + (8 + len(tiff)).to_bytes(2, "big") + b"Exif\x00\x00" + tiff
+            Path(work, "b.jpg").write_bytes(dados[:2] + app1 + dados[2:])
+            await ff("-i", "b.jpg", "-frames:v", "1", "b.png", cwd=work)
+            _gira_exif["ok"] = (await sonda(Path(work, "b.png")))["w"] == 2
+        except ProviderError:
+            _gira_exif["ok"] = True
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    return _gira_exif["ok"]
+
+
+async def endireitar(v: dict) -> None:
+    """Foto de celular marcada com orientação EXIF: guarda uma cópia já de pé (PNG, sem EXIF) e mantém o original
+    em "print_original". Sem isso a análise, o recorte e o ffprobe podem ver a foto em posições diferentes."""
+    if v.get("print_original"):
+        return
+    path = library.file_path(v["print"])
+    if not path:
+        return
+    with open(path, "rb") as f:
+        orientacao = visao.orientacao_exif(f.read(1 << 17))
+    if orientacao == 1:
+        return
+    filtro = [] if await _ffmpeg_gira_exif() else ["-vf", FILTRO_EXIF[orientacao]]
+    work = tempfile.mkdtemp(prefix="criador-")
+    try:
+        await ff("-i", str(path), *filtro, "-frames:v", "1", "reto.png", cwd=work)
+        url = library.save_file(Path(work, "reto.png").read_bytes(), "image/png", "png")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    v["print_original"], v["print"] = v["print"], url
+
+
+def avaliar_foto(v: dict) -> None:
+    """Medidas da foto do produto (nitidez, luz, tamanho, reflexos) e avisos para a pessoa. Opcional: sem a camada
+    de visão local, não há avisos."""
+    path = library.file_path(v.get("produto_img") or "")
+    if not path or not visao.disponivel():
+        return
+    try:
+        medidas = visao.avaliar_foto(path)
+    except Exception:                                # noqa: BLE001 (a avaliação nunca impede a criação)
+        log.warning("criador: avaliação da foto indisponível", exc_info=True)
+        return
+    if medidas:
+        avisos = medidas.pop("avisos", [])
+        v["foto"] = {"url": v["produto_img"], "medidas": medidas, "avisos": avisos}
 
 
 # ── 2. roteiro ───────────────────────────────────────────────────────────────────────────
@@ -915,7 +1012,9 @@ def assinatura_cena(v: dict, cena: dict, escolha: dict) -> str:
 
 
 def precisa_clipe(c: dict) -> bool:
-    return c.get("tipo", "ia") == "ia"
+    """Cena de IA que precisa de clipe. "so_foto": a pessoa preferiu a foto do produto nesta cena (sem IA, sem custo);
+    o clipe já feito continua guardado e volta se ela desmarcar."""
+    return c.get("tipo", "ia") == "ia" and not c.get("so_foto")
 
 
 async def quadro_da_cena(v: dict, cena: dict, cookies: dict, escolha: dict) -> str:
@@ -968,8 +1067,17 @@ NEGATIVO = ("text, subtitles, captions, watermark, changed or misspelled logo, m
             "jump cut, blurry")
 
 
+def _estado_cena(v: dict, cena: dict, estado: str) -> None:
+    """Andamento real de cada cena na produção (sem porcentagem inventada): na fila, gerando, salvando, revisando,
+    pronta ou falhou."""
+    job = v.setdefault("job", {})
+    job["cenas"] = {**(job.get("cenas") or {}), cena["id"]: estado}
+    salvar(v)
+
+
 async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
     cena = v["roteiro"]["cenas"][i]
+    _estado_cena(v, cena, "gerando")
     video = escolha.get("video")
     if not video:
         raise ProviderError("A geração de vídeo não está disponível agora.", 401)
@@ -1002,6 +1110,7 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
         if tarefa:
             tarefa["cobrado"] = True
         salvar(v)
+    _estado_cena(v, cena, "salvando")
     url = await keep(saida, "mp4", strict=True)    # falhou? a tarefa continua guardada: baixa depois, sem nova cobrança
     ias.registrar(oid, True)
     info = await sonda(library.file_path(url))
@@ -1012,8 +1121,9 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
     cena.pop("qc", None)
     cena.pop("tarefa", None)
     cena["erro"] = ""
-    salvar(v)
+    _estado_cena(v, cena, "revisando")
     await revisar_cena(v, cena, cookies)           # revisão gratuita; nunca refaz a cena sozinha
+    _estado_cena(v, cena, "pronta")
 
 
 # ── 4b. revisão de qualidade (modelos de visão gratuitos) ─────────────────────────────────
@@ -1240,21 +1350,88 @@ def sem_sobrepor(grupos: list[dict]) -> list[dict]:
     return out
 
 
-def legendas_ass(grupos: list[dict], telas: list[dict], fonte: str) -> str:
+# estilos de legenda. "padrao" é o aprovado (sem mudança); os outros respeitam a área segura do TikTok: botões à
+# direita (MarginR maior) e descrição/música embaixo (MarginV). Cores ASS em &HBBGGRR.
+ESTILOS_LEGENDA = {
+    "padrao": {"fala": "92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,2,70,70,560,1",
+               "tela": "74,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,20,0,8,90,90,250,1",
+               "ativa": "&H00F0FF&", "maiusculas": True, "palavra": True},
+    "dinamica": {"fala": "96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,90,150,620,1",
+                 "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                 "ativa": "&HEEF425&", "maiusculas": True, "palavra": True, "pulo": True},
+    "minima": {"fala": "64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3,1,2,90,150,470,1",
+               "tela": "58,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,3,1,8,90,150,260,1",
+               "ativa": "", "maiusculas": False, "palavra": False},
+    "contraste": {"fala": "84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,3,16,0,2,90,150,600,1",
+                  "tela": "70,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                  "ativa": "&H00E5FF&", "maiusculas": True, "palavra": True},
+    "destaque": {"fala": "90,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,2,90,150,600,1",
+                 "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                 "ativa": "", "maiusculas": True, "palavra": False, "chave": "&H552CFE&"},
+}
+VOLTA = "\\c&HFFFFFF&\\fscx100\\fscy100"     # depois da palavra em destaque: cor e escala do estilo (mantém o tamanho)
+_VAZIAS_LEGENDA = set("para com que uma isso esse essa este esta aqui voce você mais muito como pelo pela seus suas "
+                      "dele dela nosso nossa sobre entre quando onde tudo cada".split())
+
+
+def palavras_chave(v: dict) -> set:
+    """Palavras que merecem destaque na legenda "palavra-chave": nome do produto, textos na tela e o gancho."""
+    rot = v.get("roteiro") or {}
+    fontes = [(v.get("produto") or {}).get("nome") or "", rot.get("gancho") or ""]
+    fontes += [c.get("texto_tela") or "" for c in rot.get("cenas") or []]
+    return {w for w in direcao.norm(" ".join(fontes)).replace("?", " ").split() if len(w) >= 3} - _VAZIAS_LEGENDA
+
+
+def _chave_do_bloco(palavras: list, chaves: set) -> Optional[int]:
+    limpas = [re.sub(r"[^\w]", "", direcao.norm(p)) for p in palavras]
+    for k, w in enumerate(limpas):
+        if w in chaves or any(ch.isdigit() for ch in w):
+            return k
+    candidatas = [(len(w), k) for k, w in enumerate(limpas) if len(w) >= 5 and w not in _VAZIAS_LEGENDA]
+    return max(candidatas)[1] if candidatas else None
+
+
+def _tamanho_que_cabe(palavras: list, estilo: dict) -> Optional[int]:
+    """Fonte menor só se uma palavra sozinha não couber na largura útil (palavra não quebra: seria cortada)."""
+    campos = estilo["fala"].split(",")      # Fontsize, cores (4), Bold..Angle (8), BorderStyle, Outline, Shadow, ...
+    tam, contorno, ml, mr = int(campos[0]), int(campos[14]), int(campos[17]), int(campos[18])
+    fator = 0.64 if estilo["maiusculas"] else 0.54          # largura média de uma letra da Poppins ExtraBold / tamanho
+    maior = max((len(p) for p in palavras), default=0)
+    util = W - ml - mr - 2 * contorno
+    return None if maior * tam * fator <= util else max(40, int(util / (maior * fator)))
+
+
+def legendas_ass(grupos: list[dict], telas: list[dict], fonte: str, estilo: str = "padrao",
+                 chaves: Optional[set] = None) -> str:
+    e = ESTILOS_LEGENDA.get(estilo, ESTILOS_LEGENDA["padrao"])
     linhas = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0",
               "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
               "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
               "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
               "MarginR, MarginV, Encoding",
-              f"Style: Fala,{fonte},92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,2,70,70,560,1",
-              f"Style: Tela,{fonte},74,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,20,0,8,90,90,250,1",
+              f"Style: Fala,{fonte},{e['fala']}", f"Style: Tela,{fonte},{e['tela']}",
               "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
+    caixa = (lambda p: _limpo(p.upper())) if e["maiusculas"] else _limpo
     for g in grupos:
+        tam = _tamanho_que_cabe(g["palavras"], e)
+        antes = f"{{\\fs{tam}}}" if tam else ""
+        if not e["palavra"]:                              # bloco inteiro de uma vez (com ou sem palavra-chave)
+            k = _chave_do_bloco(g["palavras"], chaves or set()) if e.get("chave") else None
+            texto = " ".join((f"{{\\c{e['chave']}\\fscx108\\fscy108}}{caixa(p)}{{{VOLTA}}}" if j == k else caixa(p))
+                             for j, p in enumerate(g["palavras"]))
+            linhas.append(f"Dialogue: 0,{_tempo_ass(g['ini'])},{_tempo_ass(g['fim'])},Fala,,0,0,0,,{antes}{texto}")
+            continue
         for j, (a, b) in enumerate(g["tempos"]):
             fim = g["fim"] if j == len(g["tempos"]) - 1 else b
-            texto = " ".join(("{\\c&H00F0FF&}" + _limpo(p.upper()) + "{\\c&HFFFFFF&}") if k == j else _limpo(p.upper())
-                             for k, p in enumerate(g["palavras"]))
-            linhas.append(f"Dialogue: 0,{_tempo_ass(a)},{_tempo_ass(fim)},Fala,,0,0,0,,{texto}")
+            if e.get("pulo"):
+                ativa = f"{{\\c{e['ativa']}\\fscx100\\fscy100\\t(0,90,\\fscx114\\fscy114)}}"
+            else:
+                ativa = "{\\c" + e["ativa"] + "}"
+            texto = " ".join((ativa + caixa(p) + "{" + VOLTA + "}") if k == j else caixa(p) for k, p in enumerate(g["palavras"]))
+            if estilo == "padrao":                        # exatamente o texto aprovado
+                texto = " ".join(("{\\c&H00F0FF&}" + _limpo(p.upper()) + "{\\c&HFFFFFF&}") if k == j else _limpo(p.upper())
+                                 for k, p in enumerate(g["palavras"]))
+            linhas.append(f"Dialogue: 0,{_tempo_ass(a)},{_tempo_ass(fim)},Fala,,0,0,0,,{antes}{texto}")
     for t in telas:
         linhas.append(f"Dialogue: 1,{_tempo_ass(t['ini'])},{_tempo_ass(t['fim'])},Tela,,0,0,0,,{_limpo(t['texto'])}")
     return "\n".join(linhas) + "\n"
@@ -1272,11 +1449,18 @@ def assinatura_render(v: dict) -> str:
     tempos, textos na tela e som ambiente. Mudar qualquer um deixa o vídeo "desatualizado"."""
     cenas = v["roteiro"]["cenas"] if v.get("roteiro") else []
     narr = v.get("narracao") or {}
-    return _assina([(c.get("narracao"), c.get("tipo"), (c.get("clipe") or {}).get("url"),
+    return _assina([(c.get("narracao"), "so_foto" if c.get("so_foto") else c.get("tipo"), (c.get("clipe") or {}).get("url"),
                      (c.get("imagem") or {}).get("url"), c.get("texto_tela")) for c in cenas],
                    narr.get("url"), narr.get("limites"), (v.get("roteiro") or {}).get("gancho"),
-                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"],
-                   *(["paralaxe"] if config()["paralaxe"] else []))   # sem a opção, vídeos antigos seguem atuais
+                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"], *_assinatura_edicao(v))
+
+
+def _assinatura_edicao(v: dict) -> list:
+    """O que a edição muda na montagem. Sem edição (vídeos antigos), só a opção global de paralaxe, como antes."""
+    e = v.get("edicao") or {}
+    extra = ["paralaxe"] if e.get("animacao") is None and config()["paralaxe"] else []
+    return extra + [f"{k}={e[k]}" for k in sorted(e) if k in EDICAO_PADRAO and e[k] is not None
+                    and e[k] != EDICAO_PADRAO[k]]
 
 
 SAIDA_SEG = ("-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-r", str(FPS), "-pix_fmt", "yuv420p",
@@ -1306,16 +1490,105 @@ def _paralaxe(foto: Path, n: int, k: int, destino: Path) -> bool:
     return ok and destino.is_file()
 
 
-async def foto_em_movimento(foto: Path, segundos: float, k: int, work: str, nome: str) -> str:
-    """Um trecho de vídeo com a foto do produto em movimento (zoom/panorâmica), sem custo de IA. Com a opção
-    "paralaxe", a câmera se move diante da foto com profundidade; se o modelo faltar, volta ao zoom de sempre."""
+def _detalhe_da_foto(v: dict) -> Optional[list]:
+    """Janela do plano de detalhe na foto original do produto (só onde está o produto). None quando a foto é pequena
+    demais para aproximar sem borrar ou quando a janela não é bem menor que a foto."""
+    path = library.file_path(v.get("produto_img") or "")
+    if not path:
+        return None
+    img = visao.ler(path)
+    if img is None:
+        return None
+    m = visao.mascara(visao._reduzir(img, 720))
+    if m is not None:
+        m = visao.cv2.resize(m, (img.shape[1], img.shape[0]))
+    janela = visao.regiao_de_detalhe(img, fracao=0.55, m=m)
+    if not janela:
+        return None
+    x0, y0, x1, y1 = janela
+    if x1 - x0 < 400 or (x1 - x0) * (y1 - y0) > 0.7 * img.shape[0] * img.shape[1]:
+        return None
+    return [x0, y0, x0 + (x1 - x0) // 2 * 2, y0 + (y1 - y0) // 2 * 2]
+
+
+def _medida_da_foto(v: dict, chave: str, origem: str, calcular):
+    """Medida guardada da foto, refeita só quando a foto muda (o mesmo arquivo dá sempre o mesmo resultado)."""
+    foto = v.setdefault("foto", {})
+    guardada = foto.get(chave)
+    if isinstance(guardada, dict) and guardada.get("de") == v.get(origem):
+        return guardada.get("valor")
+    try:
+        valor = calcular()
+    except Exception:                                  # noqa: BLE001 (a camada local é opcional)
+        log.warning("criador: %s indisponível", chave, exc_info=True)
+        return None
+    foto[chave] = {"de": v.get(origem), "valor": valor}
+    return valor
+
+
+def plano_animacao(v: dict) -> dict:
+    """Que movimento cada trecho com a foto do produto usa. "auto" é conservador: profundidade só quando o produto
+    se separa bem do fundo, planos de detalhe só com resolução suficiente, e o zoom de sempre como base. Qualquer
+    falha na hora volta ao zoom."""
+    modo = edicao(v)["animacao"]
+    if modo is None:
+        return {"modos": [None]}                       # vídeo antigo: o comportamento de antes
+    if modo == "zoom" or not visao.disponivel():
+        return {"modos": ["zoom"]}
+    modos, info = [], {}
+    if modo in ("auto", "profundidade"):
+        quadro = library.file_path(v.get("quadro_base") or "")
+        sep = _medida_da_foto(v, "separacao", "quadro_base",
+                              lambda: visao.separacao(visao.ler(quadro))) if quadro else None
+        if modo == "profundidade" or (sep and sep.get("boa")):
+            modos.append("profundidade")
+    if modo in ("auto", "detalhes"):
+        janela = _medida_da_foto(v, "detalhe", "produto_img", lambda: _detalhe_da_foto(v))
+        if janela:
+            modos.append("detalhes")
+            info = {"janela": janela, "foto_detalhe": library.file_path(v["produto_img"])}
+    if modo == "auto" or not modos:
+        modos.append("zoom")
+    return {"modos": modos, **info}
+
+
+async def foto_em_detalhe(foto: Path, janela: list, segundos: float, k: int, work: str, nome: str) -> str:
+    """Plano de detalhe tirado da própria foto (sem gerar nada): recorte onde o produto tem mais detalhe e uma
+    aproximação lenta. Fiel por construção."""
     n = max(2, int(round(segundos * FPS)))
-    if config()["paralaxe"] and visao.disponivel():
+    x0, y0, x1, y1 = janela
+    z = ("1+0.10*on/{n}" if k % 2 == 0 else "1.10-0.10*on/{n}").format(n=n)
+    vf = (f"crop={x1 - x0}:{y1 - y0}:{x0}:{y0},scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase:flags=lanczos,"
+          f"crop={W * 2}:{H * 2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={n}:s={W}x{H}:fps={FPS},"
+          f"setsar=1,format=yuv420p")
+    await ff("-i", str(foto), "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-map", "0:v", "-map", "1:a",
+             "-vf", vf, "-frames:v", str(n), "-t", f"{n / FPS:.3f}", *SAIDA_SEG, nome, cwd=work)
+    return nome
+
+
+async def foto_em_movimento(foto: Path, segundos: float, k: int, work: str, nome: str, modo: Optional[str] = None,
+                            animacao: Optional[dict] = None) -> str:
+    """Um trecho de vídeo com a foto do produto em movimento, sem custo de IA: zoom/panorâmica (o de sempre),
+    profundidade (a câmera se move diante da foto) ou plano de detalhe. `modo` None segue a opção global de
+    paralaxe (vídeos antigos). Se a profundidade ou o detalhe falharem, volta ao zoom."""
+    n = max(2, int(round(segundos * FPS)))
+    registro = (animacao or {}).get("usados")
+    registro = registro if isinstance(registro, list) else []
+    if (modo == "profundidade" or (modo is None and config()["paralaxe"])) and visao.disponivel():
         try:
             if await asyncio.to_thread(_paralaxe, foto, n, k, Path(work, nome)):
+                registro.append("profundidade")
                 return nome
         except Exception:                          # noqa: BLE001 (a montagem nunca depende da camada opcional)
             log.warning("criador: paralaxe indisponível, usando o zoom", exc_info=True)
+    if modo == "detalhes" and animacao and animacao.get("janela"):
+        try:
+            nome = await foto_em_detalhe(animacao["foto_detalhe"], animacao["janela"], segundos, k, work, nome)
+            registro.append("detalhes")
+            return nome
+        except (ProviderError, OSError):
+            log.warning("criador: plano de detalhe falhou, usando o zoom", exc_info=True)
+    registro.append("zoom")
     z = MOVIMENTOS[k % len(MOVIMENTOS)].format(n=n)
     y = {2: f"(ih-ih/zoom)*on/{n}", 4: f"(ih-ih/zoom)*(1-on/{n})"}.get(k % len(MOVIMENTOS), "ih/2-(ih/zoom/2)")
     vf = (f"scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase,crop={W * 2}:{H * 2},"
@@ -1336,7 +1609,16 @@ async def montar(v: dict) -> None:
     if faltando:
         raise ProviderError("Faltam as cenas " + ", ".join(faltando) + ".", 400)
     limites = narr["limites"]
-    ambiente = config()["som_ambiente"]
+    ed = edicao(v)
+    ambiente = config()["som_ambiente"] and ed["ambiente"] > 0
+    animacao = await asyncio.to_thread(plano_animacao, v)
+    usados: list = []        # movimento que cada trecho com a foto usou de fato (fica registrado na montagem)
+    animacao["usados"] = usados
+    pedidos = [0]
+
+    def modo_da_foto(preferido: Optional[str] = None) -> Optional[str]:
+        pedidos[0] += 1
+        return preferido if preferido in animacao["modos"] else animacao["modos"][(pedidos[0] - 1) % len(animacao["modos"])]
     work = tempfile.mkdtemp(prefix="criador-")
     try:
         segs, grupos, telas = [], [], []
@@ -1358,7 +1640,7 @@ async def montar(v: dict) -> None:
                 vf = (f"setpts={lento:.4f}*PTS,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},"
                       f"tpad=stop_mode=clone:stop_duration={pad + 0.1:.3f},setsar=1,format=yuv420p")
                 if ambiente and c["clipe"].get("audio"):
-                    ain, af = [], f"atempo={1 / lento:.4f},volume=0.14,aresample=44100,aformat=channel_layouts=stereo,apad"
+                    ain, af = [], f"atempo={1 / lento:.4f},volume={ed['ambiente']:g},aresample=44100,aformat=channel_layouts=stereo,apad"
                     amap = "0:a:0"
                 else:
                     ain, af, amap = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"], "anull", "1:a:0"
@@ -1368,9 +1650,11 @@ async def montar(v: dict) -> None:
                 partes.append(nome)
                 if sobra > 0.35:                 # o resto da cena: corte para a foto do produto em movimento
                     partes.append(await foto_em_movimento(library.file_path(v["quadro_base"]),
-                                                          sobra, i + 1, work, f"s{i:02d}b.mp4"))
+                                                          sobra, i + 1, work, f"s{i:02d}b.mp4", modo_da_foto(), animacao))
             else:
-                partes.append(await foto_em_movimento(foto, alvo, i, work, f"s{i:02d}.mp4"))
+                preferido = "detalhes" if c.get("so_foto") else None     # no lugar de um clipe: o detalhe real
+                partes.append(await foto_em_movimento(foto, alvo, i, work, f"s{i:02d}.mp4", modo_da_foto(preferido),
+                                                      animacao))
             segs += partes
             n_palavras = len(c["narracao"].split())
             fatia = inicios[k_palavra:k_palavra + n_palavras] if inicios else None
@@ -1384,12 +1668,13 @@ async def montar(v: dict) -> None:
         Path(work, "lista.txt").write_text("".join(f"file '{s}'\n" for s in segs), "utf-8")
         await ff("-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy", "juntas.mp4", cwd=work)
         fonte = "Poppins ExtraBold" if (FONTES / "Poppins-ExtraBold.ttf").is_file() else "Arial"
-        Path(work, "legendas.ass").write_text(legendas_ass(grupos, telas, fonte), "utf-8")
+        Path(work, "legendas.ass").write_text(legendas_ass(grupos, telas, fonte, ed["legenda"], palavras_chave(v)), "utf-8")
         if FONTES.is_dir():
             shutil.copytree(FONTES, Path(work, "fontes"))
         filtro = "subtitles=legendas.ass:fontsdir=fontes" if FONTES.is_dir() else "subtitles=legendas.ass"
+        volume_voz = f",volume={ed['voz']:g}" if ed["voz"] != 1.0 else ""      # padrão: o mesmo comando de antes
         await ff("-i", "juntas.mp4", "-i", str(library.file_path(narr["url"])), "-filter_complex",
-                 f"[0:v]{filtro}[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,apad[voz];"
+                 f"[0:v]{filtro}[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,apad{volume_voz}[voz];"
                  f"[0:a][voz]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
                  "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-profile:v", "high",
                  "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4", cwd=work)
@@ -1399,8 +1684,13 @@ async def montar(v: dict) -> None:
         capa = library.save_file(Path(work, "capa.jpg").read_bytes(), "image/jpeg", "jpg")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    anterior = v.get("render")
+    if anterior and anterior.get("url") and anterior["url"] != url:      # a montagem anterior fica para comparar
+        v["montagens_anteriores"] = ([{k: anterior.get(k) for k in ("url", "capa", "dur", "em", "edicao")}]
+                                     + (v.get("montagens_anteriores") or []))[:ANTERIORES]
     v["render"] = {"url": url, "capa": capa, "dur": round(info["dur"], 2), "w": info["w"], "h": info["h"],
-                   "srt": srt(grupos), "sig": assinatura_render(v), "em": int(time.time())}
+                   "srt": srt(grupos), "sig": assinatura_render(v), "em": int(time.time()),
+                   "edicao": {**edicao(v), "animacoes": usados}}
 
 
 # ── plano e custo ────────────────────────────────────────────────────────────────────────
@@ -1577,7 +1867,8 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
         else:
             pedidas = {i["cena"] for i in itens if i["etapa"] == "cena"}
             if pedidas:
-                _job(v, etapa="cenas", mensagem=ETAPAS["cenas"])
+                _job(v, etapa="cenas", mensagem=ETAPAS["cenas"],
+                     cenas={c["id"]: "na fila" for c in v["roteiro"]["cenas"] if c["id"] in pedidas})
                 erros: list[str] = []
 
                 async def uma(i: int, c: dict) -> None:
@@ -1589,6 +1880,7 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
                         except ProviderError as exc:
                             c["erro"] = exc.message
                             erros.append(f"Cena {i + 1}: {exc.message}")
+                            _estado_cena(v, c, "falhou")
                         salvar(v)
                 # espera TODAS as cenas (nenhuma reserva é solta enquanto outra ainda roda)
                 resultados = await asyncio.gather(*(uma(i, c) for i, c in enumerate(v["roteiro"]["cenas"])
@@ -1636,11 +1928,19 @@ def _ocupado(v: dict) -> bool:
     return v["id"] in _dono or v["id"] in _running
 
 
+def _cena_publica(c: dict) -> dict:
+    out = {k: x for k, x in c.items() if k != "tarefa"}
+    qc = c.get("qc") if (c.get("qc") or {}).get("sig") == (c.get("clipe") or {}).get("sig") else None
+    out["veredito"] = direcao.veredito(qc)
+    out["recomendacoes"] = direcao.recomendacoes(qc)
+    out["anteriores"] = [{**a, "veredito": direcao.veredito(a.get("qc"))} for a in c.get("anteriores") or []]
+    return out
+
+
 def publico(v: dict) -> dict:
     out = {k: x for k, x in v.items() if k != "sessao" and not (k == "gasto" and _visitante())}
     if (v.get("roteiro") or {}).get("cenas"):          # ids e endereços das tarefas nos provedores ficam no servidor
-        out["roteiro"] = {**v["roteiro"], "cenas": [{k: x for k, x in c.items() if k != "tarefa"}
-                                                    for c in v["roteiro"]["cenas"]]}
+        out["roteiro"] = {**v["roteiro"], "cenas": [_cena_publica(c) for c in v["roteiro"]["cenas"]]}
     out["job"] = {**(v.get("job") or {}), "rodando": v["id"] in _running}
     narr = v.get("narracao") or {}
     out["narracao_atual"] = bool(narr and v.get("roteiro") and narr.get("sig") == assinatura_narracao(v))
@@ -1700,6 +2000,7 @@ async def estado(request: Request):
         if admin:
             web["limite_dia"], web["gasto_site"] = hospedagem.LIMITE_DIA, hospedagem.gastos("")["site"]
     out = {"config": cfg, "estilos": {k: n for k, (n, _) in ESTILOS.items()}, "duracoes": list(ias.CENAS),
+           "legendas": LEGENDAS, "animacoes": ANIMACOES,
            "modos": modos, "finalidades": ias.FINALIDADES, "ffmpeg": ffmpeg_ok(), "web": web,
            "saldo": creditos.saldo(hospedagem.sessao.get() or "local"),
            "cobranca": {"credito_brl": creditos.CREDITO_BRL} if _visitante() else
@@ -1996,6 +2297,8 @@ async def editar(request: Request, vid: str):
         v["info"] = str(body.get("info") or "").strip()[:1500]
     if body.get("voz") in ("feminina", "masculina"):
         v["voz"] = body["voz"]
+    if isinstance(body.get("edicao"), dict):           # mudanças só de montagem: sem IA e sem custo
+        v["edicao"] = {**(v.get("edicao") or {}), **validar_edicao(body["edicao"])}
     if body.get("estilo") in ESTILOS:
         v["estilo"] = body["estilo"]
     if body.get("duracao") in ias.CENAS and body["duracao"] != v["duracao"]:
@@ -2032,6 +2335,17 @@ async def editar(request: Request, vid: str):
                         alvo[campo] = str(c[campo] or "").strip()[:limite]
                 if c.get("quadro") in ("produto", "cena"):
                     alvo["quadro"] = c["quadro"]
+                if "so_foto" in c:                     # local: a montagem usa a foto; nada é gerado nem apagado
+                    if c["so_foto"]:
+                        alvo["so_foto"] = True
+                    else:
+                        alvo.pop("so_foto", None)
+                if isinstance(c.get("correcao"), list):  # vale ao refazer a cena (com custo e confirmação)
+                    corr = [k for k in dict.fromkeys(c["correcao"]) if k in direcao.CORRECOES][:5]
+                    if corr:
+                        alvo["correcao"] = corr
+                    else:
+                        alvo.pop("correcao", None)
         marcar_ia(v)                       # a edição não passa do número de cenas pagas (e cenas criadas) do modo
     salvar(v)
     return publico(v)
@@ -2192,6 +2506,56 @@ async def _gerar(request: Request, v: dict):
         _soltar(vid)
         raise
     return publico(v)
+
+
+def _sem_clipe(v: dict) -> list[str]:
+    return [str(i + 1) for i, c in enumerate((v.get("roteiro") or {}).get("cenas") or [])
+            if precisa_clipe(c) and not (c.get("clipe") and library.file_path(c["clipe"]["url"]))]
+
+
+@router.post(API + "/videos/{vid}/montar")
+async def montar_local(vid: str):
+    """Monta de novo só com o que já existe (clipes, fotos, narração): estilo de legenda, volumes, animação da foto,
+    textos na tela ou versão escolhida de uma cena. Não chama nenhuma IA e não cobra nada. Uma cena cujo pedido à IA
+    mudou continua com o clipe atual até a pessoa decidir gerar de novo (com custo, em /gerar)."""
+    v = carregar(vid)
+    if not v.get("roteiro") or not publico(v)["aprovada"]:
+        return error(409, "Ouça e aprove a narração antes de montar o vídeo.")
+    if faltando := _sem_clipe(v):
+        return error(409, "Faltam as cenas " + ", ".join(faltando) + ". Gere essas cenas antes de montar.")
+    _ocupar(v)
+    iniciado = False
+    try:
+        hospedagem.reservar(vid, 0)
+        try:
+            v["job"] = {"rodando": True, "fase": "video", "etapa": "montagem", "mensagem": ETAPAS["montagem"],
+                        "erro": "", "local": True, "inicio": int(time.time())}
+            salvar(v)
+            _iniciar(vid, _montagem_local(vid))
+            iniciado = True
+        finally:
+            if not iniciado:
+                hospedagem.liberar(vid)
+        return publico(v)
+    finally:
+        if not iniciado:
+            _dono.pop(vid, None)
+
+
+async def _montagem_local(vid: str) -> None:
+    v = carregar(vid)
+    try:
+        await montar(v)
+        _job(v, rodando=False, etapa="pronto", mensagem="")
+    except ProviderError as exc:
+        _job(v, rodando=False, erro=exc.message, mensagem="")
+    except Exception:                                # noqa: BLE001 (nunca fica "montando" para sempre)
+        log.exception("criador: falha inesperada na montagem local")
+        _job(v, rodando=False, erro="Erro inesperado ao montar. Tente de novo.", mensagem="")
+    finally:
+        _running.pop(vid, None)
+        _dono.pop(vid, None)
+        hospedagem.liberar(vid)
 
 
 @router.post(API + "/videos/{vid}/revisar")

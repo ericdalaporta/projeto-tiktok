@@ -156,7 +156,7 @@ async function mostrar() {
 // Etapas: 1 Produto (print + informações) → 2 Roteiro (a IA sugere; editar ou gerar outro) → 3 Narração (ouvir e aprovar)
 // → 4 Vídeo (cenas e montagem) → resultado.
 const PASSOS = ["Produto", "Roteiro", "Narração", "Vídeo"];
-const FRASES = { analise: "Entendendo seu produto...", roteiro: "Criando um gancho...", narracao: "Gravando a narração...",
+const FRASES = { analise: "Entendendo seu produto...", roteiro: "Criando o conceito e o roteiro...", narracao: "Gravando a narração...",
   cenas: "Produzindo as cenas...", montagem: "Finalizando seu vídeo..." };
 
 function passos(atual) {
@@ -525,16 +525,22 @@ function confirmarCusto(p) {
   });
 }
 
+const ESTADO_CENA = { "na fila": "na fila", gerando: "gerando com IA", salvando: "salvando o clipe", revisando: "revisando a qualidade (grátis)", pronta: "pronta", falhou: "falhou" };
+
 function telaProgresso() {
   const v = S.video, j = v.job || {};
-  const ordem = ["cenas", "montagem"];
+  const ordem = j.local ? ["montagem"] : ["cenas", "montagem"];
   const atual = ordem.indexOf(j.etapa);
-  tela.replaceChildren(...cabecalho(3, "Produzindo o seu vídeo."), h("div", { class: "cartao progresso" },
+  const cenas = j.cenas || {};
+  const lista = Object.keys(cenas).length && !j.local ? h("ul", { class: "estados-cena" }, (v.roteiro.cenas || []).filter((c) => cenas[c.id]).map((c) =>
+    h("li", { class: "estado-" + cenas[c.id].replace(/\s/g, "-") }, `Cena ${v.roteiro.cenas.indexOf(c) + 1}: ${ESTADO_CENA[cenas[c.id]] || cenas[c.id]}`))) : "";
+  tela.replaceChildren(...cabecalho(3, j.local ? "Montando de novo no app, sem IA e sem custo." : "Produzindo o seu vídeo."), h("div", { class: "cartao progresso" },
     h("div", { class: "girar" }),
     h("p", { class: "frase", "aria-live": "polite" }, j.mensagem || FRASES[j.etapa] || "Preparando..."),
-    h("p", { class: "custo" }, "Pode levar alguns minutos. Você pode deixar esta página aberta e voltar depois."),
+    h("p", { class: "custo" }, j.local ? "Usa os clipes, a foto e a narração que já existem." : "Pode levar alguns minutos. Você pode deixar esta página aberta e voltar depois."),
     h("ol", { class: "passos" }, ordem.map((et, i) => h("li", { class: i < atual ? "feito" : i === atual ? "agora" : "" }, FRASES[et].replace("...", "")))),
-    h("div", { class: "linha-botoes", style: "justify-content:center;margin-top:24px" },
+    lista,
+    j.local ? "" : h("div", { class: "linha-botoes", style: "justify-content:center;margin-top:24px" },
       h("button", { class: "botao", onclick: async () => { await api(`/api/v/videos/${v.id}/parar`, { method: "POST" }); avisar("Parando depois da etapa atual..."); } }, "Parar"))));
   acompanhar();
 }
@@ -551,7 +557,7 @@ function acompanhar() {
       if (!S.video || S.video.id !== id) return;
       S.video = novo;
       const j = novo.job || {};
-      if (j.rodando !== antes.rodando || j.etapa !== antes.etapa) {
+      if (j.rodando !== antes.rodando || j.etapa !== antes.etapa || JSON.stringify(j.cenas || {}) !== JSON.stringify(antes.cenas || {})) {
         if (!j.rodando && j.erro) avisar(traduz(j.erro));
         telaCriar();
       } else if (j.rodando) acompanhar();
@@ -584,75 +590,149 @@ function telaResultado() {
           h("div", { class: "linha-botoes", style: "margin-top:10px" },
             h("button", { class: "botao pequeno", onclick: () => navigator.clipboard.writeText(post).then(() => avisar("Texto copiado.")) }, "Copiar texto"),
             h("a", { class: "botao pequeno", href: "/criar", "data-link": true, onclick: () => { S.video = null; } }, "Criar outro vídeo"))),
-        h("div", { class: "cartao" }, h("h3", {}, "Ajustar"),
-          h("p", { class: "custo" }, "Mude o texto na tela ou refaça uma cena. Para mudar a fala, volte ao roteiro e grave a narração de novo."),
-          h("label", { class: "campo" }, "Texto na tela do começo (gancho)", h("input", { type: "text", id: "gancho", value: rot.gancho || "" })),
-          h("div", { class: "cenas", style: "margin-top:12px" }, rot.cenas.map((c, i) => cenaEditavel(v, c, i))),
-          h("div", { class: "linha-botoes", style: "margin-top:14px" },
-            h("button", { class: "botao", onclick: () => salvarTextos(true) }, "Salvar textos e atualizar"),
-            h("button", { class: "botao", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro e à narração"),
-            h("button", { class: "botao perigo", onclick: () => apagar(v) }, "Excluir vídeo"))))));
+        edicaoLocal(v),
+        anterioresDaMontagem(v),
+        h("div", { class: "linha-botoes" },
+          h("button", { class: "botao", onclick: () => { S.editar = true; telaCriar(); } }, "Voltar ao roteiro e à narração"),
+          h("button", { class: "botao perigo", onclick: () => apagar(v) }, "Excluir vídeo")))));
+}
+
+const segundosDaCena = (v, i) => { const l = (v.narracao && v.narracao.limites || [])[i]; return l ? (l.fim - l.ini) : null; };
+const fmt1 = (x) => Number(x).toFixed(1).replace(".", ",");
+
+// mudanças que o app aplica sozinho, sem IA e sem custo (legenda, volumes, movimento da foto, textos, versão da cena)
+function edicaoLocal(v) {
+  const rot = v.roteiro, e = { legenda: "padrao", voz: 1, ambiente: 0.14, animacao: null, ...(v.edicao || {}) };
+  const opcoes = (nome, mapa, atual) => h("select", { name: nome }, Object.entries(mapa).map(([k, n]) => h("option", { value: k, selected: k === atual }, n)));
+  const faixa = (nome, min, max, passo, valor, rotulo) => { const saida = h("output", {}, rotulo(valor));
+    return h("label", { class: "campo" }, h("span", {}, nome.texto, " ", saida),
+      h("input", { type: "range", name: nome.campo, min, max, step: passo, value: valor, oninput: (ev) => { saida.textContent = rotulo(Number(ev.target.value)); } })); };
+  return h("div", { class: "cartao", id: "edicao" }, h("h3", {}, "Edição no app ", h("span", { class: "etiqueta cota" }, "sem custo")),
+    h("p", { class: "custo" }, "Estas mudanças só montam o vídeo de novo com o que já existe: nenhuma IA é chamada e nada é cobrado."),
+    h("div", { class: "grade2" },
+      h("label", { class: "campo" }, "Estilo da legenda", opcoes("legenda", S.estado.legendas || { padrao: "Padrão" }, e.legenda)),
+      h("label", { class: "campo" }, "Movimento da foto do produto", opcoes("animacao", S.estado.animacoes || { zoom: "Zoom" }, e.animacao || "zoom"))),
+    h("div", { class: "grade2" },
+      faixa({ texto: "Volume da voz", campo: "voz" }, 0.5, 1.6, 0.05, e.voz, (x) => Math.round(x * 100) + "%"),
+      faixa({ texto: "Som ambiente dos clipes", campo: "ambiente" }, 0, 0.4, 0.02, e.ambiente, (x) => x ? Math.round(x / 0.14 * 100) + "% do padrão" : "desligado")),
+    h("label", { class: "campo" }, "Texto na tela do começo (gancho)", h("input", { type: "text", id: "gancho", value: rot.gancho || "", maxlength: 60 })),
+    h("div", { class: "cenas", style: "margin-top:12px" }, rot.cenas.map((c, i) => cenaEditavel(v, c, i))),
+    h("div", { class: "linha-botoes", style: "margin-top:14px" },
+      h("button", { class: "botao principal", onclick: () => salvarTextos(true) }, "Aplicar no vídeo (sem custo)"),
+      h("button", { class: "botao", onclick: () => salvarTextos(false) }, "Só salvar")));
+}
+
+function anterioresDaMontagem(v) {
+  const lista = v.montagens_anteriores || [];
+  if (!lista.length) return "";
+  return h("details", { class: "cartao" }, h("summary", {}, `Montagens anteriores (${lista.length})`),
+    h("p", { class: "custo" }, "Para comparar. Os arquivos continuam guardados; nenhuma foi apagada."),
+    h("div", { class: "anteriores" }, lista.map((m) => h("div", {},
+      h("video", { src: m.url, controls: true, preload: "none", playsinline: true, poster: m.capa || "" }),
+      h("div", { class: "custo" }, `${fmt1(m.dur)} s` + (m.edicao ? ` · legenda ${(S.estado.legendas || {})[m.edicao.legenda] || m.edicao.legenda}` : ""))))));
+}
+
+function tipoDaCena(c) {
+  if (c.so_foto) return "foto do produto (no lugar do clipe de IA)";
+  if (c.clipe && c.clipe.arquivo) return "seu arquivo";
+  return c.tipo === "ia" ? "clipe de IA" : "foto do produto em movimento";
 }
 
 function cenaEditavel(v, c, i) {
-  const midia = c.clipe ? h("video", { src: c.clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() })
+  const usaClipe = c.clipe && !c.so_foto;
+  const midia = usaClipe ? h("video", { src: c.clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() })
     : h("img", { src: (c.imagem && c.imagem.url) || v.quadro_base, alt: "" });
+  const dur = segundosDaCena(v, i);
+  const ia = c.tipo === "ia" && !(c.clipe && c.clipe.arquivo);
   return h("div", { class: "cena", "data-cena": c.id }, midia,
     h("div", { class: "dados", style: "gap:8px" },
-      h("div", { class: "num" }, `Cena ${i + 1}`),
+      h("div", { class: "num" }, `Cena ${i + 1}` + (dur ? ` · ${fmt1(dur)} s` : "") + ` · ${tipoDaCena(c)}`),
       h("p", { style: "margin:0" }, "“" + c.narracao + "”"),
-      h("label", { class: "campo" }, "Texto na tela", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "" })),
-      h("details", {}, h("summary", { class: "custo" }, "O que acontece na cena (para a IA)"), h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
+      h("label", { class: "campo" }, "Texto na tela", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "", maxlength: 60 })),
+      ia && c.clipe ? h("label", { class: "marcar" }, h("input", { type: "checkbox", name: "so_foto", checked: !!c.so_foto }),
+        " Usar a foto do produto nesta cena (sem IA; o clipe continua guardado)") : "",
       c.erro ? h("div", { class: "msg erro" }, traduz(c.erro)) : "",
       revisao(c),
       versoes(v, c),
-      h("div", { class: "linha-botoes" },
-        h("button", { class: "botao pequeno", onclick: async () => { await salvarTextos(false); gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena"),
-        h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
+      ia && !c.so_foto ? h("details", { class: "com-custo" }, h("summary", { class: "custo" }, "Gerar de novo com IA (com custo)"),
+        h("label", { class: "campo" }, "Pedido à IA de vídeo (vale só ao gerar de novo)", h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
+        h("div", { class: "linha-botoes" },
+          h("button", { class: "botao pequeno", onclick: async () => { if (await salvarTextos(false)) gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena (mostra o custo antes)"),
+          h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo")))
+        : h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
 }
 
-// parecer da revisão automática (gratuita) do clipe atual da cena; refazer continua sendo decisão da pessoa
+const VEREDITO = { provavel_defeito: "erro", incerto: "atencao", variacao_legitima: "ok", sem_defeito: "ok" };
+
+// parecer do clipe atual: conclusão (sem nota única), evidências e correções sugeridas; refazer é decisão da pessoa
 function revisao(c) {
   const q = c.qc;
-  if (!q || !c.clipe || q.sig !== c.clipe.sig) return "";
+  if (!q || !c.clipe || q.sig !== c.clipe.sig || c.so_foto) return "";
   const partes = [];
-  if (q.estado === "feita") {
-    const lista = (q.problemas || []).map((x) => x.descricao).join("; ");
-    partes.push(q.ok ? h("p", { class: "custo", style: "margin:0" }, `Revisão por IA: produto fiel à foto (nota ${q.nota}/10)${lista ? ". Detalhes: " + lista : "."}`)
-      : h("div", { class: "msg erro" }, `Revisão por IA (nota ${q.nota}/10): ${lista || q.resumo || "possível problema no produto"}. Vale refazer esta cena.`));
-  }
-  const l = q.local;                                   // medição no próprio computador (sem custo): sinais objetivos
+  if (c.veredito) partes.push(h("div", { class: "msg " + (VEREDITO[c.veredito.chave] ?? "") }, c.veredito.texto + "."));
+  const evid = [];
+  if (q.estado === "feita") evid.push(h("li", {}, `Revisão por IA (nota ${q.nota}/10): ` + ([...new Set((q.problemas || []).map((x) => x.descricao))].join("; ") || "nada a apontar")));
+  const l = q.local;
   if (l && l.estado === "feita") {
-    const sinais = (l.sinais || []).map((x) => x.descricao + (x.quadros ? ` (quadro ${x.quadros.join(", ")})` : "")).join("; ");
-    partes.push(h("p", { class: "custo", style: "margin:0" }, sinais ? `Medição local: ${sinais}.` : "Medição local: nada fora do normal."));
-    if (l.acordo === "divergem") partes.push(h("div", { class: "msg atencao" }, "A revisão por IA e a medição local não concordam. Assista à cena antes de usar."));
-    if (l.acordo === "incerto") partes.push(h("div", { class: "msg atencao" }, "A medição local não conseguiu conferir o produto nesta cena. Assista antes de usar."));
+    evid.push(h("li", {}, "Medição local: " + ((l.sinais || []).map((x) => x.descricao + (x.quadros ? ` (quadro ${x.quadros.join(", ")})` : "")).join("; ") || "nada fora do normal")));
+    if (l.acordo === "divergem") evid.push(h("li", {}, "A revisão por IA e a medição local não concordam."));
   }
-  return partes.length ? h("div", { style: "display:grid;gap:6px" }, ...partes) : "";
+  if (evid.length) partes.push(h("details", {}, h("summary", { class: "custo" }, "Por quê"), h("ul", { class: "custo" }, evid)));
+  const rec = c.recomendacoes || [];
+  if (rec.length && c.veredito && c.veredito.chave !== "sem_defeito") {
+    const marcas = rec.map((r) => h("label", { class: "marcar" }, h("input", { type: "checkbox", value: r.chave, checked: true }), " " + r.texto));
+    partes.push(h("div", { class: "correcoes" }, h("div", { class: "custo" }, "Antes de pagar de novo: a foto do produto (acima) ou uma versão anterior não custam nada. Se for refazer, o pedido à IA leva estas correções:"), ...marcas,
+      h("div", { class: "linha-botoes" },
+        h("button", { class: "botao pequeno", onclick: async (ev) => {
+          const escolhidas = [...ev.target.closest(".correcoes").querySelectorAll("input:checked")].map((x) => x.value);
+          if (!escolhidas.length) return avisar("Marque pelo menos uma correção.");
+          try {
+            S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body: { roteiro: { cenas: [{ id: c.id, correcao: escolhidas }] } } });
+            gerar("video", [{ etapa: "cena", cena: c.id }]);
+          } catch (e) { avisar(e.message); } } }, "Refazer com estas correções (mostra o custo antes)"))));
+  }
+  return h("div", { style: "display:grid;gap:6px" }, ...partes);
 }
 
-// versões anteriores da cena (já pagas): comparar e voltar sem gerar de novo
+// versões já pagas desta cena: comparar e voltar sem gerar de novo
 function versoes(v, c) {
   const lista = c.anteriores || [];
   if (!lista.length) return "";
-  return h("details", {}, h("summary", { class: "custo" }, `Versões anteriores desta cena (${lista.length})`),
-    h("div", { style: "display:grid;gap:8px;margin-top:8px" }, lista.map((a) => h("div", { class: "linha-botoes" },
-      h("video", { src: a.clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, style: "width:72px;border-radius:8px",
-        onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() }),
-      h("span", { class: "custo" }, a.qc && a.qc.estado === "feita" ? `nota ${a.qc.nota}/10` : ""),
-      h("button", { class: "botao pequeno", onclick: async () => {
+  const cartao = (clipe, rotulo, veredito, botao) => h("div", { class: "versao" + (botao ? "" : " atual") },
+    h("video", { src: clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() }),
+    h("div", { class: "custo" }, rotulo), veredito ? h("div", { class: "custo" }, veredito.texto) : "", botao || h("span", { class: "etiqueta ok" }, c.so_foto ? "guardada" : "no vídeo"));
+  return h("details", {}, h("summary", { class: "custo" }, `Versões desta cena (${lista.length + 1}) · trocar não custa nada`),
+    h("div", { class: "versoes" },
+      c.clipe ? cartao(c.clipe, "Atual", c.veredito, null) : "",
+      ...lista.map((a, k) => cartao(a.clipe, `Anterior ${k + 1}`, a.veredito, h("button", { class: "botao pequeno", onclick: async () => {
         try { S.video = await api(`/api/v/videos/${v.id}/cenas/${c.id}/restaurar`, { method: "POST", body: { url: a.clipe.url } });
-          avisar("Versão anterior de volta, sem custo. Clique em “Salvar textos e atualizar” para montar o vídeo com ela."); telaResultado(); }
+          avisar("Versão trocada, sem custo. Clique em “Aplicar no vídeo (sem custo)” para montar com ela."); telaResultado(); }
         catch (e) { avisar(e.message); } } }, "Usar esta versão")))));
 }
 
 async function salvarTextos(atualizar) {
-  const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => ({ id: el.dataset.cena,
-    texto_tela: el.querySelector('[name="texto_tela"]').value, movimento: el.querySelector('[name="movimento"]').value }));
+  const ed = document.getElementById("edicao");
+  const campo = (n) => ed && ed.querySelector(`[name="${n}"]`);
+  const antes = Object.fromEntries((S.video.roteiro.cenas || []).map((c) => [c.id, c.movimento]));
+  const cenas = [...tela.querySelectorAll("[data-cena]")].map((el) => {
+    const x = { id: el.dataset.cena, texto_tela: el.querySelector('[name="texto_tela"]').value };
+    const mov = el.querySelector('[name="movimento"]'), foto = el.querySelector('[name="so_foto"]');
+    if (mov) x.movimento = mov.value;
+    if (foto) x.so_foto = foto.checked;
+    return x;
+  });
+  const body = { roteiro: { gancho: document.getElementById("gancho").value, cenas } };
+  if (campo("legenda")) body.edicao = { legenda: campo("legenda").value, animacao: campo("animacao").value, voz: Number(campo("voz").value), ambiente: Number(campo("ambiente").value) };
   try {
-    S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body: { roteiro: { gancho: document.getElementById("gancho").value, cenas } } });
-    if (atualizar) await gerar("video");
-  } catch (e) { avisar(e.message); }
+    S.video = await api("/api/v/videos/" + S.video.id, { method: "PATCH", body });
+    const mudou = cenas.filter((c) => c.movimento !== undefined && c.movimento !== antes[c.id]).map((c) => S.video.roteiro.cenas.findIndex((x) => x.id === c.id) + 1);
+    if (atualizar) {
+      S.video = await api(`/api/v/videos/${S.video.id}/montar`, { method: "POST" });
+      if (mudou.length) avisar(`O pedido à IA mudou na cena ${mudou.join(", ")}: o vídeo usa o clipe atual até você refazer essa cena (com custo).`);
+      telaCriar(); acompanhar();
+    } else avisar("Salvo.");
+    return true;
+  } catch (e) { avisar(e.message); return false; }
 }
 
 async function trocarCena(v, c) {

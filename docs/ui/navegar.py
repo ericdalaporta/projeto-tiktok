@@ -65,9 +65,15 @@ def main() -> int:
         tela("/configuracoes", "configuracoes", "h1")
         if VIDEO:
             tela(f"/video/{VIDEO}", "resultado", "video.tela916")
-            for rotulo in ("Revisão por IA",):
+            for rotulo in ("Edição no app", "Aplicar no vídeo (sem custo)", "Estilo da legenda",
+                           "Movimento da foto do produto"):
                 if not pagina.get_by_text(rotulo, exact=False).count():
                     falhas.append(f"resultado: sem '{rotulo}'")
+            if not pagina.locator(".cena .msg").count():
+                falhas.append("resultado: sem a conclusão da revisão das cenas")
+            for d in pagina.locator(".cena details").all():
+                d.evaluate("d => d.open = true")
+            pagina.screenshot(path=str(SAIDA / "resultado_aberto.png"), full_page=True)
             pagina.get_by_role("button", name="Voltar ao roteiro e à narração").click()
             pagina.wait_for_selector("#conferencia", timeout=8000)
             pagina.locator("#conferencia details").first.evaluate("d => d.open = true")

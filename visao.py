@@ -562,6 +562,122 @@ def combinar(qc_llm: Optional[dict], local: Optional[list]) -> dict:
     return {"estado": "feita", "acordo": acordo, "sinais": local}
 
 
+# ── a foto enviada: orientação, qualidade e onde estão os detalhes ────────────────────────
+def orientacao_exif(dados: bytes) -> int:
+    """Orientação EXIF (1 a 8) de um JPEG; 1 quando não há. Leitura direta dos bytes, sem biblioteca."""
+    if dados[:2] != b"\xff\xd8":
+        return 1
+    i = 2
+    while i + 4 <= len(dados) and dados[i] == 0xFF:
+        marcador, tam = dados[i + 1], int.from_bytes(dados[i + 2:i + 4], "big")
+        if marcador == 0xE1 and dados[i + 4:i + 10] == b"Exif\x00\x00":
+            t = dados[i + 10:i + 2 + tam]
+            ordem = "little" if t[:2] == b"II" else "big"
+            if len(t) < 8:
+                return 1
+            ifd = int.from_bytes(t[4:8], ordem)
+            if ifd + 2 > len(t):
+                return 1
+            for k in range(int.from_bytes(t[ifd:ifd + 2], ordem)):
+                e = ifd + 2 + 12 * k
+                if e + 12 <= len(t) and int.from_bytes(t[e:e + 2], ordem) == 0x0112:
+                    valor = int.from_bytes(t[e + 8:e + 10], ordem)
+                    return valor if 1 <= valor <= 8 else 1
+            return 1
+        if marcador in (0xDA, 0xD9):
+            break
+        i += 2 + tam
+    return 1
+
+
+def avaliar_foto(foto) -> Optional[dict]:
+    """Medidas objetivas da foto do produto (sem modelo): tamanho, nitidez, exposição, reflexos e densidade de
+    detalhes, com avisos para a pessoa. A nitidez usa o melhor quarto da imagem: fundo desfocado não conta."""
+    img = foto if isinstance(foto, np.ndarray) else ler(foto)
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    p = _reduzir(img, 1024)
+    cinza = cv2.cvtColor(p, cv2.COLOR_BGR2GRAY)
+    gh, gw = cinza.shape
+    blocos = [nitidez(cinza[y:y + gh // 4, x:x + gw // 4]) for y in range(0, gh - gh // 4 + 1, gh // 4)
+              for x in range(0, gw - gw // 4 + 1, gw // 4)]
+    nit = float(np.percentile(blocos, 75)) if blocos else nitidez(cinza)
+    hsv = cv2.cvtColor(p, cv2.COLOR_BGR2HSV)
+    m = {"largura": w, "altura": h, "nitidez": round(nit, 3), "luz": round(float(cinza.mean()), 1),
+         "escuro": round(float((cinza < 25).mean()), 3), "estourado": round(float((cinza > 250).mean()), 3),
+         "reflexo": round(float(((hsv[..., 2] > 245) & (hsv[..., 1] < 30)).mean()), 4),
+         "detalhe": round(float((cv2.Canny(cinza, 80, 160) > 0).mean()), 3)}
+    avisos = []
+    if min(w, h) < 480:
+        avisos.append(f"Foto pequena ({w}×{h}): o produto pode ficar borrado no vídeo. Se puder, envie uma maior.")
+    if nit < LIMITES_FOTO["nitidez"]:
+        avisos.append("A foto parece desfocada: as cenas herdam o desfoque. Uma foto mais nítida ajuda.")
+    if m["luz"] < LIMITES_FOTO["luz"] and m["escuro"] > 0.45:
+        avisos.append("A foto está escura: detalhes do produto podem sumir nas cenas.")
+    if m["estourado"] > LIMITES_FOTO["estourado"]:
+        avisos.append("Partes da foto estão estouradas (brancas demais): esses detalhes não podem ser recuperados.")
+    m["avisos"] = avisos
+    return m
+
+
+LIMITES_FOTO = {"nitidez": 0.8, "luz": 55, "estourado": 0.12}   # calibrados em fotos reais e versões degradadas
+
+
+def regiao_de_detalhe(img, proporcao: float = 9 / 16, fracao: float = 0.6, m=None) -> Optional[tuple[int, int, int, int]]:
+    """A janela (x0, y0, x1, y1), na proporção do vídeo, com mais detalhe visível (bordas) do PRODUTO: para um plano
+    de detalhe tirado da própria foto, sem gerar nada. Só contam as bordas dentro da máscara do produto (`m`, mesmo
+    tamanho da foto) ou, sem ela, com peso maior no centro (tapete, mão e fundo também têm textura). None se a janela
+    não for bem menor que a foto."""
+    h, w = img.shape[:2]
+    jw = int(min(w, h * proporcao) * fracao)
+    jh = int(jw / proporcao)
+    if jw < 2 or jh > h or jw > w:
+        return None
+    p = _reduzir(img, 720)
+    esc = p.shape[1] / w
+    bordas = (cv2.Canny(cv2.cvtColor(p, cv2.COLOR_BGR2GRAY), 80, 160) > 0).astype(np.float32)
+    if m is not None:
+        dentro = cv2.resize((m > 0.5).astype(np.uint8), (p.shape[1], p.shape[0]), interpolation=cv2.INTER_NEAREST)
+        if dentro.mean() < 0.02:
+            return None
+        bordas *= cv2.dilate(dentro, np.ones((9, 9), np.uint8)).astype(np.float32)
+    else:
+        yy, xx = np.mgrid[0:p.shape[0], 0:p.shape[1]].astype(np.float32)
+        bordas *= np.exp(-(((xx / p.shape[1] - 0.5) / 0.3) ** 2 + ((yy / p.shape[0] - 0.5) / 0.3) ** 2))
+    soma = cv2.integral(bordas)
+    pw, ph = max(1, int(jw * esc)), max(1, int(jh * esc))
+    passo = max(1, min(pw, ph) // 10)
+    melhor, onde = -1.0, None
+    for y in range(0, bordas.shape[0] - ph + 1, passo):
+        for x in range(0, bordas.shape[1] - pw + 1, passo):
+            v = soma[y + ph, x + pw] - soma[y, x + pw] - soma[y + ph, x] + soma[y, x]
+            if v > melhor:
+                melhor, onde = float(v), (x, y)
+    if onde is None or melhor <= 0:
+        return None
+    x0, y0 = int(onde[0] / esc), int(onde[1] / esc)
+    x0, y0 = min(max(0, x0), w - jw), min(max(0, y0), h - jh)
+    return x0, y0, x0 + jw, y0 + jh
+
+
+def separacao(img) -> Optional[dict]:
+    """Quão bem o produto se separa do fundo (segmentação local). Serve para decidir se a animação com profundidade
+    é segura: com separação ruim, o produto poderia "rasgar" e fica o zoom de sempre. None sem o modelo."""
+    m = mascara(_reduzir(img, 720))
+    if m is None:
+        return None
+    fg = m > 0.5
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(fg.astype(np.uint8))
+    areas = sorted((int(a) for a in stats[1:, cv2.CC_STAT_AREA]), reverse=True)
+    principal = areas[0] / max(1, int(fg.sum())) if areas else 0.0
+    confianca = float(np.abs(m - 0.5).mean() * 2)
+    cobertura = float(fg.mean())
+    boa = 0.06 <= cobertura <= 0.75 and confianca >= 0.6 and principal >= 0.8
+    return {"cobertura": round(cobertura, 3), "confianca": round(confianca, 3), "principal": round(principal, 3),
+            "boa": bool(boa)}
+
+
 # ── foto em movimento com paralaxe (Depth Anything V2 Small) ─────────────────────────────
 def profundidade(img) -> Optional["np.ndarray"]:
     """Profundidade relativa (0 = longe, 1 = perto), suavizada para não rasgar as bordas. None sem o modelo."""

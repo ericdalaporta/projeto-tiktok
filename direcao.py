@@ -536,25 +536,37 @@ def instrucoes_de_correcao(chaves: list) -> str:
     return " ".join(CORRECOES[k][1] for k in chaves or [] if k in CORRECOES)
 
 
+IDENTIDADE = {"deformacao": "forma", "marca": "logotipo ou texto", "cor_proporcao": "cor ou proporção",
+              "forma": "forma", "cor": "cor"}          # problemas no próprio produto (não são variação aceitável)
+ROBUSTOS = {"salto", "corte", "cintilacao"}           # sinais locais confiáveis mesmo sem a revisão por IA
+
+
 def veredito(qc: Optional[dict]) -> Optional[dict]:
-    """Uma de quatro conclusões, sem nota única: provável defeito, variação legítima, incerto ou nenhum defeito
-    detectado (o que não prova fidelidade perfeita)."""
+    """Uma de quatro conclusões, sem nota única e nunca como prova: provável defeito, resultado incerto, só variações
+    legítimas (mão, ângulo, luz, ritmo) ou nenhum defeito detectado (o que não garante fidelidade). Problemas no
+    próprio produto (forma, logotipo, cor) nunca contam como variação legítima, mesmo leves."""
     if not qc:
         return None
     llm = qc if qc.get("estado") == "feita" else None
     local = qc.get("local") if (qc.get("local") or {}).get("estado") == "feita" else None
     if not llm and not local:
         return None
-    sinais = [s for s in (local or {}).get("sinais") or [] if s["tipo"] not in ("nao_confere", "nao_verificavel")]
-    duvida = any(s["tipo"] in ("nao_confere", "nao_verificavel") for s in (local or {}).get("sinais") or [])
-    graves = [p for p in (llm or {}).get("problemas") or [] if p.get("gravidade") == "grave"]
-    leves = [p for p in (llm or {}).get("problemas") or [] if p.get("gravidade") != "grave"]
+    sinais = [x for x in (local or {}).get("sinais") or [] if x["tipo"] not in ("nao_confere", "nao_verificavel")]
+    duvida = any(x["tipo"] in ("nao_confere", "nao_verificavel") for x in (local or {}).get("sinais") or [])
+    problemas = (llm or {}).get("problemas") or []
+    identidade = sorted({IDENTIDADE[p["tipo"]] for p in problemas if p.get("tipo") in IDENTIDADE}
+                        | {IDENTIDADE[x["tipo"]] for x in sinais if x["tipo"] in IDENTIDADE})
+    onde = f" ({', '.join(identidade)})" if identidade else ""
+    defeito = {"chave": "provavel_defeito", "texto": "Provável defeito" + onde}
     if llm and not llm.get("ok") and (sinais or not local):
-        return {"chave": "provavel_defeito", "texto": "Provável defeito"}
-    if sinais and (not llm or graves):
-        return {"chave": "provavel_defeito", "texto": "Provável defeito"}
-    if (llm and not llm.get("ok")) or sinais or duvida:
-        return {"chave": "incerto", "texto": "Resultado incerto: assista antes de usar"}
-    if leves:
-        return {"chave": "variacao_legitima", "texto": "Só variações leves (ângulo, luz ou mão)"}
+        return defeito
+    if any(x["tipo"] in ROBUSTOS for x in sinais):
+        return defeito
+    if sinais and llm and any(p.get("tipo") in IDENTIDADE for p in problemas):
+        return defeito
+    if (llm and not llm.get("ok")) or sinais or duvida or identidade:
+        return {"chave": "incerto", "texto": "Possível alteração no produto" + onde + ": assista antes de usar"
+                if identidade else "Resultado incerto: assista antes de usar"}
+    if problemas:
+        return {"chave": "variacao_legitima", "texto": "Só variações aceitáveis (mão, ângulo, luz ou movimento)"}
     return {"chave": "sem_defeito", "texto": "Nenhum defeito detectado (não é garantia de fidelidade)"}
