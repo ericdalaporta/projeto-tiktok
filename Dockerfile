@@ -1,16 +1,21 @@
 # TikTok Shop Studio como site (modo web): ffmpeg, fontes e dependências incluídos.
-#   docker build -t tiktok-shop-studio .
+#   docker build -t tiktok-shop-studio .            (com a camada de visão local: --build-arg VISAO=1)
 #   docker run -p 127.0.0.1:8080:8080 --env-file .env -v tss-dados:/data tiktok-shop-studio
 # HOSTS_PERMITIDOS (no .env) lista os domínios aceitos; os outros recebem 403.
 # As chaves das IAs e os limites de gasto vêm das variáveis de ambiente (veja .env.example).
 FROM python:3.12-slim
 
+# VISAO=1 inclui a camada de visão local opcional (OpenCV, ONNX, Whisper e Tesseract; imagem maior e
+# ~560 MB de pesos baixados na primeira vez para /data/modelos). Sem ela o app funciona como antes.
+ARG VISAO=0
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+       $( [ "$VISAO" = "1" ] && echo tesseract-ocr ) \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 app
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-visao.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
+    && if [ "$VISAO" = "1" ]; then pip install --no-cache-dir -r requirements-visao.txt; fi
 COPY . .
 RUN mkdir /data && chown app /data
 

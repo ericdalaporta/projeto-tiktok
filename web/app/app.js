@@ -567,6 +567,7 @@ function cenaEditavel(v, c, i) {
       h("details", {}, h("summary", { class: "custo" }, "O que acontece na cena (para a IA)"), h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
       c.erro ? h("div", { class: "msg erro" }, traduz(c.erro)) : "",
       revisao(c),
+      versoes(v, c),
       h("div", { class: "linha-botoes" },
         h("button", { class: "botao pequeno", onclick: async () => { await salvarTextos(false); gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena"),
         h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
@@ -575,10 +576,36 @@ function cenaEditavel(v, c, i) {
 // parecer da revisão automática (gratuita) do clipe atual da cena; refazer continua sendo decisão da pessoa
 function revisao(c) {
   const q = c.qc;
-  if (!q || !c.clipe || q.sig !== c.clipe.sig || q.estado !== "feita") return "";
-  const lista = (q.problemas || []).map((x) => x.descricao).join("; ");
-  return q.ok ? h("p", { class: "custo", style: "margin:0" }, `Revisão automática: produto fiel à foto (nota ${q.nota}/10)${lista ? ". Detalhes: " + lista : "."}`)
-    : h("div", { class: "msg erro" }, `Revisão automática (nota ${q.nota}/10): ${lista || q.resumo || "possível problema no produto"}. Vale refazer esta cena.`);
+  if (!q || !c.clipe || q.sig !== c.clipe.sig) return "";
+  const partes = [];
+  if (q.estado === "feita") {
+    const lista = (q.problemas || []).map((x) => x.descricao).join("; ");
+    partes.push(q.ok ? h("p", { class: "custo", style: "margin:0" }, `Revisão por IA: produto fiel à foto (nota ${q.nota}/10)${lista ? ". Detalhes: " + lista : "."}`)
+      : h("div", { class: "msg erro" }, `Revisão por IA (nota ${q.nota}/10): ${lista || q.resumo || "possível problema no produto"}. Vale refazer esta cena.`));
+  }
+  const l = q.local;                                   // medição no próprio computador (sem custo): sinais objetivos
+  if (l && l.estado === "feita") {
+    const sinais = (l.sinais || []).map((x) => x.descricao + (x.quadros ? ` (quadro ${x.quadros.join(", ")})` : "")).join("; ");
+    partes.push(h("p", { class: "custo", style: "margin:0" }, sinais ? `Medição local: ${sinais}.` : "Medição local: nada fora do normal."));
+    if (l.acordo === "divergem") partes.push(h("div", { class: "msg atencao" }, "A revisão por IA e a medição local não concordam. Assista à cena antes de usar."));
+    if (l.acordo === "incerto") partes.push(h("div", { class: "msg atencao" }, "A medição local não conseguiu conferir o produto nesta cena. Assista antes de usar."));
+  }
+  return partes.length ? h("div", { style: "display:grid;gap:6px" }, ...partes) : "";
+}
+
+// versões anteriores da cena (já pagas): comparar e voltar sem gerar de novo
+function versoes(v, c) {
+  const lista = c.anteriores || [];
+  if (!lista.length) return "";
+  return h("details", {}, h("summary", { class: "custo" }, `Versões anteriores desta cena (${lista.length})`),
+    h("div", { style: "display:grid;gap:8px;margin-top:8px" }, lista.map((a) => h("div", { class: "linha-botoes" },
+      h("video", { src: a.clipe.url + "#t=0.5", muted: true, preload: "metadata", playsinline: true, style: "width:72px;border-radius:8px",
+        onmouseenter: (e) => e.target.play(), onmouseleave: (e) => e.target.pause() }),
+      h("span", { class: "custo" }, a.qc && a.qc.estado === "feita" ? `nota ${a.qc.nota}/10` : ""),
+      h("button", { class: "botao pequeno", onclick: async () => {
+        try { S.video = await api(`/api/v/videos/${v.id}/cenas/${c.id}/restaurar`, { method: "POST", body: { url: a.clipe.url } });
+          avisar("Versão anterior de volta, sem custo. Clique em “Salvar textos e atualizar” para montar o vídeo com ela."); telaResultado(); }
+        catch (e) { avisar(e.message); } } }, "Usar esta versão")))));
 }
 
 async function salvarTextos(atualizar) {
@@ -791,14 +818,16 @@ function telaConfig() {
   const modo = h("select", { id: "modo" }, Object.entries(S.estado.modos).map(([m, x]) => h("option", { value: m, selected: m === c.modo }, x.nome)));
   const voz = h("select", { id: "voz" }, h("option", { value: "feminina", selected: c.voz === "feminina" }, "Feminina"), h("option", { value: "masculina", selected: c.voz === "masculina" }, "Masculina"));
   const amb = h("input", { type: "checkbox", id: "amb", checked: c.som_ambiente });
+  const par = h("input", { type: "checkbox", id: "par", checked: !!c.paralaxe });
   const qtd = h("input", { type: "number", min: "1", max: "100000", step: "1", value: "100", id: "qtd", "aria-label": "Créditos" });
   tela.replaceChildren(h("h1", {}, "Configurações"),
     h("div", { class: "cartao dados", style: "max-width:640px" },
       h("label", { class: "campo" }, "Qualidade padrão", modo, h("span", { class: "custo" }, "Pode ser trocada em cada vídeo. Antes de cobrar, o app sempre pede confirmação.")),
       h("label", { class: "campo" }, "Voz padrão da narração", voz),
       h("label", { style: "display:flex;gap:10px;align-items:center" }, amb, "Manter o som ambiente das cenas, baixinho, por baixo da narração"),
+      h("label", { style: "display:flex;gap:10px;align-items:center" }, par, "Cenas de foto com profundidade (o fundo se move menos que o produto). Sem custo; experimental"),
       h("div", { class: "linha-botoes" }, h("button", { class: "botao principal", onclick: async () => {
-        try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: modo.value, voz: voz.value, som_ambiente: amb.checked } }); avisar("Configurações salvas."); }
+        try { S.estado.config = await api("/api/v/config", { method: "POST", body: { modo: modo.value, voz: voz.value, som_ambiente: amb.checked, paralaxe: par.checked } }); avisar("Configurações salvas."); }
         catch (e) { avisar(e.message); } } }, "Salvar"))),
     w ? h("div", { class: "cartao dados", style: "max-width:640px;margin-top:20px" }, h("h2", {}, "Créditos e limites"),
       h("p", {}, saldoTexto() + "."),

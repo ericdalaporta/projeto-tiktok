@@ -1,0 +1,9 @@
+# Camada de visão local (opcional, gratuita, CPU). Sem estes pacotes o app funciona exatamente como antes.
+# Pesos baixados uma vez para DATA_DIR/modelos (fora do git). Licenças e medições: docs/visao/README.md
+numpy>=1.26
+opencv-python-headless>=4.9                      # Apache-2.0: alinhamento, SSIM, cor, nitidez, fluxo óptico
+onnxruntime==1.20.1; sys_platform == "win32"     # MIT. 1.22+ derruba o processo com runtime C++ antigo do Windows
+onnxruntime>=1.20; sys_platform != "win32"
+faster-whisper==1.2.1                            # MIT: tempo de cada palavra na legenda (modelo small, MIT)
+ctranslate2==4.5.0; sys_platform == "win32"      # MIT. 4.9 derruba o processo com runtime C++ antigo do Windows
+setuptools<75; sys_platform == "win32"           # pkg_resources, exigido pelo ctranslate2 4.5

@@ -42,13 +42,14 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Request, UploadFile
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 
 import hospedagem
 import creditos
 import geradores
 import ias
 import library
+import visao
 from common import error, json_body
 from providers import ProviderError
 from saving import keep
@@ -76,7 +77,7 @@ ESTILOS = {
 }
 ETAPAS = {"analise": "Entendendo seu produto...", "roteiro": "Criando um gancho...",
           "narracao": "Gravando a narração...", "cenas": "Produzindo as cenas...", "montagem": "Finalizando seu vídeo..."}
-CONFIG_PADRAO = {"modo": "economico", "voz": "feminina", "som_ambiente": True}
+CONFIG_PADRAO = {"modo": "economico", "voz": "feminina", "som_ambiente": True, "paralaxe": False}
 
 _lock = threading.Lock()
 _running: dict[str, asyncio.Task] = {}
@@ -138,6 +139,8 @@ def salvar_config(data: dict) -> dict:
         atual["voz"] = data["voz"]
     if "som_ambiente" in data:
         atual["som_ambiente"] = bool(data["som_ambiente"])
+    if "paralaxe" in data:
+        atual["paralaxe"] = bool(data["paralaxe"])
     (library.data_dir() / "criador.json").write_text(json.dumps(atual, ensure_ascii=False), "utf-8")
     return atual
 
@@ -910,7 +913,9 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
     info = await sonda(library.file_path(url))
     if video["provider_id"] == "magichour":
         v["uso_pessoal"] = True                    # licença gratuita da Magic Hour: não é para uso comercial
+    guardar_anterior(cena)                         # a versão anterior continua disponível, sem nova cobrança
     cena["clipe"] = {"url": url, "dur": info["dur"], "audio": info["audio"], "sig": sig, "modelo": oid, "arquivo": False}
+    cena.pop("qc", None)
     cena.pop("tarefa", None)
     cena["erro"] = ""
     salvar(v)
@@ -990,37 +995,67 @@ def _nota_da_revisao(dados: dict) -> dict:
             "referencia": str(dados.get("referencia") or "")[:240]}
 
 
+async def evidencias_locais(arquivo: Path, referencia: Path, quadros: list[Path]) -> Optional[list]:
+    """Medições locais e gratuitas (visao.py) sobre os mesmos quadros enviados à revisão. None se indisponível."""
+    if not visao.disponivel():
+        return None
+    try:
+        ev = await asyncio.to_thread(visao.analisar_clipe, arquivo, referencia, [q for q in quadros if q.is_file()])
+    except Exception:                               # noqa: BLE001 (a revisão nunca depende da camada opcional)
+        log.warning("criador: medição local indisponível", exc_info=True)
+        return None
+    return {"sinais": visao.sinais(ev), "medidas": visao.resumo(ev)} if ev else None
+
+
 async def revisar_cena(v: dict, cena: dict, cookies: dict) -> None:
-    """Compara quadros do clipe com a foto do produto num modelo de visão gratuito e guarda o parecer na cena. Falhou
-    ou não há modelo gratuito? A cena fica sem parecer; nada é refeito nem cobrado."""
+    """Compara quadros do clipe com a foto do produto: medições locais (alinhamento, forma, cor, nitidez, saltos) e
+    um modelo de visão gratuito. Guarda os dois e diz se concordam; não há nota única. Nada é refeito nem cobrado."""
     clipe = cena.get("clipe") or {}
     if not clipe.get("url") or clipe.get("arquivo"):
         return                                      # arquivo enviado pela pessoa: não é IA, não há o que revisar
     base = {"sig": clipe.get("sig"), "em": int(time.time())}
+    referencia = library.file_path(v.get("produto_img") or v.get("print") or "")
+    arquivo = library.file_path(clipe["url"])
+    work = tempfile.mkdtemp(prefix="revisao-")
+    local = None
     try:
-        opcao = await _modelo_revisao(cookies)
-        referencia = library.file_path(v.get("produto_img") or v.get("print") or "")
-        arquivo = library.file_path(clipe["url"])
-        if not opcao or not referencia or not arquivo:
+        if not referencia or not arquivo:
             cena["qc"] = {**base, "estado": "indisponivel"}
             return
-        work = tempfile.mkdtemp(prefix="revisao-")
-        try:
-            imagem = await quadros_para_revisao(arquivo, referencia, work)
+        imagem = await quadros_para_revisao(arquivo, referencia, work)
+        local = await evidencias_locais(arquivo, referencia, [Path(work, f"q{k}.png") for k in range(3)])
+        opcao = await _modelo_revisao(cookies)
+        if not opcao:
+            cena["qc"] = {**base, "estado": "indisponivel"}
+        else:
             p = v.get("produto") or {}
             prompt = PROMPT_REVISAO.format(k=3, aparencia=p.get("aparencia") or p.get("nome") or "-",
                                            marca=p.get("marca_visivel") or "nenhum texto informado",
                                            acao=cena.get("movimento") or "-")
             dados = await perguntar(v, cookies, opcao, prompt, "revisao", imagem, temperatura=0.1)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-        cena["qc"] = {**base, "estado": "feita", "modelo": opcao["id"], **_nota_da_revisao(dados)}
+            cena["qc"] = {**base, "estado": "feita", "modelo": opcao["id"], **_nota_da_revisao(dados)}
     except ProviderError as exc:
         cena["qc"] = {**base, "estado": "indisponivel", "erro": exc.message[:200]}
     except Exception:                               # a revisão nunca derruba a produção
         log.exception("criador: falha na revisão de qualidade")
         cena["qc"] = {**base, "estado": "indisponivel"}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if local is not None:
+        cena["qc"]["local"] = {**visao.combinar(cena["qc"], local["sinais"]), "medidas": local["medidas"]}
     salvar(v)
+
+
+ANTERIORES = 3                                      # versões guardadas por cena (só o endereço: não custa nada)
+
+
+def guardar_anterior(cena: dict) -> None:
+    """Antes de trocar o clipe de uma cena, guarda o atual (e o parecer dele) para comparar ou voltar sem custo."""
+    clipe = cena.get("clipe") or {}
+    if not clipe.get("url"):
+        return
+    anteriores = [a for a in cena.get("anteriores") or [] if a.get("clipe", {}).get("url") != clipe["url"]]
+    cena["anteriores"] = ([{"clipe": clipe, "qc": cena.get("qc"), "em": int(time.time())}] + anteriores)[:ANTERIORES]
 
 
 # ── 5. montagem ──────────────────────────────────────────────────────────────────────────
@@ -1033,8 +1068,9 @@ def _limpo(t: str) -> str:
     return t.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def blocos(texto: str, ini: float, fim: float) -> list[dict]:
-    """A fala em blocos de até 3 palavras, com o tempo de cada palavra (proporcional às letras)."""
+def blocos(texto: str, ini: float, fim: float, inicios: Optional[list] = None) -> list[dict]:
+    """A fala em blocos de até 3 palavras, com o tempo de cada palavra: o reconhecido na narração (`inicios`, um por
+    palavra) ou, sem ele, proporcional às letras. Sempre dentro de [ini, fim]."""
     palavras = texto.split()
     grupos, atual = [], []
     for p in palavras:
@@ -1049,15 +1085,47 @@ def blocos(texto: str, ini: float, fim: float) -> list[dict]:
         grupos.append(atual)
     total = sum(len(p) + 1.5 for g in grupos for p in g) or 1
     span = max(0.1, fim - ini)                 # nunca passa do fim da fala (a próxima cena começa ali)
+    if inicios is not None and len(inicios) == len(palavras):
+        marcas = [min(max(float(t), ini), fim - 0.05) for t in inicios] + [fim]
+        for k in range(1, len(marcas)):
+            marcas[k] = max(marcas[k], marcas[k - 1] + 0.05 if k < len(marcas) - 1 else marcas[k - 1])
+        tempos_de = iter(zip(marcas, marcas[1:]))
+    else:
+        tempos_de = None
     out, t = [], ini
     for g in grupos:
         tempos = []
         for p in g:
+            if tempos_de is not None:
+                tempos.append(next(tempos_de))
+                continue
             d = span * (len(p) + 1.5) / total
             tempos.append((t, t + d))
             t += d
         out.append({"palavras": g, "tempos": tempos, "ini": tempos[0][0], "fim": tempos[-1][1]})
     return out
+
+
+async def tempos_da_narracao(v: dict) -> Optional[list]:
+    """Início de cada palavra da narração (reconhecimento de fala local e gratuito), guardado na própria narração.
+    None quando indisponível ou incerto: a legenda segue proporcional às letras, como sempre foi."""
+    narr = v.get("narracao") or {}
+    guardado = narr.get("palavras") or {}
+    texto = texto_narrado(v)
+    if guardado.get("url") != narr.get("url") or guardado.get("texto") != _assina(texto):
+        path = library.file_path(narr.get("url") or "")
+        if not path or not visao.disponivel():
+            return None
+        try:
+            r = await asyncio.to_thread(visao.tempos_das_palavras, path, texto, _exe("ffmpeg"))
+        except Exception:                          # noqa: BLE001 (legenda nunca depende da camada opcional)
+            log.warning("criador: tempos das palavras indisponíveis", exc_info=True)
+            r = None
+        if r is None:
+            return None
+        guardado = {**r, "url": narr["url"], "texto": _assina(texto)}
+        narr["palavras"] = guardado
+    return guardado["inicios"] if guardado.get("ok") else None
 
 
 def sem_sobrepor(grupos: list[dict]) -> list[dict]:
@@ -1113,7 +1181,8 @@ def assinatura_render(v: dict) -> str:
     return _assina([(c.get("narracao"), c.get("tipo"), (c.get("clipe") or {}).get("url"),
                      (c.get("imagem") or {}).get("url"), c.get("texto_tela")) for c in cenas],
                    narr.get("url"), narr.get("limites"), (v.get("roteiro") or {}).get("gancho"),
-                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"])
+                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"],
+                   *(["paralaxe"] if config()["paralaxe"] else []))   # sem a opção, vídeos antigos seguem atuais
 
 
 SAIDA_SEG = ("-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-r", str(FPS), "-pix_fmt", "yuv420p",
@@ -1122,9 +1191,37 @@ SAIDA_SEG = ("-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-r", str(F
 MOVIMENTOS = ("1+0.14*on/{n}", "1.14-0.14*on/{n}", "1.16", "if(lt(on,{n}/2),1.0,1.18)", "1.16")
 
 
+def _paralaxe(foto: Path, n: int, k: int, destino: Path) -> bool:
+    """A foto em movimento com profundidade (camada de visão local). False se o modelo não estiver disponível."""
+    quadro = visao.quadros_paralaxe(foto, W, H, n, k)
+    if quadro is None:
+        return False
+    proc = subprocess.Popen([_exe("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+                             "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                             "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-map", "0:v", "-map", "1:a",
+                             "-vf", "setsar=1,format=yuv420p", "-frames:v", str(n), "-t", f"{n / FPS:.3f}", *SAIDA_SEG,
+                             str(destino)], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        for i in range(n):
+            proc.stdin.write(quadro(i).tobytes())
+        proc.stdin.close()
+        ok = proc.wait(timeout=300) == 0
+    except (OSError, subprocess.TimeoutExpired):
+        proc.kill()
+        ok = False
+    return ok and destino.is_file()
+
+
 async def foto_em_movimento(foto: Path, segundos: float, k: int, work: str, nome: str) -> str:
-    """Um trecho de vídeo com a foto do produto em movimento (zoom/panorâmica), sem custo de IA."""
+    """Um trecho de vídeo com a foto do produto em movimento (zoom/panorâmica), sem custo de IA. Com a opção
+    "paralaxe", a câmera se move diante da foto com profundidade; se o modelo faltar, volta ao zoom de sempre."""
     n = max(2, int(round(segundos * FPS)))
+    if config()["paralaxe"] and visao.disponivel():
+        try:
+            if await asyncio.to_thread(_paralaxe, foto, n, k, Path(work, nome)):
+                return nome
+        except Exception:                          # noqa: BLE001 (a montagem nunca depende da camada opcional)
+            log.warning("criador: paralaxe indisponível, usando o zoom", exc_info=True)
     z = MOVIMENTOS[k % len(MOVIMENTOS)].format(n=n)
     y = {2: f"(ih-ih/zoom)*on/{n}", 4: f"(ih-ih/zoom)*(1-on/{n})"}.get(k % len(MOVIMENTOS), "ih/2-(ih/zoom/2)")
     vf = (f"scale={W * 2}:{H * 2}:force_original_aspect_ratio=increase,crop={W * 2}:{H * 2},"
@@ -1149,6 +1246,7 @@ async def montar(v: dict) -> None:
     work = tempfile.mkdtemp(prefix="criador-")
     try:
         segs, grupos, telas = [], [], []
+        inicios, k_palavra = await tempos_da_narracao(v), 0
         for i, c in enumerate(cenas):
             lim = limites[i] if i < len(limites) else {"ini": i * 3.0, "fala_fim": i * 3.0 + 2.8, "fim": i * 3.0 + 3}
             alvo = max(0.6, lim["fim"] - lim["ini"])
@@ -1180,7 +1278,11 @@ async def montar(v: dict) -> None:
             else:
                 partes.append(await foto_em_movimento(foto, alvo, i, work, f"s{i:02d}.mp4"))
             segs += partes
-            grupos += blocos(c["narracao"], lim["ini"] + 0.03, lim["fala_fim"])
+            n_palavras = len(c["narracao"].split())
+            fatia = inicios[k_palavra:k_palavra + n_palavras] if inicios else None
+            # com o início real de cada palavra, a última fica na tela até a fronteira da cena (meio da pausa)
+            grupos += blocos(c["narracao"], lim["ini"] + 0.03, lim["fim"] if fatia else lim["fala_fim"], fatia)
+            k_palavra += n_palavras
             texto = (v["roteiro"].get("gancho") if i == 0 else "") or c.get("texto_tela") or ""
             if texto.strip():
                 telas.append({"ini": lim["ini"], "fim": lim["ini"] + min(alvo, 2.8 if i else alvo), "texto": texto.strip()})
@@ -1320,8 +1422,9 @@ async def _conferir_saldo_externo(cookies: dict, escolha: dict, itens: list[dict
         return
     try:
         saldo = await geradores.saldo_magichour(ias.chave_de(cookies, "magichour"))
-    except ProviderError:
-        return                                   # sem resposta do saldo: a própria Magic Hour recusa sem cobrar
+    except ProviderError:                        # sem saldo confirmado, nada é enviado (não se gasta "no escuro")
+        raise ProviderError("Não foi possível conferir o saldo da Magic Hour agora. Nada foi enviado nem cobrado; "
+                            "tente de novo em instantes.", 503) from None
     if saldo < precisa:
         raise ProviderError(f"A conta Magic Hour tem {saldo} créditos e esta etapa usa cerca de {precisa}. "
                             "Refaça só uma cena ou use outro modo.", 402)
@@ -2009,6 +2112,43 @@ async def revisar(vid: str, request: Request):
         return publico(v)
     finally:
         _dono.pop(vid, None)
+
+
+@router.post(API + "/videos/{vid}/cenas/{cid}/restaurar")
+async def restaurar_cena(vid: str, cid: str, request: Request):
+    """Volta uma cena para uma versão anterior do clipe (já paga): troca a atual por ela, sem gerar nem cobrar."""
+    v = carregar(vid)
+    body = await json_body(request)
+    _ocupar(v)
+    try:
+        cena = next((c for c in (v.get("roteiro") or {}).get("cenas") or [] if c.get("id") == cid), None)
+        if not cena:
+            return error(404, "Cena não encontrada.")
+        escolhida = next((a for a in cena.get("anteriores") or [] if a["clipe"].get("url") == body.get("url")), None)
+        if not escolhida or not library.file_path(escolhida["clipe"]["url"]):
+            return error(404, "Essa versão não está mais disponível.")
+        cena["anteriores"] = [a for a in cena["anteriores"] if a is not escolhida]
+        guardar_anterior(cena)
+        cena["clipe"] = escolhida["clipe"]
+        if escolhida.get("qc"):
+            cena["qc"] = escolhida["qc"]
+        else:
+            cena.pop("qc", None)
+        salvar(v)
+        return publico(v)
+    finally:
+        _dono.pop(vid, None)
+
+
+@router.get(API + "/visao/comparativo")
+@router.get(API + "/visao/comparativo/{nome}")
+async def comparativo(nome: str = "index.html"):
+    """Exemplos da camada de visão local (docs/visao). Só no app local: o site não expõe a bancada."""
+    pasta = (library.DATA / "visao-bancada").resolve()
+    alvo = (pasta / nome).resolve()
+    if hospedagem.ATIVO or pasta not in alvo.parents or not alvo.is_file():
+        return error(404, "Not found")
+    return FileResponse(alvo, headers={"Cache-Control": "no-store"})
 
 
 @router.post(API + "/videos/{vid}/parar")

@@ -62,6 +62,7 @@ textarea { resize: vertical; min-height: 84px; }
 .msg { padding: 12px 14px; border-radius: 12px; background: var(--alerta-suave); color: #5c3a00; }
 .msg.erro { background: var(--erro-suave); color: #7a1626; }
 .msg.ok { background: var(--ok-suave); color: #0b5534; }
+.msg.atencao { background: #fff4d6; color: #6b4a00; }
 .aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #17141f; color: #fff;
   padding: 12px 18px; border-radius: 12px; box-shadow: var(--sombra); z-index: 50; max-width: 90vw; }
 
