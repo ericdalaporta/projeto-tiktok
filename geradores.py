@@ -61,6 +61,8 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     corpo = {"model": opcao["id"], "temperature": temperatura, "max_tokens": ias.TEXTO_MAX_SAIDA,
              "response_format": {"type": "json_object"}, "usage": {"include": True},
              "messages": [{"role": "user", "content": conteudo}]}
+    if opcao["id"].endswith(":free"):        # modelos de raciocínio gastariam a saída limitada antes do JSON
+        corpo["reasoning"] = {"enabled": False}
     status, data = await PROVIDERS["openrouter"].chat(key, corpo)
     if status == 400 and "response_format" in json.dumps(data):          # modelo sem modo JSON: pede só no texto
         corpo.pop("response_format")

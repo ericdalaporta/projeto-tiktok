@@ -244,11 +244,21 @@ async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str
     key = ias.chave_de(cookies, "openrouter")
     if not key:
         raise ProviderError("Falta OPENROUTER_API_KEY no servidor.", 401)
-    try:
-        texto, usd, informado = await geradores.texto(key, opcao, prompt, imagem, temperatura)
-    except ProviderError as exc:
-        _falhou(v, etapa, oid, exc)
-        raise
+    # modelo ":free" saturado (429 no limite compartilhado): tenta os outros ":free" verificados; nunca um pago
+    opcoes = [opcao]
+    if opcao["id"].endswith(":free"):
+        ver = await ias.verificar(cookies)
+        opcoes += [o for mid in ias.POR_MODO["gratuito"]["texto"] if mid.endswith(":free") and mid != opcao["id"]
+                   and (o := ias._opcao(ver, mid)) and o["ativo"]]
+    for n, opcao in enumerate(opcoes):
+        oid = f"openrouter:{opcao['id']}"
+        try:
+            texto, usd, informado = await geradores.texto(key, opcao, prompt, imagem, temperatura)
+            break
+        except ProviderError as exc:
+            _falhou(v, etapa, oid, exc)
+            if exc.status != 429 or n == len(opcoes) - 1:
+                raise
     _gastar(v, usd, etapa, oid, estimado=ias.custo_texto(opcao), informado=informado)
     try:
         dados = _json_de(texto)

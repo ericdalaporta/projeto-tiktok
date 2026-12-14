@@ -150,6 +150,10 @@ def gratuidade(o: dict) -> str:
         if not (bonus_runware() > 0 and _sim("RUNWARE_SEM_RECARGA")):
             return "informe o bônus promocional (RUNWARE_BONUS_USD) e confirme a conta sem cartão nem recarga " \
                    "automática (RUNWARE_SEM_RECARGA=1)"
+        ultima = _lidos().get(f"runware:{o['id']}") or {}
+        if not ultima.get("ok", True) and "paid invoice" in (ultima.get("mensagem") or "").lower():
+            # recusa da própria Runware (vídeo só com fatura paga ou US$ 5 comprados): o bônus sozinho não basta
+            return "a Runware só libera vídeo com fatura paga ou US$ 5 de saldo comprado; o bônus sozinho não basta"
         return ""
     if p == "magichour":
         if os.environ.get("TSS_WEB") == "1":
@@ -610,8 +614,10 @@ async def _verificar_outros(cookies: dict) -> dict:
                 esq = await _get(RUNWARE_ESQUEMA.format("minimax-h3-lite"))
                 rates = ((esq.get("info") or {}).get("x-pricing") or {}).get("rates") or []
                 taxa = next((t for t in rates if t.get("label") == "480p" and t.get("unit") == "durationSecond"), None)
-                if taxa and math.isfinite(float(taxa["amount"])) and float(taxa["amount"]) > 0:
-                    _ajustar(r, float(taxa["amount"]), "segundo", mid)
+                # preço de promoção vigente (saleAmount), se houver; senão, o de tabela
+                valor = float((taxa or {}).get("saleAmount") or (taxa or {}).get("amount") or 0)
+                if taxa and math.isfinite(valor) and valor > 0:
+                    _ajustar(r, valor, "segundo", mid)
                     r["verificado"] = True
                 else:
                     r["ativo"], r["erro"] = False, "preço de 480p não encontrado na Runware"

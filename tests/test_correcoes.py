@@ -275,5 +275,62 @@ class Envios(unittest.TestCase):
             self.assertFalse(hospedagem.host_permitido("outro.exemplo.com"))
 
 
+class PrimeiroVideoReal(unittest.TestCase):
+    """Defeitos encontrados na primeira execução com as contas reais (gratuitas)."""
+
+    def test_preco_promocional_da_runware(self):
+        esquema = {"info": {"x-pricing": {"rates": [
+            {"label": "480p", "unit": "durationSecond", "amount": 0.025, "saleAmount": 0.0125}]}}}
+
+        async def falso_get(url, **_):
+            return esquema
+        with patch.object(ias, "_get", side_effect=falso_get), patch.object(ias, "chave_de", return_value=""):
+            r = asyncio.run(ias._verificar_outros({}))["minimax:h3@lite"]
+        self.assertTrue(r["verificado"])
+        self.assertAlmostEqual(r["usd"], 0.0125)
+
+    def test_runware_que_exige_fatura_sai_do_gratuito(self):
+        env = {"RUNWARE_BONUS_USD": "0.05", "RUNWARE_SEM_RECARGA": "1"}
+        o = {"provider_id": "runware", "id": "minimax:h3@lite"}
+        with patch.dict(os.environ, env), patch.object(ias, "_lidos", return_value={}):
+            self.assertEqual(ias.gratuidade(o), "")
+        recusa = {"runware:minimax:h3@lite": {"ok": False, "mensagem": "Video Inference requires a paid invoice or "
+                                                                         "at least $5 credit."}}
+        with patch.dict(os.environ, env), patch.object(ias, "_lidos", return_value=recusa):
+            self.assertIn("fatura paga", ias.gratuidade(o))
+
+    def test_free_saturado_passa_ao_outro_free_nunca_ao_pago(self):
+        ver = _ver("google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free", "google/gemini-3.1-flash-lite")
+        gemma = ias._opcao(ver, "google/gemma-4-31b-it:free")
+        usados = []
+
+        async def falso_texto(key, opcao, *a):
+            usados.append(opcao["id"])
+            if opcao["id"].startswith("google/gemma"):
+                raise geradores.ProviderError("rate limit", 429)
+            return '{"ok": true}', 0.0, True
+
+        async def falsa_verificacao(*_a, **_k):
+            return ver
+        v = {"id": "teste-free", "sessao": ""}
+        with patch.object(ias, "chave_de", return_value="k"), patch.object(ias, "verificar", falsa_verificacao), \
+                patch.object(geradores, "texto", side_effect=falso_texto):
+            self.assertEqual(asyncio.run(criador.perguntar(v, {}, gemma, "p", "roteiro")), {"ok": True})
+        self.assertEqual(usados, ["google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-super-vl:free"])
+
+    def test_free_desliga_raciocinio(self):
+        enviados = []
+
+        class Falso:
+            async def chat(self, key, corpo):
+                enviados.append(corpo)
+                return 200, {"choices": [{"message": {"content": "{}"}}], "usage": {"cost": 0}}
+        with patch.dict(geradores.PROVIDERS, {"openrouter": Falso()}):
+            asyncio.run(geradores.texto("k", {"id": "nvidia/nemotron-3.5-super-vl:free"}, "p", None, 0.2))
+            asyncio.run(geradores.texto("k", {"id": "google/gemini-3.1-flash-lite"}, "p", None, 0.2))
+        self.assertEqual(enviados[0].get("reasoning"), {"enabled": False})
+        self.assertNotIn("reasoning", enviados[1])
+
+
 if __name__ == "__main__":
     unittest.main()
