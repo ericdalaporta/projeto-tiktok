@@ -188,3 +188,8 @@ dialog td:last-child { text-align: right; white-space: nowrap; }
 .progresso-linha { display: flex; align-items: center; gap: 14px; padding: 10px 0; }
 .progresso-linha .girar { width: 32px; height: 32px; border-width: 4px; margin: 0; }
 .lista { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+
+.conferencia { display: grid; gap: 8px; }
+.conferencia ul { margin: 6px 0 0; padding-left: 20px; }
+.entendido { display: grid; gap: 4px; margin-top: 8px; }
+.entendido p { margin: 6px 0 0; }

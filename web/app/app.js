@@ -346,6 +346,7 @@ function telaRoteiro() {
         S.video = salvo;
         const n = document.getElementById("narracao");
         if (n) n.replaceWith(cartaoNarracao());
+        document.getElementById("conferencia")?.replaceWith(conferencia(salvo));
         return true;
       } catch (e) { avisar(e.message); return false; }
     });
@@ -361,6 +362,7 @@ function telaRoteiro() {
       h("div", { class: "num" }, i === 0 ? "Cena 1 · gancho" : `Cena ${i + 1}`),
       h("label", { class: "campo" }, "Fala", h("textarea", { name: "narracao", rows: 2, maxlength: 400, onchange: salvarRoteiro }, c.narracao)),
       h("label", { class: "campo" }, "Texto na tela (opcional)", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "", maxlength: 60, onchange: salvarRoteiro }))))),
+    conferencia(v),
     h("div", { class: "linha-botoes" },
       h("button", { class: "botao", disabled: j.rodando, onclick: () => gerar("roteiro") }, "Gerar outro roteiro")),
     escrevendo ? h("div", { class: "sobreposto" }, h("div", { class: "girar" }), h("p", { class: "frase" }, FRASES.roteiro)) : "");
@@ -373,6 +375,42 @@ function telaRoteiro() {
   tela.replaceChildren(...cabecalho(v.narracao_atual ? 2 : 1, "Revise o roteiro, grave a narração e ouça antes de aprovar."),
     h("div", { class: "criar" }, h("div", { class: "dados" }, roteiro, produto), cartaoNarracao()));
   if (escrevendo || gravando) acompanhar();
+}
+
+// conferência do roteiro feita no próprio app, sem IA e sem custo: o que não tem apoio nos dados do produto
+function conferencia(v) {
+  const itens = v.validacao || [], rot = v.roteiro || {}, e = v.entendimento;
+  const graves = itens.filter((x) => x.gravidade === "grave"), avisos = itens.filter((x) => x.gravidade === "aviso");
+  const caixa = h("div", { id: "conferencia", class: "conferencia" });
+  caixa.append(graves.length ? h("div", { class: "msg erro" }, h("strong", {}, "Afirmações sem apoio nos dados do produto. "), "Corrija antes de gravar a narração:",
+    h("ul", {}, graves.map((x) => h("li", {}, x.descricao))))
+    : h("p", { class: "custo", style: "margin:0" }, "Conferido no app: nenhum número, oferta ou benefício fora dos dados do produto."));
+  if (avisos.length) caixa.append(h("div", { class: "msg atencao" }, h("ul", {}, avisos.map((x) => h("li", {}, x.descricao)))));
+  if ((rot.ajustes || []).length) caixa.append(h("details", {}, h("summary", { class: "custo" }, `Ajustes automáticos (${rot.ajustes.length})`),
+    h("ul", { class: "custo" }, rot.ajustes.map((x) => h("li", {}, x.descricao)))));
+  if ((rot.ganchos_considerados || []).length) caixa.append(h("details", {}, h("summary", { class: "custo" }, "Outros ganchos considerados"),
+    h("ul", { class: "custo" }, rot.ganchos_considerados.map((x) => h("li", {}, x)))));
+  if (e) caixa.append(entendido(e));
+  return caixa;
+}
+
+function entendido(e) {
+  const lista = (rotulo, xs) => (xs && xs.length) ? h("div", {}, h("strong", {}, rotulo + ": "), xs.join("; ")) : "";
+  const r = e.risco || {};
+  const nivel = { alto: "alto", medio: "médio", baixo: "baixo" }[r.nivel] || r.nivel;
+  return h("details", {}, h("summary", { class: "custo" }, `O que o app entendeu do produto · ${e.categoria_nome}`),
+    h("div", { class: "custo entendido" },
+      h("p", {}, h("strong", {}, "Lido no print (verificado)")),
+      lista("Características", e.verificado.caracteristicas), lista("Benefícios do anúncio", e.verificado.beneficios),
+      e.verificado.marca ? h("div", {}, h("strong", {}, "Marca e textos: "), e.verificado.marca) : "",
+      lista("Detalhes visíveis", e.verificado.diferenciais),
+      e.verificado.informado ? h("div", {}, h("strong", {}, "Informado por você: "), e.verificado.informado) : "",
+      h("p", {}, h("strong", {}, "Típico da categoria (inferido, não é afirmado no vídeo)")),
+      e.inferido.publico ? h("div", {}, h("strong", {}, "Público provável: "), e.inferido.publico) : "",
+      lista("Dúvidas de quem compra", e.inferido.duvidas), lista("O que dá para mostrar", e.inferido.demonstracoes),
+      h("p", {}, h("strong", {}, `Dificuldade para a IA de vídeo: ${nivel}`), r.explicacao && r.explicacao.length ? " (" + r.explicacao.join(", ") + ")" : "",
+        r.nivel === "alto" ? ". As cenas usam movimentos curtos, sem girar o produto nem mostrar lados que a foto não tem." : ""),
+      h("div", {}, h("strong", {}, "Nunca afirmado sem dados: "), e.evitar)));
 }
 
 function cartaoNarracao() {

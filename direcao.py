@@ -1,0 +1,560 @@
+"""Direção criativa determinística: conhecimento por categoria, risco visual do produto, conferência do roteiro e
+recomendações de correção para a revisão das cenas.
+
+Nada aqui chama IA nem serviço externo. Serve para (1) orientar o pedido do roteiro com o que funciona em cada
+categoria, (2) restringir câmera e ação quando o produto é difícil para os modelos de vídeo (texto, conectores,
+transparência...), (3) conferir o roteiro antes de gastar com narração e vídeo e (4) transformar problemas
+encontrados numa cena em instruções concretas para refazê-la.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Optional
+
+
+def norm(t: str) -> str:
+    t = unicodedata.normalize("NFKD", str(t or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def _tem(texto: str, palavras) -> bool:
+    t = norm(texto)
+    return any(re.search(r"\b" + re.escape(p), t) for p in palavras)
+
+
+# ── categorias: orientação, não molde ────────────────────────────────────────────────────
+# palavras: como reconhecer; mostrar: o que costuma convencer nesta categoria (sempre pelo que se vê); ganchos:
+# ângulos de abertura que costumam funcionar; duvidas: objeções de compra que só podem ser respondidas com o que é
+# visível ou informado; evitar: alegações que a IA tende a inventar nesta categoria; riscos: dificuldades típicas
+# dos modelos de vídeo com este tipo de produto.
+CATEGORIAS = {
+    "hardware": {
+        "nome": "hardware de computador",
+        "palavras": ("memoria ram", "ram", "ddr", "ssd", "hd ", "placa de video", "placa mae", "processador", "cooler",
+                     "fonte atx", "gabinete", "pente de memoria", "nvme", "water cooler"),
+        "mostrar": "acabamento do dissipador, contatos, conectores, tamanho na mão, quantidade de peças do kit",
+        "ganchos": "detalhe de construção que quem monta PC repara; pergunta sobre o próprio setup; escala na mão",
+        "duvidas": "compatibilidade, capacidade e velocidade (só cite se estiverem nos dados)",
+        "evitar": "capacidade, frequência, ganho de desempenho, compatibilidade ou instalação que não estejam nos dados",
+        "riscos": ("conectores", "texto", "repetidos", "reflexivo"),
+    },
+    "eletronicos": {
+        "nome": "eletrônicos de consumo",
+        "palavras": ("fone", "headset", "caixa de som", "carregador", "cabo usb", "smartwatch", "relogio inteligente",
+                     "celular", "tablet", "mouse", "teclado", "webcam", "power bank", "lampada", "controle", "microfone"),
+        "mostrar": "botões, encaixes, luzes que acendem de verdade, tamanho na mão, acabamento",
+        "ganchos": "situação do dia a dia em que o aparelho aparece; detalhe de design; escala",
+        "duvidas": "bateria, conexão, compatibilidade (só com dados)",
+        "evitar": "autonomia, alcance, potência, resistência à água ou compatibilidade não informadas",
+        "riscos": ("texto", "conectores", "reflexivo", "detalhes_pequenos"),
+    },
+    "roupas": {
+        "nome": "roupas",
+        "palavras": ("camiseta", "camisa", "vestido", "calca", "blusa", "moletom", "jaqueta", "saia", "short", "bermuda",
+                     "pijama", "lingerie", "conjunto", "regata", "cropped", "body", "legging", "roupa"),
+        "mostrar": "tecido, caimento, costura, estampa, cor sob luz natural",
+        "ganchos": "como compor o look; detalhe do tecido de perto; situação de uso",
+        "duvidas": "tamanho, transparência do tecido, caimento (só com dados)",
+        "evitar": "tamanhos, composição do tecido, 'não amassa', 'não desbota' sem dados",
+        "riscos": ("textil", "corpo", "texto"),
+    },
+    "calcados": {
+        "nome": "calçados",
+        "palavras": ("tenis", "sapato", "sandalia", "chinelo", "bota", "sapatilha", "rasteira", "mocassim", "salto"),
+        "mostrar": "design, textura, cor, costuras, solado visível, par completo",
+        "ganchos": "detalhe de design; combinação com o look; o par na mão",
+        "duvidas": "numeração, conforto, durabilidade (só com dados)",
+        "evitar": "conforto, amortecimento, durabilidade, impermeabilidade ou desempenho esportivo sem dados",
+        "riscos": ("textil", "texto", "repetidos"),
+    },
+    "cosmeticos": {
+        "nome": "cosméticos e cuidados pessoais",
+        "palavras": ("serum", "creme", "hidratante", "shampoo", "condicionador", "maquiagem", "batom", "base ",
+                     "perfume", "protetor solar", "skincare", "mascara capilar", "esmalte", "oleo", "sabonete", "cosmetico"),
+        "mostrar": "embalagem, rótulo, tampa, aplicador, a rotina em que entra",
+        "ganchos": "momento da rotina; detalhe da embalagem; pergunta honesta sobre a rotina",
+        "duvidas": "tipo de pele, fragrância, quantidade (só com dados)",
+        "evitar": "resultados clínicos, antes e depois, 'dermatologicamente testado', textura do produto não vista",
+        "riscos": ("texto", "transparente", "liquido", "reflexivo"),
+    },
+    "acessorios": {
+        "nome": "acessórios pessoais",
+        "palavras": ("bolsa", "carteira", "oculos", "relogio", "colar", "brinco", "pulseira", "anel", "cinto", "bone",
+                     "chapeu", "mochila", "necessaire", "capinha", "case", "joia", "bijuteria"),
+        "mostrar": "acabamento, fecho, compartimentos visíveis, escala no corpo ou na mão",
+        "ganchos": "detalhe de acabamento; com que look combina; o que cabe dentro (se visível)",
+        "duvidas": "material, tamanho (só com dados)",
+        "evitar": "material nobre, banho de ouro, 'não escurece' sem dados",
+        "riscos": ("reflexivo", "detalhes_pequenos", "corpo", "texto"),
+    },
+    "utensilios": {
+        "nome": "utensílios domésticos e de cozinha",
+        "palavras": ("panela", "frigideira", "garrafa", "copo", "caneca", "pote", "talher", "faca", "tabua", "escorredor",
+                     "liquidificador", "air fryer", "cafeteira", "chaleira", "marmita", "termica", "utensilio", "cozinha"),
+        "mostrar": "uso real na bancada, tampa e encaixes, tamanho ao lado de objetos comuns",
+        "ganchos": "situação concreta da cozinha; detalhe que resolve um incômodo visível; o gesto de uso",
+        "duvidas": "capacidade, material, se vai ao micro-ondas (só com dados)",
+        "evitar": "capacidade, 'mantém gelado por X horas', 'antiaderente que não gruda' sem dados",
+        "riscos": ("reflexivo", "transparente", "texto"),
+    },
+    "organizacao": {
+        "nome": "organização",
+        "palavras": ("organizador", "caixa organizadora", "gaveteiro", "prateleira", "cabide", "porta ", "suporte",
+                     "nicho", "divisoria", "cesto", "sapateira"),
+        "mostrar": "os compartimentos que existem na foto, antes/depois só de arrumação visível, encaixe no espaço",
+        "ganchos": "a bagunça reconhecível do dia a dia; o espaço que sobra; o gesto de guardar",
+        "duvidas": "medidas e capacidade (só com dados)",
+        "evitar": "medidas, número de compartimentos ou capacidade diferentes da foto",
+        "riscos": ("repetidos", "transparente", "detalhes_pequenos"),
+    },
+    "ferramentas": {
+        "nome": "ferramentas",
+        "palavras": ("furadeira", "parafusadeira", "chave", "alicate", "martelo", "trena", "serra", "kit de ferramentas",
+                     "broca", "nivel", "ferramenta", "multimetro", "pistola de cola"),
+        "mostrar": "pegada, peças do kit, trava e encaixes, uso numa tarefa simples visível",
+        "ganchos": "a tarefa de casa que trava sem a ferramenta; detalhe da pegada; o kit aberto",
+        "duvidas": "potência, voltagem, peças inclusas (só com dados)",
+        "evitar": "potência, torque, voltagem, bateria ou peças não mostradas",
+        "riscos": ("mecanico", "texto", "repetidos", "reflexivo"),
+    },
+    "alimentos": {
+        "nome": "alimentos e bebidas",
+        "palavras": ("cafe", "cha ", "chocolate", "biscoito", "suplemento", "whey", "tempero", "molho", "bebida",
+                     "suco", "doce", "snack", "granola", "capsula", "alimento"),
+        "mostrar": "embalagem, porção servida de verdade, momento de consumo",
+        "ganchos": "o momento do dia em que se consome; a embalagem de perto; pergunta sobre o hábito",
+        "duvidas": "sabor, quantidade, ingredientes (só com dados)",
+        "evitar": "benefícios à saúde, emagrecimento, ganho de massa, sabor descrito sem dados",
+        "riscos": ("texto", "liquido", "transparente"),
+    },
+    "automotivo": {
+        "nome": "acessórios automotivos",
+        "palavras": ("carro", "automotivo", "veicular", "volante", "tapete automotivo", "suporte veicular", "moto",
+                     "capacete", "aspirador automotivo", "pneu", "farol", "som automotivo"),
+        "mostrar": "encaixe no carro só se a foto mostrar, acabamento, tamanho",
+        "ganchos": "situação comum no carro; detalhe do encaixe; o gesto de uso",
+        "duvidas": "compatibilidade com o modelo do carro (só com dados)",
+        "evitar": "compatibilidade universal, instalação em carro não mostrado, potência",
+        "riscos": ("conectores", "reflexivo", "texto"),
+    },
+    "esporte": {
+        "nome": "artigos esportivos",
+        "palavras": ("halter", "academia", "yoga", "bola", "bicicleta", "corda", "elastico", "garrafa esportiva",
+                     "luva", "caneleira", "raquete", "esporte", "fitness", "treino"),
+        "mostrar": "material, pegada, tamanho, uso num movimento simples",
+        "ganchos": "o treino de casa; detalhe da pegada; escala",
+        "duvidas": "peso, resistência, tamanho (só com dados)",
+        "evitar": "resultados físicos, perda de peso, desempenho",
+        "riscos": ("texto", "corpo", "repetidos"),
+    },
+    "decoracao": {
+        "nome": "decoração",
+        "palavras": ("vaso", "quadro", "luminaria", "abajur", "almofada", "tapete", "cortina", "espelho", "vela",
+                     "difusor", "enfeite", "decoracao", "manta", "relogio de parede", "led"),
+        "mostrar": "o objeto no ambiente, textura, luz acesa (se mostrada)",
+        "ganchos": "o canto da casa que muda; detalhe de textura; antes/depois só de ambiente visível",
+        "duvidas": "medidas, material (só com dados)",
+        "evitar": "medidas e materiais não informados, luz acesa se não houver foto acesa",
+        "riscos": ("reflexivo", "transparente", "textil"),
+    },
+}
+GERAL = {"nome": "produto em geral", "mostrar": "o que se vê na foto: forma, cor, acabamento, tamanho na mão",
+         "ganchos": "detalhe visível curioso; situação concreta de uso; pergunta honesta",
+         "duvidas": "o que não está nos dados não é afirmado", "evitar": "qualquer número ou resultado não informado",
+         "riscos": ()}
+
+
+def classificar(produto: dict) -> str:
+    """A categoria do catálogo que mais combina com o que a análise disse do produto ("geral" se nenhuma)."""
+    texto = " " + norm(" ".join(str(produto.get(k) or "") for k in ("categoria", "subcategoria", "nome"))) + " "
+    melhor, pontos = "geral", 0
+    for chave, cat in CATEGORIAS.items():
+        n = sum(1 for p in cat["palavras"] if re.search(r"\b" + re.escape(p.strip()) + r"\b", texto))
+        if n > pontos:
+            melhor, pontos = chave, n
+    return melhor
+
+
+def orientacao(produto: dict) -> str:
+    """Texto curto para o pedido do roteiro: o que costuma funcionar nesta categoria (orientação, não fórmula)."""
+    cat = CATEGORIAS.get(classificar(produto), GERAL)
+    return (f"Categoria reconhecida: {cat['nome']}. Costuma convencer: {cat['mostrar']}. Ângulos de gancho que "
+            f"costumam funcionar: {cat['ganchos']}. Dúvidas de quem compra: {cat['duvidas']}. Nesta categoria a IA "
+            f"costuma inventar (proibido): {cat['evitar']}.")
+
+
+# ── risco visual: o que os modelos de vídeo costumam estragar ────────────────────────────
+RISCOS = {  # chave: (peso, palavras no que a análise disse, explicação para a pessoa)
+    "conectores": (3, ("contato", "conector", "pino", "porta usb", "entrada", "plugue", "terminal", "dourad"),
+                   "conectores e contatos finos"),
+    "texto": (2, ("logo", "logotipo", "marca", "escrito", "gravado", "impresso", "rotulo", "etiqueta", "letra"),
+              "texto ou logotipo no produto"),
+    "transparente": (2, ("transparente", "acrilico", "vidro", "cristal", "translucid"), "material transparente"),
+    "mecanico": (2, ("engrenagem", "mola", "dobradica", "trava", "mecanismo", "parafuso", "broca"),
+                 "peças mecânicas finas"),
+    "liquido": (2, ("liquido", "gel", "oleo", "creme", "serum", "spray"), "líquido ou textura não visível"),
+    "repetidos": (1, ("kit", "par ", "dois ", "duas ", "tres ", "conjunto", "modulos", "pecas", "unidades", "2x", "3x"),
+                  "várias peças iguais"),
+    "reflexivo": (1, ("metal", "prata", "prateado", "cromado", "espelh", "brilhante", "aluminio", "inox", "dourado"),
+                  "superfície que reflete luz"),
+    "textil": (1, ("tecido", "estampa", "listrad", "xadrez", "renda", "malha", "costura", "trico", "croche"),
+               "tecido ou estampa"),
+    "detalhes_pequenos": (1, ("pequeno", "miniatura", "detalhe", "fino", "delicad"), "detalhes pequenos"),
+    "corpo": (1, ("vestido no corpo", "no pulso", "no rosto", "no pe ", "usando"), "uso no corpo"),
+}
+
+
+def risco_visual(produto: dict, medidas: Optional[dict] = None) -> dict:
+    """Quanto este produto arrisca ser alterado por um modelo de vídeo, e por quê. `medidas`: avaliação local da foto
+    (visao.avaliar_foto), quando disponível. Determinístico."""
+    cat = CATEGORIAS.get(classificar(produto), GERAL)
+    texto = " ".join(str(produto.get(k) or "") for k in ("aparencia", "nome", "categoria", "marca_visivel"))
+    texto += " " + " ".join(str(x) for k in ("diferenciais", "caracteristicas") for x in produto.get(k) or [])
+    achados = set(cat["riscos"])
+    for chave, (_, palavras, _) in RISCOS.items():
+        if _tem(texto, palavras):
+            achados.add(chave)
+    for r in produto.get("riscos_ia") or []:       # o que a análise por IA percebeu na foto
+        if r in RISCOS:
+            achados.add(r)
+    if (produto.get("marca_visivel") or "").strip():
+        achados.add("texto")
+    m = medidas or {}
+    if m.get("reflexo", 0) > 0.04:
+        achados.add("reflexivo")
+    if m.get("detalhe", 0) > 0.12:
+        achados.add("detalhes_pequenos")
+    pontos = sum(RISCOS[k][0] for k in achados)
+    nivel = "alto" if pontos >= 5 else "medio" if pontos >= 3 else "baixo"
+    return {"nivel": nivel, "pontos": pontos, "motivos": sorted(achados, key=lambda k: -RISCOS[k][0]),
+            "explicacao": [RISCOS[k][2] for k in sorted(achados, key=lambda k: -RISCOS[k][0])]}
+
+
+CAMERAS_PERMITIDAS = {  # câmeras que não pedem ao modelo ângulos que a foto não mostra
+    "alto": ("push_in", "estavel", "foco", "tilt", "pull_out"),
+    "medio": ("push_in", "estavel", "foco", "tilt", "pull_out", "pan", "follow"),
+    "baixo": None,
+}
+_GIRO = re.compile(r"\b(rotat\w*|spin\w*|flip\w*|orbit\w*|360|sideways|upside[- ]down|turns? (it|them) (around|over)|"
+                   r"(reveal|show)\w* (the |its |their )?(back|side|sides|edge|edges|bottom|underside|other side|rear)|"
+                   r"turn\w* (the \w+ )*(a few degrees )?sideways)\b", re.I)
+_ACOES = (  # ações que pedem coisas que a foto não mostra: (padrão, motivo)
+    (re.compile(r"\b(install\w*|insert\w* (it|them|the \w+) into|plug\w* (it|them|into)|slot\w*|motherboard|"
+                r"computer case|pc case|laptop)\b", re.I), "instalação ou peças que não aparecem na foto"),
+    (re.compile(r"\b(pour\w*|squeez\w*|appl(y|ies|ying) (it|the \w+) (on|to)|dispens\w*|drops? of)\b", re.I),
+     "textura ou líquido que não dá para conferir na foto"),
+    (re.compile(r"\b(unbox\w*|opens? the (box|package|lid)|takes? (it|them) out)\b", re.I),
+     "conteúdo da embalagem que a foto não mostra"),
+)
+SEGURA = ("The hand holds the product steady with the same face toward the camera as in the first frame and tilts it "
+          "only a few degrees, so the light glides across the visible surface; nothing is rotated to unseen sides.")
+
+
+def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "") -> list[dict]:
+    """Câmera e ação compatíveis com o risco: em produto difícil, nada de giros, lados não vistos, instalação ou
+    líquidos inventados. Devolve o que foi mudado (para mostrar à pessoa). Só para roteiros novos."""
+    mudancas = []
+    permitidas = CAMERAS_PERMITIDAS[risco["nivel"]]
+    visivel = norm(objetos_visiveis)
+    for i, c in enumerate(cenas, 1):
+        if c.get("tipo", "ia") != "ia":     # cena de foto: a ação e a câmera do roteiro não viram vídeo
+            continue
+        mov = c.get("movimento") or ""
+        motivo = ""
+        if risco["nivel"] != "baixo" and _GIRO.search(mov):
+            motivo = "giro que mostraria lados que a foto não tem"
+        for padrao, porque in _ACOES:
+            achado = padrao.search(mov)
+            if achado and norm(achado.group(0)).split()[0] not in visivel:
+                motivo = motivo or porque
+        if motivo:
+            c["movimento_original"] = mov
+            c["movimento"] = SEGURA
+            mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i,
+                             "descricao": f"Ação da cena {i} simplificada ({motivo}) para preservar o produto."})
+        if permitidas and c.get("camera") not in permitidas:
+            antes = c.get("camera")
+            vizinhas = {cenas[k].get("camera") for k in (i - 2, i) if 0 <= k < len(cenas)}
+            c["camera"] = next(k for k in permitidas if k not in vizinhas)
+            mudancas.append({"tipo": "camera_ajustada", "gravidade": "info", "cena": i,
+                             "descricao": f"Câmera da cena {i} trocada ({antes} → {c['camera']}): o produto tem "
+                                          f"{', '.join(risco['explicacao'][:2]) or 'detalhes delicados'}."})
+    return mudancas
+
+
+def instrucoes_de_risco(risco: dict) -> str:
+    """Trecho em inglês para o pedido ao modelo de vídeo, conforme o que pode estragar."""
+    m = set(risco.get("motivos") or [])
+    partes = []
+    if "conectores" in m:
+        partes.append("Connector pins and contact edges stay straight, evenly spaced and unchanged.")
+    if "texto" in m:
+        partes.append("Printed or engraved text and logos stay exactly as in the first frame; never redraw them.")
+    if "transparente" in m:
+        partes.append("Transparent parts stay clear and keep their exact outline; background seen through them stays still.")
+    if "repetidos" in m:
+        partes.append("Keep the exact same number of identical items, side by side as in the first frame.")
+    if "reflexivo" in m:
+        partes.append("Reflections move softly with the light; the surface shape does not change.")
+    if "textil" in m:
+        partes.append("Fabric pattern, stitching and texture stay identical.")
+    if "mecanico" in m:
+        partes.append("Small mechanical parts stay rigid and in place.")
+    if "liquido" in m:
+        partes.append("Do not show the product's liquid or texture outside the closed package.")
+    if risco.get("nivel") == "alto":
+        partes.append("Minimal motion: keep the visible face of the product toward the camera the whole time.")
+    return " ".join(partes)
+
+
+# ── conferência do roteiro (antes de gastar com voz e vídeo) ─────────────────────────────
+_UNIDADES = r"(?:gb|tb|mb|mhz|ghz|ml|l|litros?|kg|g|gramas?|cm|mm|m|metros?|w|watts?|v|volts?|mah|h|horas?|dias?|" \
+            r"meses|anos?|x|polegadas?|pol|fps|hz|minutos?|min|segundos?|pecas?|unidades?)"
+_EXTENSO = {"dois": "2", "duas": "2", "tres": "3", "quatro": "4", "cinco": "5", "seis": "6", "sete": "7", "oito": "8",
+            "nove": "9", "dez": "10", "doze": "12", "vinte": "20", "trinta": "30", "cem": "100", "mil": "1000"}
+_NUMEROS = re.compile(r"r\$\s*\d[\d.,]*|\b\d[\d.,]*\s*%|\b\d[\d.,]*\s*" + _UNIDADES + r"\b|\b\d+[a-z]\w*|"
+                      r"\b[a-z]+\d\w*|\b\d[\d.,]*\d\b|\b\d\b|\b(?:" + "|".join(_EXTENSO) + r")\s+\w+")
+ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não estiver nos dados do produto
+    (r"desconto|promoc|oferta|cupom|frete gratis|pela metade do preco|preco baixou", "grave", "oferta ou desconto"),
+    (r"ultimas unidades|estoque|so hoje|por tempo limitado|acaba (hoje|logo)|corre que|antes que acabe", "grave",
+     "escassez ou urgência"),
+    (r"\beu uso\b|uso ha|uso todo dia|testei|minha pele|meu cabelo|mudou minha vida|comprei e|virei fa|meus clientes",
+     "grave", "experiência pessoal ou depoimento"),
+    (r"clinicamente|dermatolog|comprovad|aprovad[oa] por|recomendad[oa] por|cientific|hipoalergen", "grave",
+     "alegação técnica ou clínica"),
+    (r"antes e depois|resultados? em|em \d+ dias|emagrec|rejuvenesc|\belimina|\bcura\b|tira (a|as) (mancha|ruga)",
+     "grave", "resultado prometido"),
+    (r"melhor do mercado|numero 1|\bo melhor\b|mais vendid[oa] do brasil|unico no mundo|nenhum outro", "grave",
+     "superlativo sem prova"),
+    (r"mais rapid|acelera|desempenho|performance|turbina|deixa .{0,20}voando|roda (tudo|qualquer)|sem travar|"
+     r"potente|potencia", "grave", "desempenho não informado"),
+    (r"confort|macio|duravel|durabilidade|dura (anos|muito|mais)|resistente|indestrut|impermeavel|a prova d.?agua|"
+     r"nao quebra|nao vaza|nao amassa|nao desbota|nao escurece|mantem (gelad|quent)|antiaderente", "grave",
+     "benefício não informado"),
+    (r"compativel|serve em (qualquer|todo)|encaixa em (qualquer|todo)|universal|facil de instalar|instala em", "grave",
+     "compatibilidade ou instalação não informada"),
+    (r"textura|absorve|sensorial|cheiro|fragrancia|perfuma\b|nao deixa (a pele )?oleos", "grave",
+     "textura, cheiro ou efeito não informado"),
+    (r"link na bio|link da bio|chama no direct|whatsapp|no privado", "grave", "chamada fora do carrinho do TikTok Shop"),
+    (r"\b(lento|lenta|travando|trava tudo|esquenta(ndo)?|sem bateria|pele seca|cabelo seco|dor nas costas)\b", "aviso",
+     "problema que sugere uma solução não informada"),
+    (r"facil de (usar|limpar|lavar|montar)|super pratic|cabe tudo|cabe muita coisa|super leve", "aviso",
+     "vantagem subjetiva: confira se a imagem mostra isso"),
+    (r"voce nao vai acreditar|imperdivel|revolucionari|compre ja|simplesmente incrivel|chegou o produto|game changer",
+     "aviso", "clichê de propaganda"),
+)
+_SAUDACAO = re.compile(r"^(oi|ola|e ai|bom dia|boa tarde|boa noite|gente|pessoal|olha esse produto|conheca|apresento)\b")
+
+
+def _frases(t: str) -> list[str]:
+    return [f.strip() for f in re.split(r"(?<=[.!?…])\s+", t or "") if f.strip()]
+
+
+def _corpus(v: dict) -> str:
+    p = v.get("produto") or {}
+    partes = [p.get(k) or "" for k in ("nome", "categoria", "preco", "preco_original", "aparencia", "marca_visivel",
+                                         "avaliacao", "vendidos", "subcategoria")]
+    partes += [str(x) for k in ("caracteristicas", "beneficios", "diferenciais") for x in p.get(k) or []]
+    partes.append(v.get("info") or "")
+    if p.get("preco_original"):          # preço riscado no print: falar em desconto é verdade
+        partes.append("desconto oferta promocao")
+    return " " + norm(" ".join(partes)) + " "
+
+
+def _limpo(t: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^0-9a-z ]", "", norm(t)))
+
+
+def _aparece(trecho: str, fatos_limpos: str) -> bool:
+    """O trecho está nos dados, como palavra inteira, aceitando espaços diferentes ("16 GB" = "16gb")."""
+    c = re.sub(r"[^0-9a-z]", "", trecho)
+    if not c:
+        return True
+    return re.search(r"(?<![0-9a-z])" + r"\s*".join(map(re.escape, c)) + r"(?![0-9a-z])", fatos_limpos) is not None
+
+
+def _numero_apoiado(trecho: str, fatos_limpos: str) -> bool:
+    t = _limpo(trecho).strip()
+    if _aparece(t, fatos_limpos):
+        return True
+    partes = t.split()
+    if partes and partes[0] in _EXTENSO:          # "dois módulos": vale "2 módulos", "2x" ou "dois" nos dados
+        d = _EXTENSO[partes[0]]
+        return any(_aparece(x, fatos_limpos) for x in (partes[0], d + "x", " ".join([d] + partes[1:])))
+    numero = re.match(r"\d+", t)
+    if not numero:
+        return False
+    extenso = [k for k, d in _EXTENSO.items() if d == numero.group(0)]   # "2x" vale se os dados dizem "dois"
+    return any(_aparece(x, fatos_limpos) for x in [numero.group(0) + "x"] + extenso)
+
+
+def conferir_roteiro(v: dict, roteiro: dict, metas: Optional[tuple] = None) -> list[dict]:
+    """Problemas do roteiro, do mais grave ao mais leve: números e alegações sem apoio nos dados, chamada errada,
+    gancho genérico, repetições e duração. Determinístico; não muda nada."""
+    itens: list[dict] = []
+    fatos = _corpus(v)
+    fatos_l = _limpo(fatos)
+    cenas = roteiro.get("cenas") or []
+    nome = norm((v.get("produto") or {}).get("nome") or "")
+    for i, c in enumerate(cenas, 1):
+        texto = f"{c.get('narracao') or ''} {c.get('texto_tela') or ''}"
+        t = norm(texto)
+        for m in _NUMEROS.finditer(t):
+            if not _numero_apoiado(m.group(0), fatos_l):
+                itens.append({"tipo": "numero_sem_apoio", "gravidade": "grave", "cena": i,
+                              "descricao": f"Cena {i}: \"{m.group(0).strip()}\" não aparece nos dados do produto."})
+        for padrao, grav, desc in ALEGACOES:
+            achado = re.search(padrao, t)
+            if achado and not re.search(padrao, fatos):
+                itens.append({"tipo": "alegacao", "gravidade": grav, "cena": i,
+                              "descricao": f"Cena {i}: {desc} (\"{achado.group(0)}\") sem apoio nos dados."})
+    if cenas:
+        primeira = norm((_frases(cenas[0].get("narracao") or "") or [""])[0])
+        palavras = _limpo(primeira).split()
+        if len(palavras) > 8:
+            itens.append({"tipo": "gancho_longo", "gravidade": "aviso", "cena": 1,
+                          "descricao": f"O gancho tem {len(palavras)} palavras; nos primeiros 2 s cabem até ~6."})
+        marca = _limpo((v.get("produto") or {}).get("marca_visivel") or "").split()[:1]
+        if _SAUDACAO.search(primeira) or (marca and palavras[:1] == marca):
+            itens.append({"tipo": "gancho_generico", "gravidade": "aviso", "cena": 1,
+                          "descricao": "O gancho começa com saudação, apresentação ou marca: costuma perder o público."})
+        elif not primeira.endswith("?") and not (set(palavras) & set(fatos_l.split()) - _VAZIAS) and nome:
+            itens.append({"tipo": "gancho_generico", "gravidade": "aviso", "cena": 1,
+                          "descricao": "O gancho não cita nada deste produto nem faz pergunta: pode servir para qualquer produto."})
+    vistos: dict[str, int] = {}
+    for i, c in enumerate(cenas, 1):
+        ws = norm(re.sub(r"[^\w\s]", " ", c.get("narracao") or "")).split()
+        for k in range(len(ws) - 2):
+            tri = " ".join(ws[k:k + 3])
+            if set(ws[k:k + 3]) - _VAZIAS and tri in vistos and vistos[tri] != i:
+                itens.append({"tipo": "repeticao", "gravidade": "aviso", "cena": i,
+                              "descricao": f"Cena {i} repete \"{tri}\" da cena {vistos[tri]}."})
+                break
+            vistos.setdefault(tri, i)
+    telas = [norm(c.get("texto_tela") or "") for c in cenas]
+    for i, t in enumerate(telas):
+        if t and t in telas[:i]:
+            itens.append({"tipo": "texto_repetido", "gravidade": "aviso", "cena": i + 1,
+                          "descricao": f"Cena {i + 1} repete o texto na tela de outra cena."})
+    if metas:
+        _, minimo, maximo = metas
+        total = sum(len((c.get("narracao") or "").split()) for c in cenas)
+        if total < minimo or total > maximo:
+            itens.append({"tipo": "duracao", "gravidade": "aviso", "cena": 0,
+                          "descricao": f"A narração tem {total} palavras; para a duração pedida o ideal é de {minimo} a "
+                                       f"{maximo}. O vídeo pode ficar {'curto' if total < minimo else 'acelerado'}."})
+    ordem = {"grave": 0, "aviso": 1, "info": 2}
+    return sorted(itens, key=lambda x: (ordem[x["gravidade"]], x["cena"]))
+
+
+_VAZIAS = set("a o as os um uma de da do das dos e em no na nos nas com para por que se seu sua voce isso esse essa "
+              "este esta aqui ja nao mais muito tem ter e ou ao aos".split())
+
+
+CHAMADA = "Confira no carrinho deste vídeo."
+
+
+def corrigir_roteiro(roteiro: dict, problemas: list[dict]) -> list[str]:
+    """Correções seguras e locais: chamada para o carrinho no lugar de "link na bio", texto na tela repetido apagado e
+    frase com número ou alegação sem apoio removida quando a cena tem outra frase. Devolve o que mudou."""
+    feitas = []
+    cenas = roteiro.get("cenas") or []
+    fora = re.compile(r"link (na|da) bio|direct|whats\s?app|no privado|\bdm\b", re.I)
+    for c in cenas:
+        frases = _frases(c.get("narracao") or "")
+        novas = [CHAMADA if fora.search(norm(f)) else f for f in frases]
+        if novas != frases:
+            c["narracao"] = " ".join(dict.fromkeys(novas))
+            feitas.append("chamada trocada para o carrinho do vídeo")
+        if fora.search(norm(c.get("texto_tela") or "")):
+            c["texto_tela"] = "No carrinho"
+            feitas.append("chamada trocada para o carrinho do vídeo")
+    vistos = set()
+    for c in cenas:
+        t = norm(c.get("texto_tela") or "")
+        if t and t in vistos:
+            c["texto_tela"] = ""
+            feitas.append("texto na tela repetido removido")
+        vistos.add(t)
+    graves = [p for p in problemas if p["gravidade"] == "grave" and p["tipo"] in ("numero_sem_apoio", "alegacao")]
+    for p in graves:
+        c = cenas[p["cena"] - 1] if 0 < p["cena"] <= len(cenas) else None
+        trecho = re.search(r'"([^"]+)"', p["descricao"])
+        if not c or not trecho:
+            continue
+        frases = _frases(c.get("narracao") or "")
+        ruins = [f for f in frases if trecho.group(1) in norm(f)]
+        if ruins and len(frases) > len(ruins) and p["cena"] != 1:     # nunca mexe no gancho
+            c["narracao"] = " ".join(f for f in frases if f not in ruins)
+            feitas.append(f"frase sem apoio removida da cena {p['cena']}")
+        if trecho.group(1) in norm(c.get("texto_tela") or ""):
+            c["texto_tela"] = ""
+            feitas.append(f"texto na tela sem apoio removido da cena {p['cena']}")
+    return feitas
+
+
+# ── revisão das cenas: veredito e correções acionáveis ───────────────────────────────────
+CORRECOES = {  # chave: (para a pessoa, instrução em inglês para o modelo de vídeo)
+    "forma": ("Reduzir a rotação e manter as bordas originais visíveis.",
+              "Keep the product rigid; move it at most a few degrees; its visible edges and contacts stay straight and unchanged."),
+    "marca": ("Não reconstruir o texto: manter a face com a marca voltada para a câmera.",
+              "Do not redraw or animate any text or logo; keep the branded face toward the camera, unchanged."),
+    "maos": ("Simplificar a interação: a mão só segura o produto.",
+             "One hand holds the product still with a natural grip; no finger moves over the product."),
+    "salto": ("Pedir um único movimento contínuo e lento.",
+              "One slow continuous camera move from start to end; no cuts, no jumps, no speed changes."),
+    "enquadramento": ("Manter o produto inteiro e de frente durante todo o clipe.",
+                      "Keep the whole product inside the frame and facing the camera for the entire clip."),
+    "cor": ("Preservar cores, materiais e luz da foto original.",
+            "Preserve the original colors, materials and lighting of the first frame; no color grading."),
+    "nitidez": ("Câmera mais estável, produto em foco.", "Steady camera, the product stays in sharp focus, no motion blur."),
+    "cenario": ("Manter o mesmo cenário e luz o tempo todo.", "Same background and constant lighting for the whole clip."),
+    "artificial": ("Movimento mais simples e realista.", "Simple, physically plausible motion that looks like real phone footage."),
+}
+_DE = {"deformacao": "forma", "forma": "forma", "marca": "marca", "maos": "maos", "salto": "salto", "corte": "salto",
+       "nao_confere": "enquadramento", "nao_verificavel": "enquadramento", "cor_proporcao": "cor", "cor": "cor",
+       "nitidez": "nitidez", "inconsistencia": "cenario", "cintilacao": "cenario", "artificial": "artificial"}
+
+
+def recomendacoes(qc: Optional[dict]) -> list[dict]:
+    """Correções concretas para refazer a cena, a partir dos problemas da revisão por IA e dos sinais locais."""
+    if not qc:
+        return []
+    tipos = [p.get("tipo") for p in qc.get("problemas") or []] if qc.get("estado") == "feita" else []
+    tipos += [s.get("tipo") for s in ((qc.get("local") or {}).get("sinais") or [])]
+    saida, vistos = [], set()
+    for t in tipos:
+        chave = _DE.get(t)
+        if chave and chave not in vistos:
+            vistos.add(chave)
+            saida.append({"chave": chave, "texto": CORRECOES[chave][0]})
+    return saida
+
+
+def instrucoes_de_correcao(chaves: list) -> str:
+    return " ".join(CORRECOES[k][1] for k in chaves or [] if k in CORRECOES)
+
+
+def veredito(qc: Optional[dict]) -> Optional[dict]:
+    """Uma de quatro conclusões, sem nota única: provável defeito, variação legítima, incerto ou nenhum defeito
+    detectado (o que não prova fidelidade perfeita)."""
+    if not qc:
+        return None
+    llm = qc if qc.get("estado") == "feita" else None
+    local = qc.get("local") if (qc.get("local") or {}).get("estado") == "feita" else None
+    if not llm and not local:
+        return None
+    sinais = [s for s in (local or {}).get("sinais") or [] if s["tipo"] not in ("nao_confere", "nao_verificavel")]
+    duvida = any(s["tipo"] in ("nao_confere", "nao_verificavel") for s in (local or {}).get("sinais") or [])
+    graves = [p for p in (llm or {}).get("problemas") or [] if p.get("gravidade") == "grave"]
+    leves = [p for p in (llm or {}).get("problemas") or [] if p.get("gravidade") != "grave"]
+    if llm and not llm.get("ok") and (sinais or not local):
+        return {"chave": "provavel_defeito", "texto": "Provável defeito"}
+    if sinais and (not llm or graves):
+        return {"chave": "provavel_defeito", "texto": "Provável defeito"}
+    if (llm and not llm.get("ok")) or sinais or duvida:
+        return {"chave": "incerto", "texto": "Resultado incerto: assista antes de usar"}
+    if leves:
+        return {"chave": "variacao_legitima", "texto": "Só variações leves (ângulo, luz ou mão)"}
+    return {"chave": "sem_defeito", "texto": "Nenhum defeito detectado (não é garantia de fidelidade)"}
