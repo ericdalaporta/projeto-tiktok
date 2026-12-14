@@ -53,8 +53,8 @@ async def _esperar(consulta, parar: Callable[[], bool], intervalo: float = 4.0):
 
 
 # ── texto (OpenRouter) ─────────────────────────────────────────────────────────────────────
-async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temperatura: float) -> tuple[str, float]:
-    """(resposta, US$ cobrado). O custo vem de `usage.cost` da resposta; sem ele, dos tokens × preço da lista."""
+async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temperatura: float) -> tuple[str, float, bool]:
+    """Resposta, consumo em US$ e indicação de valor informado via usage.cost (senão, estimado)."""
     conteudo: list = [{"type": "text", "text": prompt}]
     if imagem:
         conteudo.append({"type": "image_url", "image_url": {"url": data_url(imagem)}})
@@ -72,7 +72,7 @@ async def texto(key: str, opcao: dict, prompt: str, imagem: Optional[Path], temp
     if custo is None:
         custo = uso.get("prompt_tokens", 0) * opcao.get("in", 0) + uso.get("completion_tokens", 0) * opcao.get("out", 0)
     resposta = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    return resposta, float(custo or 0)
+    return resposta, float(custo or 0), uso.get("cost") is not None
 
 
 Aviso = Optional[Callable[[dict], None]]
@@ -151,6 +151,8 @@ async def runware(key: str, pedido: dict, parar: Callable[[], bool], tarefa: Opt
                               timeout=httpx.Timeout(120.0, connect=15.0))
         data = kit.body_of(resp)
         erro = _runware_erro(data, uid)
+        if resp.status_code >= 500 or resp.status_code in (408, 429):
+            raise ProviderError("A Runware não confirmou o envio. Retome a consulta sem reenviar.", 503)
         if resp.status_code >= 400 or erro:
             raise FalhaRemota(erro or kit.message("Runware", data, resp.status_code), resp.status_code or 502)
 
@@ -158,11 +160,12 @@ async def runware(key: str, pedido: dict, parar: Callable[[], bool], tarefa: Opt
         resp = await kit.call("Runware", "POST", RUNWARE, headers=cab,
                               json=[{"taskType": "getResponse", "taskUUID": uid}], timeout=httpx.Timeout(60.0, connect=15.0))
         data = kit.body_of(resp)
-        if resp.status_code >= 500:
+        if resp.status_code >= 500 or resp.status_code in (408, 429):
             return None                                           # instabilidade: consulta de novo
         erro = _runware_erro(data, uid)
         if resp.status_code >= 400 or erro:
-            raise FalhaRemota(erro or kit.message("Runware", data, resp.status_code), resp.status_code)
+            # A consulta ter falhado não significa que a geração terminou com erro.
+            raise ProviderError("Não foi possível consultar a cena. Tente retomar a mesma tarefa.", 502)
         item = next((d for d in data.get("data") or [] if d.get("taskUUID") in (None, uid)), {})
         estado = str(item.get("status") or "").lower()
         url = item.get("videoURL") or item.get("imageURL") or item.get("audioURL")

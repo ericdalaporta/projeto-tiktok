@@ -124,7 +124,10 @@ def config() -> dict:
         data = json.loads((library.data_dir() / "criador.json").read_text("utf-8"))
     except (OSError, ValueError):
         data = {}
-    return {**CONFIG_PADRAO, **{k: v for k, v in data.items() if k in CONFIG_PADRAO}}
+    cfg = {**CONFIG_PADRAO, **{k: v for k, v in data.items() if k in CONFIG_PADRAO}}
+    if ias.somente_gratuito():
+        cfg["modo"] = "gratuito"
+    return cfg
 
 
 def salvar_config(data: dict) -> dict:
@@ -143,11 +146,12 @@ def conta(v: dict) -> str:
 
 
 def _gastar(v: dict, usd: float, etapa: str, modelo: str, obs: str = "", alvo: str = "",
-            estimado: Optional[float] = None, id_provedor: str = "") -> None:
-    """Registra uma chamada paga concluída: custo real no vídeo, no teto diário do site e nos créditos da conta."""
+            estimado: Optional[float] = None, id_provedor: str = "", informado: bool = False) -> None:
+    """Registra consumo para os limites internos, distinguindo a origem do valor."""
     usd = float(usd or 0)
     c = creditos.cobrar(conta(v), v["id"], usd, v["id"], etapa, modelo, obs, alvo=alvo or etapa, estimado=estimado,
-                        id_provedor=id_provedor)
+                        id_provedor=id_provedor, informado=informado,
+                        promocional=modo_de(v) == "gratuito" and modelo.startswith("runware:"))
     v["gasto"] = round(v.get("gasto", 0) + usd, 6)
     v["creditos"] = int(v.get("creditos") or 0) + c
     hospedagem.registrar(v.get("sessao") or "", usd)
@@ -241,11 +245,11 @@ async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str
     if not key:
         raise ProviderError("Falta OPENROUTER_API_KEY no servidor.", 401)
     try:
-        texto, usd = await geradores.texto(key, opcao, prompt, imagem, temperatura)
+        texto, usd, informado = await geradores.texto(key, opcao, prompt, imagem, temperatura)
     except ProviderError as exc:
         _falhou(v, etapa, oid, exc)
         raise
-    _gastar(v, usd, etapa, oid, estimado=ias.custo_texto(opcao))   # cobrada mesmo que venha fora do formato
+    _gastar(v, usd, etapa, oid, estimado=ias.custo_texto(opcao), informado=informado)
     try:
         dados = _json_de(texto)
     except ProviderError as exc:          # chamada cobrada, mas sem resultado utilizável: não conta como sucesso
@@ -697,7 +701,8 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
     tarefa = cena.get("tarefa") or {}
     if not tarefa.get("cobrado"):                  # cada tarefa remota é cobrada uma única vez
         _gastar(v, usd, "cena", oid, obs or f"{cobrado:g} s", alvo=cena["id"],
-                estimado=ias.custo_cena(video, segundos)[1], id_provedor=str(tarefa.get("id") or ""))
+                estimado=ias.custo_cena(video, segundos)[1], id_provedor=str(tarefa.get("id") or ""),
+                informado=video["provider_id"] == "runware" and not obs)
         if tarefa:
             tarefa["cobrado"] = True
         salvar(v)
@@ -904,6 +909,8 @@ def modo_de(v: dict) -> str:
 
 
 async def escolher(v: dict, cookies: dict) -> dict:
+    if ias.somente_gratuito() and modo_de(v) != "gratuito":
+        raise ProviderError("Este piloto só permite o modo gratuito.", 403)
     return ias.escolher(await ias.verificar(cookies), modo_de(v), cookies)
 
 
@@ -916,8 +923,8 @@ def plano(v: dict, escolha: dict, fase: str, pedido: list) -> list[dict]:
     def item(etapa: str, rotulo: str, opcao: Optional[dict], chamadas: list[float], cena: Optional[str] = None) -> None:
         usd = sum(chamadas)                    # créditos = soma do que cada chamada pode debitar (mesmo arredondamento)
         itens.append({"etapa": etapa, "cena": cena, "rotulo": rotulo, "usd": round(usd, 6),
-                      "creditos": creditos.de_chamadas(chamadas), "chamadas": sum(1 for u in chamadas if u > 0) or
-                      (1 if opcao else 0), "tipo": "pago" if usd > 0 else "local",
+                      "creditos": creditos.de_chamadas(chamadas), "chamadas": len(chamadas),
+                      "tipo": "pago" if usd > 0 else "gratuito" if chamadas else "local",
                       "ia": (opcao or {}).get("rotulo", "No servidor"), "provedor": (opcao or {}).get("provedor", ""),
                       "provider_id": (opcao or {}).get("provider_id", "")})
     if fase == "criacao":
@@ -994,6 +1001,8 @@ def _reservar(v: dict, chave: str, escolha: dict, itens: list[dict], body: dict)
     """Vaga no site, teto diário, saldo, consentimento, bônus gratuito e limite por hora como uma unidade: qualquer
     recusa desfaz o que já foi reservado (nada fica preso)."""
     t = total(itens)
+    if t["usd"] > 0 and escolha.get("acima_orcamento"):
+        raise hospedagem.Recusado(402, "O preço atual ultrapassa o orçamento deste modo. Geração bloqueada.")
     hospedagem.reservar(chave, t["usd"])
     try:
         creditos.reservar(conta(v), chave, t["creditos"])
@@ -1135,6 +1144,8 @@ async def estado(request: Request):
     ver = await ias.verificar(cookies)
     modos = {}
     for m in ias.MODOS:
+        if ias.somente_gratuito() and m != "gratuito":
+            continue
         e = ias.escolher(ver, m, cookies)
         est = {d: ias.estimar(e, d) for d in ias.CENAS}
         custo = {d: {**x, "creditos": _creditos_video(e, x)} for d, x in est.items()}

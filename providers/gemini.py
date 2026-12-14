@@ -36,8 +36,7 @@ def modelo_tts(pedido: str) -> str:
 
 
 def _transcricao(model: str, text: str, style: str) -> str:
-    """Os modelos 2.x aceitavam o estilo como prefixo do texto; do 3.x em diante o texto é lido literalmente, então o
-    estilo não vai junto (a voz escolhida dá o tom)."""
+    """Nos modelos 3.x o estilo vai em speechMetadata, separado da transcrição."""
     if style and model.startswith("gemini-2."):
         return f"{style}:\n{text}"
     return text
@@ -171,8 +170,11 @@ class Gemini(Provider):
 
     async def speech(self, key: str, model: str, voice: str, text: str, style: str = "") -> Output:
         model = modelo_tts(model)
+        parte = {"text": _transcricao(model, text, style)}
+        if style and model.startswith("gemini-3.8-"):
+            parte["speechMetadata"] = {"style": style}
         data = await kit.ok_json(NAME, "POST", f"{API}/models/{model}:generateContent", headers=self._headers(key),
-                                 json={"contents": [{"parts": [{"text": _transcricao(model, text, style)}]}], "generationConfig": {
+                                 json={"contents": [{"parts": [parte]}], "generationConfig": {
                                      "responseModalities": ["AUDIO"],
                                      "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}})
         for cand in data.get("candidates") or []:

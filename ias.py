@@ -123,9 +123,14 @@ def _sim(nome: str) -> bool:
     return os.environ.get(nome, "").strip().lower() in ("1", "true", "sim", "yes")
 
 
+def somente_gratuito() -> bool:
+    return _sim("TSS_SOMENTE_GRATUITO")
+
+
 def bonus_runware() -> float:
     try:
-        return max(0.0, float(os.environ.get("RUNWARE_BONUS_USD", "0") or 0))
+        bonus = float(os.environ.get("RUNWARE_BONUS_USD", "0") or 0)
+        return bonus if math.isfinite(bonus) and bonus > 0 else 0.0
     except ValueError:
         return 0.0
 
@@ -136,6 +141,9 @@ def gratuidade(o: dict) -> str:
     if p == "openrouter":
         return "" if o["id"].endswith(":free") else "modelo pago"
     if p == "gemini":
+        from providers import gemini
+        if gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", "")) != gemini.TTS_MODEL:
+            return "modelo de voz fora da lista gratuita"
         return "" if _sim("GEMINI_SEM_FATURAMENTO") else \
             "confirme que o projeto do Google não tem faturamento (GEMINI_SEM_FATURAMENTO=1)"
     if p == "runware":
@@ -461,7 +469,7 @@ def _arquivo_verificacao() -> Path:
 
 async def _get(url: str, **kwargs) -> object:
     async with httpx.AsyncClient(timeout=httpx.Timeout(40.0, connect=10.0), follow_redirects=True) as client:
-        r = await client.get(url, **kwargs)
+        r = await client.get(url, follow_redirects=not kwargs.get("headers"), **kwargs)
     if r.status_code >= 400:
         raise ProviderError(f"{url.split('/')[2]} respondeu {r.status_code}", r.status_code)
     return r.json()
@@ -501,6 +509,8 @@ def _ajustar(r: dict, preco: float, unidade: str, mid: str = "") -> None:
 
 
 async def _verificar_fal(key: str) -> dict:
+    if somente_gratuito():
+        return {}
     ids = [m for m, x in MODELOS.items() if x[0] == "fal"]
     data = await _get(FAL_MODELOS, params=[("endpoint_id", e) for e in ids] + [("expand", "openapi-3.0"),
                                                                               ("limit", str(len(ids)))])
@@ -557,12 +567,20 @@ async def _verificar_openrouter() -> dict:
             p = m.get("pricing") or {}
             try:
                 r["in"], r["out"], r["imagem"] = (float(p.get(k) or 0) for k in ("prompt", "completion", "image"))
-            except ValueError:
+            except (ValueError, TypeError):
                 r["in"] = r["out"] = r["imagem"] = -1.0
             visao = "image" in ((m.get("architecture") or {}).get("input_modalities") or [])
-            precificado = r["in"] >= 0 and (r["gratis"] or (r["in"] > 0 and r["out"] > 0))
+            if r["gratis"]:
+                try:
+                    precificado = (p.get("prompt") is not None and p.get("completion") is not None
+                                   and all(float(p.get(k) or 0) == 0 for k in
+                                           ("prompt", "completion", "request", "image", "internal_reasoning")))
+                except (ValueError, TypeError):
+                    precificado = False
+            else:
+                precificado = r["in"] > 0 and r["out"] > 0
             r["ativo"] = visao and precificado
-            r["erro"] = "" if r["ativo"] else "não lê imagens" if not visao else "preço não informado"
+            r["erro"] = "" if r["ativo"] else "não lê imagens" if not visao else "preço incompatível ou ausente"
         out[mid] = r
     return out
 
@@ -576,28 +594,39 @@ async def _verificar_outros(cookies: dict) -> dict:
         if x[0] in ("fal",):
             continue
         r = _base(mid)
-        r["ativo"], r["verificado"] = True, x[0] in ("gemini", "magichour")
+        r["ativo"], r["verificado"] = True, x[0] == "magichour"
         r["licenca"] = "personal" if x[0] == "magichour" else "commercial"
         try:
-            if x[0] == "runware":
+            if x[0] == "gemini":
+                from providers import gemini
+                key = chave_de(cookies, "gemini")
+                if key and not gratuidade({"provider_id": "gemini"}):
+                    modelo = await _get(f"{gemini.API}/models/{gemini.TTS_MODEL}", headers={"x-goog-api-key": key})
+                    r["verificado"] = (modelo.get("name") == f"models/{gemini.TTS_MODEL}"
+                                       and "generateContent" in modelo.get("supportedGenerationMethods", []))
+                if not r["verificado"]:
+                    r["ativo"], r["erro"] = False, "confira a chave, a cota gratuita e o acesso ao modelo de voz"
+            elif x[0] == "runware":
                 esq = await _get(RUNWARE_ESQUEMA.format("minimax-h3-lite"))
                 rates = ((esq.get("info") or {}).get("x-pricing") or {}).get("rates") or []
                 taxa = next((t for t in rates if t.get("label") == "480p" and t.get("unit") == "durationSecond"), None)
-                if taxa:
+                if taxa and math.isfinite(float(taxa["amount"])) and float(taxa["amount"]) > 0:
                     _ajustar(r, float(taxa["amount"]), "segundo", mid)
                     r["verificado"] = True
                 else:
                     r["ativo"], r["erro"] = False, "preço de 480p não encontrado na Runware"
-            elif x[0] == "wavespeed" and chave_de(cookies, "wavespeed"):
+            elif x[0] == "wavespeed" and not somente_gratuito() and chave_de(cookies, "wavespeed"):
                 lista = await _get(WAVESPEED_MODELOS, headers={"Authorization": f"Bearer {chave_de(cookies, 'wavespeed')}"})
                 m = next((m for m in lista.get("data") or [] if m.get("model_id") == mid), None)
                 if not m:
                     r["ativo"], r["erro"] = False, "não está mais na WaveSpeed"
                 else:
                     r["verificado"] = True
-        except (ProviderError, httpx.HTTPError, ValueError) as exc:
+        except (ProviderError, httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             r["verificado"] = False
-            r["erro"] = f"não foi possível confirmar agora ({exc}); usando o preço da documentação"
+            if x[0] == "gemini":
+                r["ativo"] = False
+            r["erro"] = "não foi possível confirmar o acesso ao modelo agora"
         out[mid] = r
     return out
 
@@ -621,6 +650,9 @@ async def verificar(cookies: Optional[dict] = None, forcar: bool = False) -> dic
                 quando = anterior.get(nome + "_em", 0)
                 if anterior.get(nome) and time.time() - quando < VALIDADE_DISCO:
                     novo[nome], novo[nome + "_em"] = anterior[nome], quando
+                    for modelo in novo[nome].values():
+                        if isinstance(modelo, dict):
+                            modelo["verificado"] = False
                     novo["avisos"].append(f"{nome}: sem resposta agora ({exc}); usando a verificação de "
                                           f"{time.strftime('%d/%m %H:%M', time.localtime(quando))}.")
                 else:

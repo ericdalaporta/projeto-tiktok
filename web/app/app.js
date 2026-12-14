@@ -670,7 +670,7 @@ function blocoCatalogo() {
       h("p", { class: "custo" }, `Disponibilidade, licença e preço conferidos nas APIs públicas dos provedores${e.verificado_em ? " em " + new Date(e.verificado_em * 1000).toLocaleString("pt-BR") : ""}. `, verificar),
       (e.avisos || []).map((a) => h("p", { class: "msg" }, a)),
       ["texto", "quadro", "video", "voz"].map((f) => h("div", { class: "cartao", style: "margin-top:12px" }, h("h3", {}, e.finalidades[f]), e.catalogo[f].map(linhaIA)))),
-    h("section", { class: "secao" }, h("h2", {}, "Custo real por vídeo"), blocoCustos(e.custos || [])));
+    h("section", { class: "secao" }, h("h2", {}, "Consumo por projeto"), blocoCustos(e.custos || [])));
 }
 
 function linhaIA(o) {
@@ -686,12 +686,14 @@ function linhaIA(o) {
 }
 
 function blocoCustos(lista) {
-  if (!lista.length) return h("p", { class: "custo" }, "Nenhuma geração cobrada ainda. Aqui aparece o custo real de cada vídeo, para conferir a média.");
+  if (!lista.length) return h("p", { class: "custo" }, "Nenhuma chamada registrada ainda.");
   const media = lista.reduce((a, r) => a + r.brl, 0) / lista.length;
-  return h("div", { class: "cartao" }, h("p", {}, `Média dos últimos ${lista.length} vídeos: ${brl(media)} por vídeo.`),
-    h("table", {}, h("thead", {}, h("tr", {}, ["Vídeo", "US$", "R$", "Créditos", "Chamadas", "Refeitas", "Falhas", "Modelos"].map((t) => h("th", {}, t)))),
+  return h("div", { class: "cartao" }, h("p", {}, `Consumo médio de ${lista.length} projetos, inclusive incompletos: ${brl(media)}.`),
+    h("p", { class: "custo" }, "Total = valores informados pela API + estimativas onde faltou confirmação. O bônus declarado já está incluído. Só a fatura confirma o desembolso."),
+    h("table", {}, h("thead", {}, h("tr", {}, ["Vídeo", "API", "Estimado", "Do total em bônus", "Total", "Créditos", "Chamadas", "Refeitas", "Falhas", "Modelos"].map((t) => h("th", {}, t)))),
       h("tbody", {}, lista.map((r) => h("tr", {}, h("td", {}, h("a", { href: "/video/" + r.video, "data-link": true }, r.video.slice(0, 6))),
-        h("td", {}, usd(r.usd, 4)), h("td", {}, brl(r.brl)), h("td", {}, r.creditos), h("td", {}, r.chamadas), h("td", {}, r.regeneracoes), h("td", {}, r.falhas),
+        h("td", {}, usd(r.usd_informado, 4)), h("td", {}, usd(r.usd_estimado, 4)), h("td", {}, usd(r.usd_bonus, 4)),
+        h("td", {}, brl(r.brl)), h("td", {}, r.creditos), h("td", {}, r.chamadas), h("td", {}, r.regeneracoes), h("td", {}, r.falhas),
         h("td", { class: "custo" }, r.modelos.join(", ")))))));
 }
 

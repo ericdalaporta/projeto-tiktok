@@ -162,8 +162,9 @@ def reservar(conta: str, reserva: str, creditos: int) -> None:
 
 
 def cobrar(conta: str, reserva: str, usd: float, video: str, etapa: str, modelo: str, obs: str = "", *,
-           alvo: str = "", estimado: float | None = None, id_provedor: str = "") -> int:
-    """Desconta o custo de uma chamada concluída (o provedor já cobrou). Devolve os créditos cobrados.
+           alvo: str = "", estimado: float | None = None, id_provedor: str = "",
+           informado: bool = False, promocional: bool = False) -> int:
+    """Desconta o consumo de uma chamada concluída. Devolve os créditos internos cobrados.
     `alvo`: o que foi gerado (id da cena, "roteiro"...): a mesma etapa com o mesmo alvo de novo é uma regeneração."""
     c = de_usd(usd)
     with _trava:
@@ -187,7 +188,8 @@ def cobrar(conta: str, reserva: str, usd: float, video: str, etapa: str, modelo:
         if id_provedor:
             extra["id_provedor"] = id_provedor[:120]
         _gravar({"conta": conta, "tipo": "consumo", "creditos": cobrado, "usd": round(usd, 6), "video": video,
-                 "etapa": etapa, "modelo": modelo, "obs": obs[:200], **extra})
+                 "etapa": etapa, "modelo": modelo, "obs": obs[:200], "informado": informado,
+                 "promocional": promocional, **extra})
     return cobrado
 
 
@@ -211,18 +213,23 @@ def liberar(reserva: str) -> None:
 
 
 def relatorio(limite: int = 50) -> list[dict]:
-    """Custo real por vídeo (para validar o custo médio): US$, R$, créditos, regenerações e falhas."""
+    """Consumo por projeto. O bônus declarado é um subconjunto, não uma despesa adicional."""
     por: dict[str, dict] = {}
     for it in _ler():
         if not it.get("video"):
             continue
         r = por.setdefault(it["video"], {"video": it["video"], "usd": 0.0, "creditos": 0, "chamadas": 0, "falhas": 0,
+                                         "usd_estimado": 0.0, "usd_informado": 0.0, "usd_bonus": 0.0,
                                          "regeneracoes": 0, "alvos": {}, "modelos": set(), "t": it["t"]})
         r["t"] = max(r["t"], it["t"])
         if it["tipo"] == "falha":
             r["falhas"] += 1
             continue
-        r["usd"] += float(it.get("usd") or 0)
+        usd = float(it.get("usd") or 0)
+        r["usd"] += usd
+        r["usd_informado" if it.get("informado") else "usd_estimado"] += usd
+        if it.get("promocional"):
+            r["usd_bonus"] += usd
         r["creditos"] += int(it.get("creditos") or 0)
         r["chamadas"] += 1
         r["modelos"].add(it.get("modelo") or "")
