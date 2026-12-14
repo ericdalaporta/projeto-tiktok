@@ -756,8 +756,12 @@ def estimar(escolha: dict, duracao: int) -> dict:
               "quadro": min(plano["quadros"], ia) * float(escolha["quadro"]["usd"]) if escolha.get("quadro") else 0.0,
               "video": ia * custo_cena(escolha["video"], min(plano["clipe"], duracao / n))[1] if escolha.get("video") else 0.0}
     usd = round(sum(partes.values()), 5)
+    # créditos da conta do provedor (ex.: Magic Hour): não são reais nem créditos do app; o mesmo arredondamento do plano
+    ext = CREDITOS_EXTERNOS.get((escolha.get("video") or {}).get("provider_id", ""))
+    externo = ia * int(round(custo_cena(escolha["video"], min(plano["clipe"], duracao / n))[0] * ext[0])) if ext else 0
     return {"partes": {k: round(v, 5) for k, v in partes.items()}, "usd": usd, "brl": round(usd * COTACAO, 3),
-            "cotacao": COTACAO, "cenas_ia": ia if escolha.get("video") else 0, "cenas": n}
+            "cotacao": COTACAO, "cenas_ia": ia if escolha.get("video") else 0, "cenas": n,
+            "externo": externo, "externo_unidade": ext[1] if externo else ""}
 
 
 def escolher(ver: dict, modo: str, cookies: Optional[dict] = None) -> dict:

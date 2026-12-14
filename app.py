@@ -22,6 +22,7 @@ import hub
 import hub_routes
 import tiktok_shop
 import criador
+import erros
 import clipping
 import vibe
 import hosted
@@ -75,6 +76,9 @@ async def lifespan(_: FastAPI):
     library.init()
     studios_app.init(f"http://127.0.0.1:{PORT}")
     library.ensure_tenant(hosted.NO_KEY)
+    apagadas = await asyncio.to_thread(criador.limpar_temporarios)    # sobras de uma execução fechada no meio
+    if apagadas:
+        log.warning("removed %s stale temporary folders", apagadas)
     task = asyncio.create_task(collector())
     limpeza = asyncio.create_task(criador.limpeza()) if hospedagem.ATIVO else None
     yield
@@ -157,8 +161,10 @@ app.add_middleware(hosted.PathPrefix)   # added last, so it is the outermost: it
 
 
 @app.exception_handler(ProviderError)
-async def provider_error(_: Request, exc: ProviderError):
-    return error(exc.status if 400 <= exc.status < 600 else 502, exc.message)
+async def provider_error(request: Request, exc: ProviderError):
+    # no criador de vídeos (/api/v/), mensagens claras em português; os outros apps seguem como sempre
+    msg = erros.amigavel(exc.message, exc.status) if criador.API + "/" in request.url.path else exc.message
+    return error(exc.status if 400 <= exc.status < 600 else 502, msg)
 
 
 @app.exception_handler(hospedagem.Recusado)

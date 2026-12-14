@@ -706,11 +706,51 @@ TRAJETOS = (  # deslocamento da câmera (fração da largura) e zoom ao longo do
 )
 
 
+_MAPAS: dict = {}                    # (arquivo, data, tamanho, largura, altura) → (imagem, profundidade)
+_MAPAS_MAX = 4                       # cada par tem ~16 MB em 1080×1920: guarda só os últimos
+_mapas_lock = threading.Lock()
+
+
+def _chave_do_arquivo(foto, largura: int, altura: int):
+    """Identifica a foto pelo conteúdo do disco (caminho, data e tamanho): se o arquivo mudar, a chave muda."""
+    if isinstance(foto, np.ndarray):
+        return None
+    try:
+        st = Path(foto).stat()
+    except (OSError, TypeError):
+        return None
+    return str(Path(foto).resolve()), st.st_mtime_ns, st.st_size, largura, altura
+
+
 def quadros_paralaxe(foto, largura: int, altura: int, n: int, k: int, amplitude: float = 0.022):
     """Gera os quadros de uma "câmera" que se move diante da foto: o que está perto desloca mais que o fundo.
-    Devolve None sem o modelo de profundidade (quem chama usa o zoom de sempre)."""
+    Devolve None sem o modelo de profundidade (quem chama usa o zoom de sempre). A profundidade e o recorte de uma
+    mesma foto valem para todas as cenas que a usam: ficam guardados (em memória, só neste processo)."""
+    if not disponivel():
+        return None
+    chave = _chave_do_arquivo(foto, largura, altura)
+    with _mapas_lock:
+        guardado = _MAPAS.pop(chave, None) if chave else None
+        if guardado:
+            _MAPAS[chave] = guardado          # vai para o fim: o mais recente sai por último
+    if guardado:
+        img, d = guardado
+    else:
+        mapas = _mapas_da_foto(foto, largura, altura)
+        if mapas is None:
+            return None
+        img, d = mapas
+        if chave:
+            with _mapas_lock:
+                _MAPAS[chave] = (img, d)
+                while len(_MAPAS) > _MAPAS_MAX:
+                    _MAPAS.pop(next(iter(_MAPAS)))
+    return _camera(img, d, largura, altura, n, k, amplitude)
+
+
+def _mapas_da_foto(foto, largura: int, altura: int):
     img = ler(foto) if not isinstance(foto, np.ndarray) else foto
-    if img is None or not disponivel():
+    if img is None:
         return None
     h0, w0 = img.shape[:2]
     s = max(largura / w0, altura / h0)
@@ -729,6 +769,10 @@ def quadros_paralaxe(foto, largura: int, altura: int, n: int, k: int, amplitude:
         alfa = np.minimum(1.0, 1.3 * cv2.GaussianBlur(cv2.dilate((m > 0.5).astype(np.float32),
                                                                  np.ones((borda, borda), np.uint8)), (0, 0), borda / 4))
         d = alfa * float(np.median(d[nucleo] if nucleo.any() else d[m > 0.5])) + (1 - alfa) * d
+    return img, d.astype(np.float32)
+
+
+def _camera(img, d, largura: int, altura: int, n: int, k: int, amplitude: float):
     foco = float(np.percentile(d, 50))                  # o plano do meio fica parado; frente e fundo se opõem
     yy, xx = np.mgrid[0:altura, 0:largura].astype(np.float32)
     cx, cy = largura / 2, altura / 2

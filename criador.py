@@ -47,6 +47,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 import hospedagem
 import creditos
 import direcao
+import erros
 import geradores
 import ias
 import library
@@ -84,6 +85,9 @@ _lock = threading.Lock()
 _running: dict[str, asyncio.Task] = {}
 _parar: set[str] = set()
 _VAGAS_CENAS = asyncio.Semaphore(max(1, int(os.environ.get("MAX_CENAS_SIMULTANEAS", "3"))))   # no processo inteiro
+# montagens ao mesmo tempo (ffmpeg + profundidade usam muita CPU e memória): as outras esperam a vez, nada se perde
+_VAGAS_MONTAGEM = asyncio.Semaphore(max(1, int(os.environ.get("MAX_MONTAGENS_SIMULTANEAS", "2"))))
+PREFIXOS_TEMP = ("criador-", "revisao-", "envio-")   # pastas temporárias que só este app cria
 _bonus_em_uso: dict[str, float] = {}     # modo Gratuito: US$ do bônus da Runware reservados por produção em andamento
 TAREFA_VALIDADE = 24 * 3600              # depois disso, uma tarefa guardada não é mais retomada
 
@@ -101,6 +105,10 @@ def _arquivo(vid: str) -> Path:
     return _pasta() / f"{vid}.json"
 
 
+INTERROMPIDA = ("A produção foi interrompida (o app foi fechado). O que já estava pronto continua salvo. Para "
+               "continuar, gere de novo: uma cena já enviada ou paga é baixada sem nova cobrança.")
+
+
 def carregar(vid: str) -> dict:
     try:
         v = json.loads(_arquivo(vid).read_text("utf-8"))
@@ -109,7 +117,7 @@ def carregar(vid: str) -> dict:
     if hospedagem.ATIVO and v.get("sessao") != hospedagem.sessao.get():      # cada visitante só vê os próprios vídeos
         raise ProviderError("Vídeo não encontrado.", 404)
     if v.get("job", {}).get("rodando") and vid not in _running:
-        v["job"].update(rodando=False, erro=v["job"].get("erro") or "A produção foi interrompida (o app foi fechado).")
+        v["job"].update(rodando=False, erro=v["job"].get("erro") or INTERROMPIDA)
     return v
 
 
@@ -142,7 +150,11 @@ def salvar_config(data: dict) -> dict:
         atual["som_ambiente"] = bool(data["som_ambiente"])
     if "paralaxe" in data:
         atual["paralaxe"] = bool(data["paralaxe"])
-    (library.data_dir() / "criador.json").write_text(json.dumps(atual, ensure_ascii=False), "utf-8")
+    destino = library.data_dir() / "criador.json"          # grava inteiro ou não grava (app fechado no meio)
+    with _lock:
+        tmp = destino.with_suffix(".tmp")
+        tmp.write_text(json.dumps(atual, ensure_ascii=False), "utf-8")
+        tmp.replace(destino)
     return atual
 
 def conta(v: dict) -> str:
@@ -1599,6 +1611,30 @@ async def foto_em_movimento(foto: Path, segundos: float, k: int, work: str, nome
 
 
 async def montar(v: dict) -> None:
+    async with _VAGAS_MONTAGEM:
+        await _montar(v)
+
+
+def limpar_temporarios(idade: float = 24 * 3600, raiz: Optional[Path] = None) -> int:
+    """Apaga pastas temporárias deste app que ficaram para trás (o app fechou no meio de uma etapa). Só toca em pastas
+    com os prefixos que o próprio app cria e com mais de `idade` segundos: nada em uso, nada de outros programas."""
+    raiz = Path(raiz or tempfile.gettempdir())
+    limite, apagadas = time.time() - idade, 0
+    try:
+        itens = list(raiz.iterdir())
+    except OSError:
+        return 0
+    for d in itens:
+        try:
+            if d.name.startswith(PREFIXOS_TEMP) and d.is_dir() and not d.is_symlink() and d.stat().st_mtime < limite:
+                shutil.rmtree(d, ignore_errors=True)
+                apagadas += not d.exists()
+        except OSError:
+            continue
+    return apagadas
+
+
+async def _montar(v: dict) -> None:
     if not ffmpeg_ok():
         raise ProviderError("O ffmpeg não foi encontrado. Reinstale o aplicativo.", 500)
     cenas, narr = v["roteiro"]["cenas"], v.get("narracao")
@@ -1869,7 +1905,7 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
             if pedidas:
                 _job(v, etapa="cenas", mensagem=ETAPAS["cenas"],
                      cenas={c["id"]: "na fila" for c in v["roteiro"]["cenas"] if c["id"] in pedidas})
-                erros: list[str] = []
+                falhas: list[str] = []
 
                 async def uma(i: int, c: dict) -> None:
                     async with _VAGAS_CENAS:
@@ -1878,8 +1914,8 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
                         try:
                             await fazer_cena(v, i, cookies, escolha)
                         except ProviderError as exc:
-                            c["erro"] = exc.message
-                            erros.append(f"Cena {i + 1}: {exc.message}")
+                            c["erro"] = erros.amigavel(exc.message, exc.status)
+                            falhas.append(f"Cena {i + 1}: {c['erro']}")
                             _estado_cena(v, c, "falhou")
                         salvar(v)
                 # espera TODAS as cenas (nenhuma reserva é solta enquanto outra ainda roda)
@@ -1888,15 +1924,15 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
                 inesperado = next((r for r in resultados if isinstance(r, BaseException)), None)
                 if inesperado:
                     raise inesperado
-                if erros:
-                    raise ProviderError(erros[0], 502)
+                if falhas:
+                    raise ProviderError(falhas[0], 502)
             if v["id"] in _parar:
                 raise ProviderError("Produção interrompida.", 499)
             _job(v, etapa="montagem", mensagem=ETAPAS["montagem"])
             await montar(v)
         _job(v, rodando=False, etapa="pronto", mensagem="", feito=len(itens))
     except ProviderError as exc:
-        _job(v, rodando=False, erro=exc.message, mensagem="")
+        _job(v, rodando=False, erro=erros.amigavel(exc.message, exc.status), mensagem="")
     except Exception:                             # um erro inesperado não pode deixar o vídeo "produzindo" para sempre
         log.exception("criador: falha inesperada")
         _job(v, rodando=False, erro="Erro inesperado. Tente de novo.", mensagem="")
@@ -2000,7 +2036,7 @@ async def estado(request: Request):
         if admin:
             web["limite_dia"], web["gasto_site"] = hospedagem.LIMITE_DIA, hospedagem.gastos("")["site"]
     out = {"config": cfg, "estilos": {k: n for k, (n, _) in ESTILOS.items()}, "duracoes": list(ias.CENAS),
-           "legendas": LEGENDAS, "animacoes": ANIMACOES,
+           "legendas": LEGENDAS, "animacoes": ANIMACOES, "visao": visao.disponivel(),
            "modos": modos, "finalidades": ias.FINALIDADES, "ffmpeg": ffmpeg_ok(), "web": web,
            "saldo": creditos.saldo(hospedagem.sessao.get() or "local"),
            "cobranca": {"credito_brl": creditos.CREDITO_BRL} if _visitante() else
@@ -2249,7 +2285,7 @@ async def criar(request: Request):
                         await recortar(v)
                     except ProviderError:
                         pass
-                _job(v, rodando=False, erro=exc.message, mensagem="")
+                _job(v, rodando=False, erro=erros.amigavel(exc.message, exc.status), mensagem="")
             except Exception:                         # noqa: BLE001
                 log.exception("criador: falha inesperada na análise")
                 _job(v, rodando=False, erro="Erro inesperado. Tente de novo.", mensagem="")
@@ -2523,6 +2559,8 @@ async def montar_local(vid: str):
         return error(409, "Ouça e aprove a narração antes de montar o vídeo.")
     if faltando := _sem_clipe(v):
         return error(409, "Faltam as cenas " + ", ".join(faltando) + ". Gere essas cenas antes de montar.")
+    if publico(v).get("atual") and library.file_path(v["render"]["url"]) and not _ocupado(v):
+        return {**publico(v), "sem_mudanca": True}     # nada mudou desde a última montagem: não refaz o mesmo vídeo
     _ocupar(v)
     iniciado = False
     try:
@@ -2548,7 +2586,7 @@ async def _montagem_local(vid: str) -> None:
         await montar(v)
         _job(v, rodando=False, etapa="pronto", mensagem="")
     except ProviderError as exc:
-        _job(v, rodando=False, erro=exc.message, mensagem="")
+        _job(v, rodando=False, erro=erros.amigavel(exc.message, exc.status), mensagem="")
     except Exception:                                # noqa: BLE001 (nunca fica "montando" para sempre)
         log.exception("criador: falha inesperada na montagem local")
         _job(v, rodando=False, erro="Erro inesperado ao montar. Tente de novo.", mensagem="")

@@ -249,7 +249,7 @@ class VereditoECorrecoes(unittest.TestCase):
               "local": {"estado": "feita", "sinais": [{"tipo": "salto"}, {"tipo": "nao_confere"}, {"tipo": "cor"}]}}
         chaves = [r["chave"] for r in direcao.recomendacoes(qc)]
         self.assertEqual(chaves, ["forma", "marca", "maos", "salto", "enquadramento", "cor"])
-        self.assertIn("rotation", direcao.instrucoes_de_correcao(["forma"]) + "rotation")
+        self.assertIn("at most a few degrees", direcao.instrucoes_de_correcao(["forma"]))
         self.assertIn("Do not redraw", direcao.instrucoes_de_correcao(["marca"]))
 
     def test_publico_traz_veredito_so_do_clipe_atual(self):

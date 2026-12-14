@@ -25,6 +25,15 @@ const DESCRICAO_MODO = { gratuito: "Para testar sem gastar: só cotas gratuitas 
   equilibrado: "Mais cenas de IA, em 720p, e voz mais natural.",
   premium: "Os modelos mais caros (Kling, Veo, ElevenLabs). Para vídeos especiais." };
 const modoAtual = (v) => (v && v.modo) || S.modo || S.estado.config.modo;
+// preço estimado de um modo: créditos do app (com o valor em reais), bônus promocional ou créditos da conta de um
+// provedor, que não são reais e são descontados lá; "sem custo" só quando nada disso existe
+function precoModo(m, c) {
+  const partes = [];
+  if (c.creditos > 0) partes.push(m === "gratuito" ? `usa ${cred(c.creditos)} (bônus promocional)` : `≈ ${brl(c.brl)} · ${cred(c.creditos)}`);
+  if (c.externo > 0) partes.push(`≈ ${c.externo} ${c.externo_unidade} da sua conta`);
+  return partes.join(" + ") || "sem custo";
+}
+
 function saldoTexto() {
   return S.estado.web ? `Seu saldo: ${cred(S.estado.saldo.disponivel)}` : "";
 }
@@ -32,10 +41,9 @@ function saldoTexto() {
 function seletorQualidade(atual, duracao, aoMudar) {
   const modos = S.estado.modos;
   return h("div", {}, h("div", { class: "grupo-titulo" }, "Qualidade"),
-    h("div", { class: "escolhas", role: "radiogroup", "aria-label": "Qualidade" }, Object.entries(modos).map(([m, x]) => {
+    h("div", { class: "escolhas qualidade", role: "radiogroup", "aria-label": "Qualidade" }, Object.entries(modos).map(([m, x]) => {
       const c = x.custo[duracao] || x.custo[15];
-      const preco = !x.disponivel ? "indisponível agora" : m === "gratuito" ? (c.creditos > 0 ? `usa ${cred(c.creditos)} (bônus promocional)` : "sem custo")
-        : c.creditos > 0 ? `≈ ${brl(c.brl)} · ${cred(c.creditos)}` : "sem custo";
+      const preco = !x.disponivel ? "indisponível agora" : precoModo(m, c);
       const extra = !x.disponivel ? "" : x.so_fotos ? " · somente fotos, sem cenas de IA" : x.uso_pessoal ? " · só uso pessoal" : "";
       return h("label", { title: DESCRICAO_MODO[m] || "" }, h("input", { type: "radio", name: "modo", value: m, checked: m === atual, disabled: !x.disponivel,
         onchange: () => aoMudar(m) }), h("span", {}, h("strong", {}, x.nome), " · ", h("small", { class: "custo" }, preco + extra)));
@@ -61,7 +69,9 @@ function traduz(msg) {
 async function api(caminho, opcoes = {}) {
   const init = { method: opcoes.method || "GET", headers: {} };
   if (opcoes.body !== undefined) { init.body = JSON.stringify(opcoes.body); init.headers["Content-Type"] = "application/json"; }
-  const r = await fetch(caminho, init);
+  let r;
+  try { r = await fetch(caminho, init); }
+  catch (_) { throw Object.assign(new Error("Sem conexão com o app. Confira se ele continua aberto e tente de novo."), { status: 0 }); }
   let data = {};
   try { data = await r.json(); } catch (_) { /* sem corpo */ }
   if (!r.ok) {
@@ -155,7 +165,8 @@ async function mostrar() {
 // ── Criar vídeo ─────────────────────────────────────────────────────────────────────────
 // Etapas: 1 Produto (print + informações) → 2 Roteiro (a IA sugere; editar ou gerar outro) → 3 Narração (ouvir e aprovar)
 // → 4 Vídeo (cenas e montagem) → resultado.
-const PASSOS = ["Produto", "Roteiro", "Narração", "Vídeo"];
+// seis passos: o que a pessoa faz, na ordem (Ajustes e Publicar ficam na mesma tela, no resultado)
+const PASSOS = ["Produto", "Roteiro", "Narração", "Cenas", "Ajustes", "Publicar"];
 const FRASES = { analise: "Entendendo seu produto...", roteiro: "Criando o conceito e o roteiro...", narracao: "Gravando a narração...",
   cenas: "Produzindo as cenas...", montagem: "Finalizando seu vídeo..." };
 
@@ -469,7 +480,10 @@ function telaVideo() {
 async function estimar(v, el) {
   try {
     const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase: "video" } });
-    const custo = p.total.creditos > 0 ? `Custo: até ${cred(p.total.creditos)} (≈ ${brl(p.total.brl)})` : "Sem custo";
+    const partes = [];
+    if (p.total.creditos > 0) partes.push(`até ${cred(p.total.creditos)} (≈ ${brl(p.total.brl)})`);
+    if (p.total.externo > 0) partes.push(`≈ ${p.total.externo} ${p.total.externo_unidade} da sua conta`);
+    const custo = partes.length ? "Custo: " + partes.join(" + ") : "Sem custo";
     el.replaceChildren(p.escolha.video ? `${custo} · cenas de IA com ${p.escolha.video}.` : "Sem IA de vídeo agora: o vídeo sai com as fotos do produto em movimento, sem custo.",
       S.estado.web ? ` Saldo: ${cred(p.saldo.disponivel)}.` : "");
   } catch (e) { el.textContent = e.message; }
@@ -503,19 +517,33 @@ async function gerar(fase, etapas = []) {
   }
 }
 
+// de onde sai cada custo: créditos da conta do provedor (não são reais), bônus promocional, valor pago estimado
+function tipoDeCusto(i, modo) {
+  const [texto, classe] = i.externo > 0 ? ["Créditos do provedor (não são reais)", "cota"]
+    : i.tipo === "pago" ? (modo === "gratuito" ? ["Bônus promocional", "cota"] : ["Pago · estimativa máxima", "pago"])
+    : i.tipo === "gratuito" ? ["Cota gratuita", "gratis"] : ["Neste computador", "gratis"];
+  return h("div", {}, h("span", { class: "etiqueta " + classe }, texto));
+}
+
 function confirmarCusto(p) {
   const web = S.estado.web;
   const falta = web && p.saldo.bloqueia && p.saldo.disponivel < p.total.creditos;
+  const semCusto = p.itens.filter((i) => !(i.creditos > 0 || i.externo > 0)).map((i) => i.rotulo);
   return new Promise((ok) => {
     const d = janela(
       h("h2", {}, "Confirme o custo"),
       h("p", {}, p.escolha.modo === "gratuito" ? "Uso de bônus promocional e créditos internos. O valor em reais é uma referência." :
         web ? "Créditos que esta etapa usa, no máximo. Se custar menos, você paga menos." : "Estas etapas são cobradas pelos provedores, nas suas contas. Valores máximos estimados:"),
       h("table", {}, h("tbody", {}, p.itens.filter((i) => i.creditos > 0 || i.externo > 0).map((i) =>
-        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`)),
+        h("tr", {}, h("td", {}, i.rotulo, h("div", { class: "custo" }, `${i.ia}${i.provedor ? " · " + i.provedor : ""}`), tipoDeCusto(i, p.escolha.modo)),
           h("td", {}, i.creditos > 0 ? cred(i.creditos) : "", i.externo > 0 ? h("div", { class: "custo" }, `${i.externo} ${i.externo_unidade}`) : ""))),
-        h("tr", {}, h("td", {}, h("strong", {}, "Total")), h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)),
-          p.total.externo > 0 ? h("div", { class: "custo" }, `+ ${p.total.externo} ${p.total.externo_unidade} da sua conta`) : "")))),
+        // só créditos da conta do provedor: o total mostra esses créditos (e não "0 créditos ≈ R$ 0,00")
+        h("tr", {}, h("td", {}, h("strong", {}, "Total")), p.total.creditos > 0 || !p.total.externo
+          ? h("td", {}, h("strong", {}, cred(p.total.creditos)), h("div", { class: "custo" }, "≈ " + brl(p.total.brl)),
+            p.total.externo > 0 ? h("div", { class: "custo" }, `+ ${p.total.externo} ${p.total.externo_unidade} da sua conta`) : "")
+          : h("td", {}, h("strong", {}, `${p.total.externo} ${p.total.externo_unidade}`), h("div", { class: "custo" }, "da sua conta no provedor · R$ 0,00 no app"))))),
+      semCusto.length ? h("p", { class: "custo" }, "Sem custo nesta etapa: " + semCusto.join("; ") + ".") : "",
+      h("p", { class: "custo" }, "Valores estimados antes de gerar (o máximo). O consumo informado por cada provedor fica registrado depois, sem cobrar de novo o que já foi pago."),
       web ? h("p", { class: falta ? "msg erro" : "custo" }, falta ? `Saldo insuficiente: você tem ${cred(p.saldo.disponivel)}.` : `Seu saldo: ${cred(p.saldo.disponivel)}.`) : "",
       h("div", { class: "linha-botoes", style: "margin-top:16px" },
         h("button", { class: "botao principal", disabled: falta, onclick: () => { d.returnValue = "sim"; d.close(); } },
@@ -534,7 +562,7 @@ function telaProgresso() {
   const cenas = j.cenas || {};
   const lista = Object.keys(cenas).length && !j.local ? h("ul", { class: "estados-cena" }, (v.roteiro.cenas || []).filter((c) => cenas[c.id]).map((c) =>
     h("li", { class: "estado-" + cenas[c.id].replace(/\s/g, "-") }, `Cena ${v.roteiro.cenas.indexOf(c) + 1}: ${ESTADO_CENA[cenas[c.id]] || cenas[c.id]}`))) : "";
-  tela.replaceChildren(...cabecalho(3, j.local ? "Montando de novo no app, sem IA e sem custo." : "Produzindo o seu vídeo."), h("div", { class: "cartao progresso" },
+  tela.replaceChildren(...cabecalho(j.local ? 4 : 3, j.local ? "Montando de novo no app, sem IA e sem custo." : "Produzindo o seu vídeo."), h("div", { class: "cartao progresso" },
     h("div", { class: "girar" }),
     h("p", { class: "frase", "aria-live": "polite" }, j.mensagem || FRASES[j.etapa] || "Preparando..."),
     h("p", { class: "custo" }, j.local ? "Usa os clipes, a foto e a narração que já existem." : "Pode levar alguns minutos. Você pode deixar esta página aberta e voltar depois."),
@@ -574,6 +602,7 @@ function telaResultado() {
   tela.replaceChildren(
     h("h1", {}, v.atual ? "Seu vídeo está pronto" : "Seu vídeo"),
     h("p", { class: "sub" }, `${v.produto.nome} · ${Math.round(r.dur)} s · ${r.w}×${r.h} · estilo ${S.estado.estilos[rot.estilo] || rot.estilo}`),
+    passos(v.atual ? 5 : 4),
     web ? h("p", { class: "msg", style: "margin-bottom:16px" }, `Baixe o MP4: os arquivos ficam neste site por ${web.ttl_horas} horas.`) : "",
     erro ? h("div", { class: "msg erro", style: "margin-bottom:16px" }, traduz(erro)) : "",
     v.uso_pessoal ? h("div", { class: "msg erro", style: "margin-bottom:16px" }, "Somente para uso pessoal: este vídeo tem clipes do plano gratuito da Magic Hour, que não permite uso comercial. Não publique como anúncio.") : "",
@@ -609,6 +638,7 @@ function edicaoLocal(v) {
       h("input", { type: "range", name: nome.campo, min, max, step: passo, value: valor, oninput: (ev) => { saida.textContent = rotulo(Number(ev.target.value)); } })); };
   return h("div", { class: "cartao", id: "edicao" }, h("h3", {}, "Edição no app ", h("span", { class: "etiqueta cota" }, "sem custo")),
     h("p", { class: "custo" }, "Estas mudanças só montam o vídeo de novo com o que já existe: nenhuma IA é chamada e nada é cobrado."),
+    S.estado.visao === false ? h("p", { class: "msg" }, "Profundidade e planos de detalhe usam a camada de visão local (opcional), que não está instalada neste computador: o movimento da foto fica no zoom suave.") : "",
     h("div", { class: "grade2" },
       h("label", { class: "campo" }, "Estilo da legenda", opcoes("legenda", S.estado.legendas || { padrao: "Padrão" }, e.legenda)),
       h("label", { class: "campo" }, "Movimento da foto do produto", opcoes("animacao", S.estado.animacoes || { zoom: "Zoom" }, e.animacao || "zoom"))),
@@ -728,6 +758,7 @@ async function salvarTextos(atualizar) {
     const mudou = cenas.filter((c) => c.movimento !== undefined && c.movimento !== antes[c.id]).map((c) => S.video.roteiro.cenas.findIndex((x) => x.id === c.id) + 1);
     if (atualizar) {
       S.video = await api(`/api/v/videos/${S.video.id}/montar`, { method: "POST" });
+      if (S.video.sem_mudanca) { avisar("Nada mudou: o vídeo já está com estas escolhas."); telaCriar(); return true; }
       if (mudou.length) avisar(`O pedido à IA mudou na cena ${mudou.join(", ")}: o vídeo usa o clipe atual até você refazer essa cena (com custo).`);
       telaCriar(); acompanhar();
     } else avisar("Salvo.");
@@ -813,7 +844,7 @@ function cartaoModo(m, x, podeMexer) {
     h("div", { class: "cartao" }, h("h3", {}, x.nome, x.disponivel ? "" : h("span", { class: "etiqueta erro", style: "margin-left:6px" }, "indisponível")),
       h("p", { class: "custo" }, DESCRICAO_MODO[m] || ""),
       h("dl", {}, ["texto", "quadro", "video", "voz"].map(linha),
-        Object.entries(x.custo).map(([d, c]) => [h("dt", {}, `Vídeo de ${d} s`), h("dd", {}, c.creditos > 0 ? `≈ ${brl(c.brl)} · ${cred(c.creditos)}` : "sem custo",
+        Object.entries(x.custo).map(([d, c]) => [h("dt", {}, `Vídeo de ${d} s`), h("dd", {}, precoModo(m, c),
           h("span", { class: "custo" }, ` (${c.cenas_ia} de ${c.cenas} cenas com IA)`))]))));
 }
 
