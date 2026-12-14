@@ -11,11 +11,11 @@ import re
 MENSAGENS = {
     "saldo": "Saldo insuficiente na conta do provedor para esta etapa. Nada foi gerado. Confira o saldo ou escolha "
              "outro modo de qualidade.",
-    "limite": "O provedor atingiu o limite de uso agora (cota gratuita ou de pedidos por minuto). Nada foi cobrado. "
-              "Espere alguns minutos e tente de novo.",
+    "limite": "O provedor atingiu o limite de uso agora (cota gratuita ou de pedidos por minuto). Espere alguns "
+              "minutos e tente de novo.",
     "chave": "O provedor não aceitou a chave de acesso. Confira a chave em Inteligências artificiais.",
     "conexao": "Não foi possível falar com o provedor (internet ou demora na resposta). Tente de novo: uma cena que "
-               "já tinha sido enviada é retomada sem nova cobrança.",
+               "já tinha sido enviada é retomada, sem novo envio.",
     "indisponivel": "O provedor está indisponível agora. Tente mais tarde ou escolha outro modo de qualidade.",
     "imagem": "Este provedor não aceitou a imagem (formato, tamanho ou filtro de segurança). Tente outra foto do "
               "produto ou ajuste o recorte.",
@@ -58,6 +58,17 @@ def situacao(mensagem: str, status: int = 0) -> str:
     return POR_STATUS.get(int(status or 0), "geracao" if _INGLES.search(texto) else "")
 
 
+ENVIADA = ("O pedido desta cena já tinha sido aceito pelo provedor, então o consumo desse envio pode já ter "
+           "acontecido (fica no Consumo quando confirmado). Ao gerar de novo, ela é retomada sem novo envio.")
+
+
 def amigavel(mensagem: str, status: int = 0) -> str:
     chave = situacao(mensagem, status)
     return MENSAGENS[chave] if chave else str(mensagem or "")
+
+
+def da_cena(mensagem: str, status: int = 0, enviada: bool = False) -> str:
+    """Erro de uma cena de vídeo dizendo o estado real da cobrança: se o provedor já tinha aceitado o pedido, nunca
+    sugere que nada foi cobrado."""
+    texto = amigavel(mensagem, status)
+    return f"{texto} {ENVIADA}" if enviada else texto

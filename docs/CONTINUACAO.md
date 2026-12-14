@@ -1,68 +1,50 @@
 # Continuação do desenvolvimento (checkpoint)
 
-Base da sessão: `eb2cdcf` (app-simples). Vídeo aprovado de referência:
-`data/files/d3b119ea55a84f8e933c46e6f8195a26.mp4` (sha256 `46703db4…44e3`, conferido depois de cada demonstração;
-não alterar nem apagar). Orçamento externo da sessão: R$ 0. Magic Hour: cerca de 186 créditos, não usados.
+**Missão atual:** validação com produtos reais e bases comerciais. Branch `app-simples`.
+
+**Vídeo aprovado de referência:** `data/files/d3b119ea55a84f8e933c46e6f8195a26.mp4`, sha256 `46703db4…44e3`. Conferido no fim da sessão; não alterar nem apagar.
+
+**Orçamento da sessão:** R$ 0. Autorizado um único experimento de até 96 créditos Magic Hour: usado, exatamente 96 (saldo 186 → 90). Nenhuma outra geração externa sem nova autorização do dono.
 
 ## Checklist
 
-- [x] P0 estado do repositório e linha de base (72 testes, controles e montagem verificados)
-- [x] P1 direção criativa (`direcao.py`): 13 categorias, entendimento verificado × inferido, 10 estruturas de gancho,
-      conferência determinística do roteiro (números sem apoio, alegações, gancho genérico/longo, repetição,
-      duração) e correção automática segura (nunca mexe no gancho)
-- [x] P2 risco visual do produto → câmeras permitidas, ações evitadas e instruções de preservação no prompt;
-      foto em pé (EXIF), avaliação da foto (nitidez, luz, tamanho), animação local automática
-      (zoom / profundidade / plano de detalhe da própria foto), sempre com volta ao zoom comprovado
-- [x] P3 veredito em quatro conclusões, correção concreta por problema, versões com "Usar esta versão" grátis,
-      refazer com correções só depois de mostrar o custo
-- [x] P4 edição local sem custo: 5 estilos de legenda (o padrão continua idêntico), volumes, animação, gancho,
-      textos, duração, "usar a foto nesta cena", montagem local (`POST /montar`), montagens anteriores guardadas
-- [x] P5 seis passos (Produto, Roteiro, Narração, Cenas, Ajustes, Publicar), progresso real por cena, erros em
-      português (`erros.py`), produção interrompida explicada, sem conexão explicada
-- [x] P7 custos: créditos da conta do provedor aparecem em toda estimativa (antes o modo Gratuito dizia
-      "sem custo" e usaria ~288 créditos Magic Hour num vídeo de 15 s); cada linha do diálogo diz de onde sai o
-      custo; estimado × informado continua no relatório de créditos; profundidade/recorte guardados por foto
-- [x] P8 montagem local idempotente (nada mudou → não refaz), no máximo 2 montagens ao mesmo tempo
-      (`MAX_MONTAGENS_SIMULTANEAS`), limpeza de temporários antigos do app ao iniciar, configuração gravada de
-      forma atômica (os projetos já eram)
-- [x] Demonstrações locais comparativas (`docs/demos/comparar.py`)
-- [x] Regressão: 128 testes, `verificar_controles` (0 pontos a rever), `verificar_montagem` (10,6 s, 1080×1920)
+- [x] **P1 · Experimento A/B da cena 2 da memória RAM** (MiniMax H3, 4 s, 96 créditos)
+  - Foi feito numa cópia do projeto: `ec542fca6723437dab248669de31232b`. O projeto aprovado `a20b1c74…` está intacto.
+  - Comparação: `/api/v/visao/comparativo/ab_cena2.html`, com folha de quadros e vídeo lado a lado.
+  - Resultado: a versão B não gira o módulo e mantém os contatos retos. O quadrado do logotipo ainda muda de tom, e o movimento ficou quase parado.
+  - O vídeo é só para teste pessoal: o plano gratuito da Magic Hour não permite uso comercial.
+- [x] **P2 · Validação em seis categorias** (fotos CC0)
+  - Resultados em `docs/validacao/RESULTADOS.md`; script em `docs/validacao/categorias.py`.
+  - Regras gerais novas: risco apoiado no que a foto mostra; ações sem mãos inventadas; alegações de proteção, ventilação, compatibilidade, medida, material e calor; apoio conferido por ideia; plural na categoria; queda para outro modelo gratuito (Gemini) quando o OpenRouter esgota a cota.
+- [x] **P3 · Narração Gemini em todos os modos**
+  - Sem provedor pago escondido: a voz direta do Google só entra com a cota gratuita declarada (`GEMINI_SEM_FATURAMENTO=1`).
+  - Texto gratuito do Google (`gemini-texto`) entra como reserva dos modelos `:free`.
+- [x] **P4 · Planejamento por cena**
+  - Ordem das vagas de IA: o gancho primeiro, depois as demonstrações; a cena só de câmera fica por último (a foto com profundidade faz o mesmo sem custo).
+  - O diálogo de custo mostra como cada cena será feita e por quê.
+  - Com saldo da conta do provedor menor que o plano, o app oferece um plano menor (mantém as cenas mais importantes). Ele só vale com escolha e confirmação explícitas; nada é trocado sozinho.
+- [x] **P5 · Teste de ponta a ponta no navegador** (`tests/e2e/fluxo.py`)
+  - Roda o app de verdade com provedores falsos e bloqueia qualquer chamada para fora do computador.
+  - Percorre os 15 passos do fluxo e 7 falhas.
+  - Correções que ele revelou:
+    - mensagens de cobrança agora seguem o estado real do pedido (enviado ou não);
+    - um pedido já enviado é retomado sem custo novo nem nova confirmação;
+    - "Trocar por arquivo" fica visível e sem custo;
+    - trocar por arquivo guarda o clipe pago nas versões e não perde a tarefa enviada.
+- [x] **P6 · Bases comerciais** (`docs/COMERCIAL.md`)
+  - O cookie de administrador agora tem validade assinada.
+  - Teto diário de créditos de demonstração.
+  - Desenho mínimo, com pontos de ligação e critérios, para contas, créditos em banco, assinaturas, administração, uso e pagamentos.
 
-## Demonstrações (locais, sem custo)
+## Última verificação
 
-Com o app aberto em `http://127.0.0.1:8765`: `/api/v/visao/comparativo/demos.html`. Gere de novo com
-`python docs/demos/comparar.py a20b1c741ce7412dabdfa9999390ed4e` (cria cópias "[Demonstração · …]" do projeto aprovado; apaga só as cópias anteriores).
-
-- A: vídeo aprovado original (inalterado)
-- B: montagem atual do app (animação automática)
-- C: alternativa fiel: cena 2 com a foto real em plano de detalhe + legenda com palavra-chave
-- D: só o estilo de legenda "moderna dinâmica"
-
-Nenhuma delas tem vídeo de IA novo: todas reaproveitam os clipes já pagos e a mesma narração.
-
-## Bloqueios e decisões
-
-- Sem `FAL_KEY` neste computador: os modos Econômico, Equilibrado e Premium ficam sem narração; o modo Gratuito
-  (Gemini TTS + Magic Hour, licença só para uso pessoal) é o que funciona aqui.
-- Não há `gh` nem Node no computador. Os resultados do CI foram lidos na API pública do GitHub. O teste de
-  interface usa o pacote Playwright (Python, Apache-2.0) num ambiente isolado de desenvolvimento, com o Edge do
-  sistema; não é dependência do app.
-- Rejeitados antes e não repetidos: DINOv2, scikit-image, ISNet, Whisper Base, Tesseract para logotipo estilizado.
-- PySceneDetect, RapidFuzz e rastreamento do OpenCV não foram adotados nem medidos nesta sessão: a detecção de
-  corte/salto atual e o `difflib` já atendem os casos existentes. Avaliar só diante de um caso concreto que falhe.
-
-## Próximo experimento (preparado, NÃO executado; precisa de autorização do dono)
-
-Objetivo: saber se a correção "forma" (rotação mínima, bordas e contatos retos) elimina a deformação da cena 2 da
-memória RAM.
-
-1. Abrir o projeto aprovado (`a20b1c741ce7412dabdfa9999390ed4e`), cena 2 → "Por quê" → marcar só
-   "Reduzir a rotação e manter as bordas originais visíveis" → "Refazer com estas correções".
-2. O diálogo deve mostrar cerca de 96 créditos Magic Hour (MiniMax H3, 4 s × 24) e R$ 0,00 no app. Só confirmar
-   com autorização explícita; o saldo (~186) cobre uma tentativa.
-3. O clipe atual continua guardado como versão anterior; voltar para ele é grátis.
-4. Comparar na tela de versões: veredito, sinais locais (forma, salto, cor) e a folha de quadros.
-5. Alternativa sem custo já disponível: "Usar a foto do produto nesta cena" (demonstração C).
+- 182 testes de unidade.
+- Teste no navegador com provedores falsos: 22 de 22 passos.
+- `verificar_controles`: 0 pontos a rever.
+- `verificar_montagem`: 10,6 s, 1080×1920, 3 cenas, 2 clipes.
+- `navegar.py` no projeto aprovado: ok.
+- CI (Docker e Windows) verde até `20f8d48`.
+- Magic Hour: 90 créditos, plano gratuito, recarga automática desligada.
 
 ## Como verificar
 
@@ -70,5 +52,15 @@ memória RAM.
 python -m unittest discover -s tests          # com o ffmpeg no PATH
 python docs/auditoria/verificar_controles.py
 python docs/auditoria/verificar_montagem.py FOTO VOZ ROTEIRO PASTA_NOVA --clipe C1 --clipe C2
+<venv com playwright>/python tests/e2e/fluxo.py <python do app> 8799    # provedores falsos, nada sai do PC
 <venv com playwright>/python docs/ui/navegar.py http://127.0.0.1:8765 <id do vídeo>   # só leitura
+python docs/validacao/categorias.py relatorio  # regras atuais sobre os roteiros das seis categorias
 ```
+
+## Bloqueios e decisões
+
+- **Sem `FAL_KEY` neste computador.** Econômico e Premium ficam sem vídeo de IA. O Equilibrado usaria a Runware (paga, com confirmação). A narração Gemini existe em todos os modos.
+- **Cota gratuita diária do OpenRouter esgotou durante a validação.** O app passou sozinho para o Gemini gratuito e registrou isso no consumo.
+- **Wikimedia recusou o agente genérico** (pede contato no User-Agent, e dados pessoais não são enviados). As fotos vieram do Openverse (CC0).
+- **Sem `gh` nem Node no computador.** O CI foi lido na API pública do GitHub. O Playwright fica num ambiente isolado, com o Edge do sistema; não é dependência do app.
+- **Uma segunda geração da cena 2** (por exemplo, com um pouco mais de movimento) precisa de nova autorização do dono. Restam 90 créditos Magic Hour.

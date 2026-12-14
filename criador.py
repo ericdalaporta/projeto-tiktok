@@ -837,13 +837,33 @@ def variar_cameras(cenas: list) -> None:
             c["camera"] = next(k for k in ordem[i % len(ordem):] + ordem if k != anterior)
 
 
+def so_camera(c: dict) -> bool:
+    """A ação da cena é só a câmera se mexendo diante do produto parado. Isso o movimento de profundidade faz com a
+    própria foto, sem custo e sem risco de deformar; um clipe de IA quase não acrescenta."""
+    return (c.get("movimento") or "").strip() in (direcao.SO_CAMERA["outro"],)
+
+
+def prioridade_das_cenas(cenas: list) -> list[tuple[int, str]]:
+    """Ordem em que as cenas recebem vídeo de IA, com o papel de cada uma: o gancho primeiro (decide se a pessoa
+    continua assistindo), depois as demonstrações que o roteiro marcou, depois as outras. Cena só de câmera vai por
+    último, a não ser que já tenha clipe (não se troca o que a pessoa já tem)."""
+    def papel(i: int, c: dict) -> str:
+        if i == 0:
+            return "gancho"
+        if so_camera(c) and not c.get("clipe"):
+            return "so_camera"
+        return "demonstracao" if c.get("ia") else "apoio"
+    pesos = {"gancho": 0, "demonstracao": 1, "apoio": 2, "so_camera": 3}
+    return sorted(((i, papel(i, c)) for i, c in enumerate(cenas)), key=lambda x: (pesos[x[1]], x[0]))
+
+
 def marcar_ia(v: dict) -> None:
-    """Estratégia híbrida: o gancho e as cenas que o roteiro marcou como demonstração viram clipes de IA, até o limite
-    do modo; as outras usam a foto original do produto em movimento. Só as primeiras cenas de IA ganham cena inicial
-    criada (o resto anima a própria foto do produto)."""
+    """Estratégia híbrida: as cenas mais importantes (prioridade_das_cenas) viram clipes de IA, até o limite do modo;
+    as outras usam a foto original do produto em movimento. Só as primeiras cenas de IA ganham cena inicial criada (o
+    resto anima a própria foto do produto)."""
     plano = ias.PLANO.get(v.get("modo") or config()["modo"], ias.PLANO["economico"])
     cenas = (v.get("roteiro") or {}).get("cenas") or []
-    ordem = [0] + [i for i, c in enumerate(cenas) if i and c.get("ia")] + [i for i, c in enumerate(cenas) if i and not c.get("ia")]
+    ordem = [i for i, _ in prioridade_das_cenas(cenas)]
     ia = set(ordem[: plano["ia_max"]]) if cenas else set()
     quadros = 0
     for i, c in enumerate(cenas):
@@ -1851,9 +1871,14 @@ def plano(v: dict, escolha: dict, fase: str, pedido: list) -> list[dict]:
             continue
         segundos, usd = ias.custo_cena(video, segundos_ia(v, i, escolha))
         t = c.get("tarefa") or {}
-        if (t.get("cobrado") and t.get("sig") == assinatura_cena(v, c, escolha)
-                and t.get("modelo") == f"{video['provider_id']}:{video['id']}" and time.time() - t.get("em", 0) < TAREFA_VALIDADE):
+        mesma = (t.get("sig") == assinatura_cena(v, c, escolha) and time.time() - t.get("em", 0) < TAREFA_VALIDADE
+                 and t.get("modelo") == f"{video['provider_id']}:{video['id']}")
+        if mesma and t.get("cobrado"):
             item("cena", f"Cena {i + 1} · baixar o clipe já pago", video, [], c["id"])     # sem nova cobrança
+            continue
+        if mesma:     # pedido já aceito pelo provedor (o app fechou ou a espera falhou): retoma a consulta, sem reenviar
+            item("cena", f"Cena {i + 1} · retomar o pedido já enviado (sem novo envio; o consumo desse envio é "
+                 "registrado ao terminar)", video, [], c["id"])
             continue
         chamadas = [usd]
         if quadro and c["quadro"] == "cena" and not (c.get("imagem") and c["imagem"].get("sig") == _assina(c["cena"], v["produto_img"])):
@@ -1988,8 +2013,8 @@ async def executar(vid: str, fase: str, pedido: list, cookies: dict, escolha: di
                             return
                         try:
                             await fazer_cena(v, i, cookies, escolha)
-                        except ProviderError as exc:
-                            c["erro"] = erros.amigavel(exc.message, exc.status)
+                        except ProviderError as exc:     # pedido aceito pelo provedor? a tarefa ficou na cena
+                            c["erro"] = erros.da_cena(exc.message, exc.status, bool(c.get("tarefa")))
                             falhas.append(f"Cena {i + 1}: {c['erro']}")
                             _estado_cena(v, c, "falhou")
                         salvar(v)
@@ -2506,8 +2531,12 @@ async def _trocar(v: dict, sid: str, url: str):
     elif not tipo.startswith("video/"):
         return error(400, "Envie um vídeo ou uma foto.")
     info = await sonda(path)
+    guardar_anterior(cena)              # o clipe de IA (já pago) continua nas versões da cena: volta sem custo
     cena["clipe"] = {"url": url, "dur": info["dur"], "audio": info["audio"], "sig": "", "modelo": "arquivo", "arquivo": True}
-    cena.pop("tarefa", None)
+    cena.pop("qc", None)                # o parecer era do clipe anterior (e foi junto com ele para as versões)
+    cena.pop("so_foto", None)           # a pessoa escolheu um arquivo para esta cena
+    # uma tarefa já enviada ao provedor (app fechado no meio) continua registrada: o consumo dela não se perde e,
+    # se a pessoa refizer a cena, ela é retomada sem novo envio
     cena["erro"] = ""
     salvar(v)
     return publico(v)
@@ -2553,16 +2582,82 @@ def preparar_clipes(v: dict, escolha: dict, pedido: list) -> None:
             c["tipo"] = "foto"
 
 
+PAPEIS = {"gancho": "gancho (primeiros segundos)", "demonstracao": "demonstração principal", "apoio": "cena de apoio",
+          "so_camera": "só a câmera se move"}
+
+
+def distribuicao(v: dict, itens: list[dict]) -> list[dict]:
+    """Como cada cena vai ser feita nesta geração e por quê: clipe de IA novo, clipe que já existe, arquivo da pessoa
+    ou a foto do produto em movimento (profundidade, detalhe ou zoom, sem custo)."""
+    cenas = (v.get("roteiro") or {}).get("cenas") or []
+    papeis = dict(prioridade_das_cenas(cenas))
+    novas = {i["cena"] for i in itens if i["etapa"] == "cena"}
+    saida = []
+    for i, c in enumerate(cenas):
+        papel = papeis.get(i, "apoio")
+        if c["id"] in novas:
+            como, porque = "ia", "vídeo de IA novo"
+        elif (c.get("clipe") or {}).get("arquivo"):
+            como, porque = "arquivo", "arquivo enviado por você"
+        elif c.get("so_foto"):
+            como, porque = "foto", "você escolheu a foto do produto nesta cena"
+        elif c.get("tipo") == "ia" and c.get("clipe"):
+            como, porque = "clipe", "clipe que já existe (sem nova geração)"
+        elif papel == "so_camera":
+            como, porque = "foto", "só a câmera se move: a foto com profundidade faz isso sem custo e sem deformar"
+        else:
+            como, porque = "foto", "foto do produto em movimento (sem custo); as vagas de IA foram para cenas mais importantes"
+        saida.append({"cena": i + 1, "id": c["id"], "papel": PAPEIS[papel], "como": como, "motivo": porque})
+    return saida
+
+
+async def alternativa_por_saldo(v: dict, cookies: dict, escolha: dict, itens: list[dict]) -> Optional[dict]:
+    """Saldo da conta do provedor menor que o plano: um plano menor, que mantém as cenas mais importantes como IA e
+    põe as outras na foto em movimento. Nunca é aplicado sozinho: a pessoa vê, escolhe e confirma o novo custo.
+    None se o saldo cobre o plano ou não dá para conferir (aí /gerar recusa sem enviar nada)."""
+    precisa = sum(i.get("externo", 0) for i in itens)
+    if not precisa or (escolha.get("video") or {}).get("provider_id") != "magichour":
+        return None
+    try:
+        saldo = await geradores.saldo_magichour(ias.chave_de(cookies, "magichour"))   # consulta sem custo
+    except ProviderError:
+        return None
+    if saldo >= precisa:
+        return None
+    cenas = (v.get("roteiro") or {}).get("cenas") or []
+    por_cena = {i["cena"]: i for i in itens if i["etapa"] == "cena"}
+    manter, gasto = [], 0
+    for idx, _ in prioridade_das_cenas(cenas):
+        item = por_cena.get(cenas[idx]["id"])
+        if item and gasto + item.get("externo", 0) <= saldo:
+            manter.append(item["cena"])
+            gasto += item.get("externo", 0)
+    foto = [c for c in por_cena if c not in manter]
+    novos = [i for i in itens if i["etapa"] != "cena" or i["cena"] in manter]
+    return {"saldo": saldo, "precisa": precisa, "unidade": next((i["externo_unidade"] for i in itens if i.get("externo")), ""),
+            "foto_nas_cenas": foto, "itens": novos, "total": total(novos),
+            "cenas_ia": [n + 1 for n, c in enumerate(cenas) if c["id"] in manter],
+            "cenas_foto": [n + 1 for n, c in enumerate(cenas) if c["id"] in foto]}
+
+
 @router.post(API + "/videos/{vid}/plano")
 async def ver_plano(request: Request, vid: str):
     v = carregar(vid)
     body = await json_body(request)
-    escolha = await escolher(v, dict(request.cookies))
-    if _fase(body) == "video":
+    cookies = dict(request.cookies)
+    escolha = await escolher(v, cookies)
+    fase = _fase(body)
+    if fase == "video":
         preparar_clipes(v, escolha, body.get("etapas") or [])
-    itens = plano(v, escolha, _fase(body), body.get("etapas") or [])
+    itens = plano(v, escolha, fase, body.get("etapas") or [])
+    resposta = {"saldo": creditos.saldo(conta(v)), "escolha": _resumo(escolha)}
+    if fase == "video":
+        resposta["cenas"] = distribuicao(v, itens)
+        if (alt := await alternativa_por_saldo(v, cookies, escolha, itens)) and not _visitante():
+            alt["itens"], alt["total"] = _para_visitante(alt["itens"], alt["total"])
+            resposta["alternativa"] = alt
     itens, t = _para_visitante(itens, total(itens))
-    return {"itens": itens, "total": t, "escolha": _resumo(escolha), "saldo": creditos.saldo(conta(v))}
+    return {"itens": itens, "total": t, **resposta}
 
 
 def _resumo(escolha: dict) -> dict:
@@ -2604,6 +2699,17 @@ async def _gerar(request: Request, v: dict):
     escolha = await escolher(v, cookies)
     if PRECISA[fase] and not escolha.get(PRECISA[fase]):
         return error(401, f"{ias.FINALIDADES[PRECISA[fase]]} não está disponível agora. Tente mais tarde.")
+    if fase == "video" and isinstance(body.get("foto_nas_cenas"), list) and body["foto_nas_cenas"]:
+        # plano alternativo que a pessoa escolheu (saldo menor que o plano): estas cenas usam a foto do produto, como
+        # se ela marcasse "usar a foto" em cada uma (desfaz na própria cena). Só fica gravado se a confirmação do novo
+        # custo passar e a geração começar
+        ids = {str(x) for x in body["foto_nas_cenas"]}
+        cenas = (v.get("roteiro") or {}).get("cenas") or []
+        if not ids <= {c["id"] for c in cenas}:
+            return error(400, "Cena inválida no plano alternativo.")
+        for c in cenas:
+            if c["id"] in ids:
+                c["so_foto"] = True
     if fase == "video":
         preparar_clipes(v, escolha, pedido)
         if not escolha.get("video") and body.get("sem_novos_clipes") is not True:

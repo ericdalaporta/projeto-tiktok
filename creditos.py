@@ -38,11 +38,15 @@ def _num(nome: str, padrao: float) -> float:
 CREDITO_BRL = _num("CREDITO_BRL", 0.01) or 0.01        # quanto vale 1 crédito para o cliente
 MARGEM = _num("MARGEM", 1.5)                           # 1.5 = preço ao cliente é 2,5× o custo
 INICIAIS = int(_num("CREDITOS_INICIAIS", 0))           # créditos de cada conta nova (demonstração)
+# contas anônimas são de graça (outro navegador, outra conta): sem teto, os créditos de demonstração viram fonte de
+# gasto sem limite. Passado o teto do dia, conta nova começa com zero (até existir cadastro com verificação)
+INICIAIS_POR_DIA = int(_num("CREDITOS_INICIAIS_POR_DIA", 50))
 
 _trava = threading.Lock()
 _saldos: dict[str, int] = {}
 _reservas: dict[str, list] = {}                        # reserva → [conta, créditos ainda reservados]
 _carregado = False
+_iniciais_dia: dict[str, int] = {}                     # dia (UTC) → contas que receberam créditos de demonstração
 _ilegivel = ""                                         # motivo, se o razão não pôde ser lido por inteiro
 log = logging.getLogger("open-higgsfield")
 
@@ -117,6 +121,9 @@ def _carregar() -> None:
     if _carregado:
         return
     for it in _ler():
+        if it.get("tipo") == "inicial" and int(it.get("creditos") or 0) > 0:
+            dia = time.strftime("%Y-%m-%d", time.gmtime(it.get("t") or 0))
+            _iniciais_dia[dia] = _iniciais_dia.get(dia, 0) + 1
         if it.get("tipo") in ("inicial", "adicionado", "consumo"):
             sinal = -1 if it["tipo"] == "consumo" else 1
             _saldos[it["conta"]] = _saldos.get(it["conta"], 0) + sinal * int(it.get("creditos") or 0)
@@ -124,9 +131,19 @@ def _carregar() -> None:
 
 
 def _conta(conta: str) -> None:
-    if conta not in _saldos:
-        _saldos[conta] = INICIAIS
-        _gravar({"conta": conta, "tipo": "inicial", "creditos": INICIAIS})
+    if conta in _saldos:
+        return
+    if not INICIAIS:                    # nada a conceder: sem linha no razão para cada visitante
+        _saldos[conta] = 0
+        return
+    dia = time.strftime("%Y-%m-%d", time.gmtime())
+    if _iniciais_dia.get(dia, 0) >= INICIAIS_POR_DIA:
+        _saldos[conta] = 0
+        _gravar({"conta": conta, "tipo": "inicial", "creditos": 0, "obs": "teto diário de créditos de demonstração"})
+        return
+    _iniciais_dia[dia] = _iniciais_dia.get(dia, 0) + 1
+    _saldos[conta] = INICIAIS
+    _gravar({"conta": conta, "tipo": "inicial", "creditos": INICIAIS})
 
 
 def saldo(conta: str) -> dict:

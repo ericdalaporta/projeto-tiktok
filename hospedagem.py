@@ -105,12 +105,32 @@ def sessao_valida(valor: str) -> bool:
     return bool(re.fullmatch(r"[0-9a-f]{32}", valor or ""))
 
 
-def selo_admin() -> str:
-    return hmac.new(ADMIN_TOKEN.encode(), b"tss-admin-v1", hashlib.sha256).hexdigest() if ADMIN_TOKEN else ""
+ADMIN_VALIDADE = 7 * 24 * 3600
 
 
-def e_admin(cookie: str) -> bool:
-    return bool(ADMIN_TOKEN) and hmac.compare_digest(cookie or "", selo_admin())
+def _assinatura(validade: int) -> str:
+    return hmac.new(ADMIN_TOKEN.encode(), f"tss-admin-v2:{validade}".encode(), hashlib.sha256).hexdigest()
+
+
+def selo_admin(agora: float | None = None) -> str:
+    """Cookie de administrador com validade assinada: vale 7 dias, conferido no servidor (não só no navegador). Um
+    cookie copiado deixa de valer sozinho; trocar o ADMIN_TOKEN invalida todos na hora."""
+    if not ADMIN_TOKEN:
+        return ""
+    validade = int(agora if agora is not None else time.time()) + ADMIN_VALIDADE
+    return f"{validade}.{_assinatura(validade)}"
+
+
+def e_admin(cookie: str, agora: float | None = None) -> bool:
+    if not ADMIN_TOKEN:
+        return False
+    validade, _, assinatura = (cookie or "").partition(".")
+    if not validade.isdigit() or not assinatura:
+        return False
+    agora = agora if agora is not None else time.time()
+    if not agora < int(validade) <= agora + ADMIN_VALIDADE + 60:
+        return False
+    return hmac.compare_digest(assinatura, _assinatura(int(validade)))
 
 
 _tentativas: dict[str, collections.deque] = collections.defaultdict(collections.deque)

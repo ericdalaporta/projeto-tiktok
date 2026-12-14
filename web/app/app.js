@@ -485,7 +485,8 @@ async function estimar(v, el) {
     if (p.total.externo > 0) partes.push(`≈ ${p.total.externo} ${p.total.externo_unidade} da sua conta`);
     const custo = partes.length ? "Custo: " + partes.join(" + ") : "Sem custo";
     el.replaceChildren(p.escolha.video ? `${custo} · cenas de IA com ${p.escolha.video}.` : "Sem IA de vídeo agora: o vídeo sai com as fotos do produto em movimento, sem custo.",
-      S.estado.web ? ` Saldo: ${cred(p.saldo.disponivel)}.` : "");
+      S.estado.web ? ` Saldo: ${cred(p.saldo.disponivel)}.` : "",
+      p.alternativa ? ` Sua conta tem ${p.alternativa.saldo} ${p.alternativa.unidade}, menos que o plano: ao gerar, você escolhe um plano menor.` : "");
   } catch (e) { el.textContent = e.message; }
 }
 
@@ -495,8 +496,14 @@ async function gerar(fase, etapas = []) {
   if (!v) return;
   try {
     if (dadosDoPainel() && fase === "roteiro") S.video = await api("/api/v/videos/" + v.id, { method: "PATCH", body: dadosDoPainel() });
-    const p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase, etapas } });
+    let p = await api(`/api/v/videos/${v.id}/plano`, { method: "POST", body: { fase, etapas } });
     let corpo = { fase, etapas };
+    if (p.alternativa) {               // saldo da conta do provedor menor que o plano: a pessoa escolhe, nada muda sozinho
+      if (!(await escolherAlternativa(p.alternativa))) return;
+      corpo.foto_nas_cenas = p.alternativa.foto_nas_cenas;
+      p = { ...p, itens: p.alternativa.itens, total: p.alternativa.total,
+        cenas: (p.cenas || []).map((c) => p.alternativa.cenas_foto.includes(c.cena) ? { ...c, como: "foto", motivo: "plano menor que você escolheu (saldo)" } : c) };
+    }
     if (fase === "video" && !p.escolha.video) {
       if (!window.confirm("Não há geração de cenas de IA disponível. Montar com a foto, a voz e os clipes já existentes?")) return;
       corpo.sem_novos_clipes = true;
@@ -516,6 +523,24 @@ async function gerar(fase, etapas = []) {
     else avisar(e.message);
   }
 }
+
+function escolherAlternativa(a) {
+  const lista = (n) => n.length ? n.map((x) => "cena " + x).join(", ") : "nenhuma";
+  return new Promise((ok) => {
+    const d = janela(
+      h("h2", {}, "Saldo menor que o plano"),
+      h("p", {}, `Sua conta tem ${a.saldo} ${a.unidade}; este vídeo usaria cerca de ${a.precisa}. Nada foi enviado.`),
+      h("p", {}, a.cenas_ia.length ? `Plano menor: vídeo de IA em ${lista(a.cenas_ia)} (as mais importantes, começando pelo gancho) e a foto do produto em movimento em ${lista(a.cenas_foto)}, sem custo. Usa cerca de ${a.total.externo} ${a.unidade}.`
+        : `O saldo não cobre nenhuma cena de IA. Plano menor: a foto do produto em movimento em ${lista(a.cenas_foto)}, com narração e legendas, sem custo.`),
+      h("p", { class: "custo" }, "Você pode voltar e trocar de modo, ou depois desmarcar “usar a foto” em cada cena."),
+      h("div", { class: "linha-botoes", style: "margin-top:16px" },
+        h("button", { class: "botao principal", onclick: () => { d.returnValue = "sim"; d.close(); } }, "Ver o custo do plano menor"),
+        h("button", { class: "botao", onclick: () => d.close() }, "Voltar")));
+    d.addEventListener("close", () => ok(d.returnValue === "sim"));
+  });
+}
+
+const COMO = { ia: "vídeo de IA novo", clipe: "clipe que já existe", arquivo: "seu arquivo", foto: "foto do produto em movimento" };
 
 // de onde sai cada custo: créditos da conta do provedor (não são reais), bônus promocional, valor pago estimado
 function tipoDeCusto(i, modo) {
@@ -543,6 +568,9 @@ function confirmarCusto(p) {
             p.total.externo > 0 ? h("div", { class: "custo" }, `+ ${p.total.externo} ${p.total.externo_unidade} da sua conta`) : "")
           : h("td", {}, h("strong", {}, `${p.total.externo} ${p.total.externo_unidade}`), h("div", { class: "custo" }, "da sua conta no provedor · R$ 0,00 no app"))))),
       semCusto.length ? h("p", { class: "custo" }, "Sem custo nesta etapa: " + semCusto.join("; ") + ".") : "",
+      p.cenas && p.cenas.length ? h("details", { class: "cenas-plano" }, h("summary", { class: "custo" }, "Como cada cena será feita"),
+        h("ul", {}, p.cenas.map((c) => h("li", {}, h("strong", {}, `Cena ${c.cena}`), ` · ${c.papel}: ${COMO[c.como] || c.como}`,
+          h("div", { class: "custo" }, c.motivo))))) : "",
       h("p", { class: "custo" }, "Valores estimados antes de gerar (o máximo). O consumo informado por cada provedor fica registrado depois, sem cobrar de novo o que já foi pago."),
       web ? h("p", { class: falta ? "msg erro" : "custo" }, falta ? `Saldo insuficiente: você tem ${cred(p.saldo.disponivel)}.` : `Seu saldo: ${cred(p.saldo.disponivel)}.`) : "",
       h("div", { class: "linha-botoes", style: "margin-top:16px" },
@@ -679,7 +707,7 @@ function cenaEditavel(v, c, i) {
       h("div", { class: "num" }, `Cena ${i + 1}` + (dur ? ` · ${fmt1(dur)} s` : "") + ` · ${tipoDaCena(c)}`),
       h("p", { style: "margin:0" }, "“" + c.narracao + "”"),
       h("label", { class: "campo" }, "Texto na tela", h("input", { type: "text", name: "texto_tela", value: c.texto_tela || "", maxlength: 60 })),
-      ia && c.clipe ? h("label", { class: "marcar" }, h("input", { type: "checkbox", name: "so_foto", checked: !!c.so_foto }),
+      ia && (c.clipe || c.so_foto) ? h("label", { class: "marcar" }, h("input", { type: "checkbox", name: "so_foto", checked: !!c.so_foto }),
         " Usar a foto do produto nesta cena (sem IA; o clipe continua guardado)") : "",
       c.erro ? h("div", { class: "msg erro" }, traduz(c.erro)) : "",
       revisao(c),
@@ -687,9 +715,9 @@ function cenaEditavel(v, c, i) {
       ia && !c.so_foto ? h("details", { class: "com-custo" }, h("summary", { class: "custo" }, "Gerar de novo com IA (com custo)"),
         h("label", { class: "campo" }, "Pedido à IA de vídeo (vale só ao gerar de novo)", h("textarea", { name: "movimento", rows: 3 }, c.movimento)),
         h("div", { class: "linha-botoes" },
-          h("button", { class: "botao pequeno", onclick: async () => { if (await salvarTextos(false)) gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena (mostra o custo antes)"),
-          h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo")))
-        : h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo"))));
+          h("button", { class: "botao pequeno", onclick: async () => { if (await salvarTextos(false)) gerar("video", [{ etapa: "cena", cena: c.id }]); } }, "Refazer esta cena (mostra o custo antes)"))) : "",
+      // trocar por um arquivo seu não custa nada: fica à vista, fora do bloco "com custo"
+      h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", onclick: () => trocarCena(v, c) }, "Trocar por arquivo (sem custo)"))));
 }
 
 const VEREDITO = { provavel_defeito: "erro", incerto: "atencao", variacao_legitima: "ok", sem_defeito: "ok" };
