@@ -8,6 +8,9 @@ Branch `app-simples`. Ponto de recuperação antes dela: `e40228d`. **Relatório
 
 **Orçamento:** R$ 0 autorizado e R$ 0 gasto. Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
 
+**Commits da Missão 7:** `6bc584c` (P0/P1) e `f1eb77f` (P1–P4). **CI de `f1eb77f`: Windows ✅ e Docker ✅.**
+Testes locais: backend 451/451, frontend 44/44, ponta a ponta 16/16.
+
 ## Checklist da Missão 7
 
 - [x] **P0:** fila de produção (global e por cliente, posição visível); carga de 25 simultâneos sem falha; e2e lento corrigido.
