@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { CaptionGallery } from "@/components/creation/CaptionGallery";
+import { FashionOptions } from "@/components/creation/FashionOptions";
 import { ModeExample, ModeGallery } from "@/components/creation/ModeGallery";
 import { UploadZone } from "@/components/creation/UploadZone";
 import { VoiceLibrary } from "@/components/creation/VoiceLibrary";
@@ -24,7 +25,9 @@ import { cn } from "@/lib/utils";
 import {
   clearDraft,
   EMPTY_DRAFT,
+  fashionReady,
   hasSavedDraft,
+  isFashion,
   loadDraft,
   loadStep,
   saveDraft,
@@ -127,15 +130,25 @@ function SidePanel({ d, narration, voiceName, duration, left, langName }: {
   langName: string;
 }) {
   const { t } = useTranslation();
-  const tick = useCaptionTick(560, !!d.mode && d.legendas);
-  const sample = t("create.voice.sample", { lng: d.idioma });
+  const fashion = isFashion(d.mode);
+  const captionsOn = fashion ? !!d.texto_tela.trim() : d.legendas;
+  const tick = useCaptionTick(560, !!d.mode && captionsOn);
+  const sample = fashion && d.texto_tela.trim() ? d.texto_tela.trim() : t("create.voice.sample", { lng: d.idioma });
   const mid = CAPTION_SPECS[d.estilo_legenda].position === "meio";
   const rows: [string, ReactNode][] = [
     [t("create.review.product"), d.foto ? <img src={d.foto} alt="" className="ml-auto size-7 rounded-md border border-border object-cover" /> : "—"],
     [t("create.review.mode"), d.mode ? t(`modes.${d.mode}.name`) : "—"],
     [t("create.review.language"), langName],
-    [t("create.review.narration"), narration ? voiceName || "—" : t("create.review.noNarration")],
-    [t("create.review.captions"), d.legendas ? t(`create.captionStyles.${d.estilo_legenda}`) : t("create.review.noCaptions")],
+    ...((fashion
+      ? [
+          [t("create.review.fashionStyle"), t(`create.fashion.styles.${d.estilo_moda}.name`)],
+          [t("create.review.narration"), t("create.review.noNarration")],
+          [t("create.review.onScreenText"), captionsOn ? t(`create.captionStyles.${d.estilo_legenda}`) : t("create.review.noText")],
+        ]
+      : [
+          [t("create.review.narration"), narration ? voiceName || "—" : t("create.review.noNarration")],
+          [t("create.review.captions"), d.legendas ? t(`create.captionStyles.${d.estilo_legenda}`) : t("create.review.noCaptions")],
+        ]) as [string, ReactNode][]),
     [t("create.review.duration"), t("common.seconds", { n: duration })],
     [t("create.review.format"), t("create.review.formatShort")],
   ];
@@ -153,7 +166,7 @@ function SidePanel({ d, narration, voiceName, duration, left, langName }: {
                 {t("create.preview.empty")}
               </div>
             )}
-            {d.mode && d.legendas && (
+            {d.mode && captionsOn && (
               <div className={cn("absolute inset-x-3 flex justify-center", mid ? "top-1/2 -translate-y-1/2" : "bottom-[18%]")}>
                 <CaptionSample style={d.estilo_legenda} text={sample} tick={tick} size={14} />
               </div>
@@ -203,7 +216,8 @@ export default function CreatePage() {
 
   useEffect(() => saveDraft(d, step), [d, step]);
 
-  const narration = d.mode === "ugc_review" ? true : d.narracao;
+  const fashion = isFashion(d.mode);
+  const narration = fashion ? false : d.mode === "ugc_review" ? true : d.narracao;
   const eligibleVoices = useMemo(
     () => (voices.data?.vozes ?? []).filter((v) => !v.idiomas?.length || v.idiomas.includes(d.idioma)),
     [voices.data, d.idioma],
@@ -213,7 +227,7 @@ export default function CreatePage() {
     if (d.voz && voices.data && !eligibleVoices.some((v) => v.id === d.voz)) set("voz", "");
   }, [eligibleVoices, d.voz, voices.data]);
 
-  const valid = [!!d.foto && !!d.mode, !narration || !!d.voz, true];
+  const valid = [!!d.foto && !!d.mode, fashion ? fashionReady(d) : !narration || !!d.voz, true];
   const canGo = (i: number) => valid.slice(0, i).every(Boolean);
   useEffect(() => {
     if (!canGo(step)) setStep(0);
@@ -275,7 +289,7 @@ export default function CreatePage() {
       <Card title={t("create.product.title")} hint={t("create.product.subtitle")}>
         <UploadZone
           label={t("create.product.photo")}
-          hint={t("create.product.photoHint")}
+          hint={fashion ? t("create.fashion.photoHint") : t("create.product.photoHint")}
           value={d.foto}
           onChange={(u) => set("foto", u)}
           pasteTarget
@@ -325,7 +339,7 @@ export default function CreatePage() {
           )}
           <UploadZone
             label={t("create.product.reference")}
-            hint={t("create.product.referenceHint")}
+            hint={fashion ? t("create.fashion.referenceHint") : t("create.product.referenceHint")}
             value={d.referencia}
             onChange={(u) => set("referencia", u)}
             size="sm"
@@ -385,6 +399,22 @@ export default function CreatePage() {
         </div>
       </Card>
 
+      {fashion ? (
+        <Card title={t("create.fashion.title")} hint={t("create.fashion.subtitle")}>
+          <FashionOptions
+            value={{ estilo_moda: d.estilo_moda, pessoa_moda: d.pessoa_moda, texto_tela: d.texto_tela, pessoa: d.pessoa, autorizacao_pessoa: d.autorizacao_pessoa }}
+            onChange={(patch) => setD((x) => ({ ...x, ...patch }))}
+          />
+          {d.texto_tela.trim() && (
+            <div className="mt-5 space-y-3 border-t border-border pt-4">
+              <p className="text-[13px] font-medium">{t("create.voice.captionStyle")}</p>
+              <CaptionGallery value={d.estilo_legenda} onChange={(s) => set("estilo_legenda", s)} sample={d.texto_tela.trim()} background={captionBg} />
+              <p className="text-2xs text-subtle-foreground">{t("create.voice.captionPreviewNote")}</p>
+            </div>
+          )}
+        </Card>
+      ) : (
+        <>
       <Card>
         <ToggleRow
           id="narracao"
@@ -434,6 +464,8 @@ export default function CreatePage() {
           )}
         </div>
       </Card>
+        </>
+      )}
     </div>,
 
     // 3. revisar e gerar
@@ -446,8 +478,17 @@ export default function CreatePage() {
               [t("create.review.duration"), summary.data ? t("common.seconds", { n: summary.data.duracao_s }) : t("common.seconds", { n: acc.conta.plano.duracao_s })],
               [t("create.review.format"), t("create.review.formatValue")],
               [t("create.review.language"), langName],
-              [t("create.review.narration"), narration ? voiceName || "—" : t("create.review.noNarration")],
-              [t("create.review.captions"), d.legendas ? t(`create.captionStyles.${d.estilo_legenda}`) : t("create.review.noCaptions")],
+              ...(fashion
+                ? [
+                    [t("create.review.fashionStyle"), t(`create.fashion.styles.${d.estilo_moda}.name`)],
+                    [t("create.review.person"), d.pessoa ? t("create.review.personAuthorized") : `${t("create.review.personFictional")} · ${t(`create.fashion.wearers.${d.pessoa_moda}`)}`],
+                    [t("create.review.narration"), t("create.review.silent")],
+                    [t("create.review.onScreenText"), d.texto_tela.trim() || t("create.review.noText")],
+                  ]
+                : [
+                    [t("create.review.narration"), narration ? voiceName || "—" : t("create.review.noNarration")],
+                    [t("create.review.captions"), d.legendas ? t(`create.captionStyles.${d.estilo_legenda}`) : t("create.review.noCaptions")],
+                  ]),
               [t("create.review.photos"), [d.foto && t("create.review.photoProduct"), d.embalagem && usesPackaging(d.mode) && t("create.review.photoPackaging"), d.referencia && t("create.review.photoReference")].filter(Boolean).join(" · ")],
               [t("create.review.allowance"), t("common.videosLeft", { count: summary.data?.videos_restantes ?? acc.conta.videos_restantes })],
             ] as [string, string][]
@@ -496,7 +537,7 @@ export default function CreatePage() {
 
   const last = step === STEPS.length - 1;
   const canCreate = !!summary.data?.pode_criar && !summary.isFetching;
-  const blocked = !valid[step] ? (step === 0 ? (!d.foto ? t("create.product.required") : t("modes.required")) : t("create.voice.voiceRequired")) : "";
+  const blocked = !valid[step] ? (step === 0 ? (!d.foto ? t("create.product.required") : t("modes.required")) : fashion ? t("create.fashion.authorizationRequired") : t("create.voice.voiceRequired")) : "";
   const pristine = JSON.stringify(d) === JSON.stringify(EMPTY_DRAFT);
   return (
     <div lang={i18n.language}>

@@ -179,6 +179,8 @@ async def painel(request: Request):
             "piloto": piloto.resumo(financeiro.teto_mensal_micro(), saldo, bool(ias.chave_de(cookies, "fal"))),
             "anuncios": _anuncios(), "conferido": registro.CONFERIDO, "simulador_padrao": simulador.PADRAO,
             "medicoes_piloto": medicoes_piloto(), "proposta": simulador.proposta(),
+            "evidencia_piloto": {m: sorted(x) for m, x in evidencia_piloto().items()},
+            "aprovacoes": {m: x["modos"] for m, x in comercial.aprovacoes().items()},
             "prontidao_provedores": prontidao_provedores(cookies, modelos), "avaliacoes": avaliacoes_clientes(),
             "modos": [{"id": k, "nome": n, "explicacao": e, "primeira_pessoa": k in direcao.POV,
                        "sem_maos": k in direcao.SEM_MAOS_FORMATO, "exige_narracao": k in direcao.PRECISA_NARRACAO,
@@ -279,22 +281,51 @@ async def mudar_config(request: Request):
     return {"ok": True}
 
 
+def evidencia_piloto() -> dict[str, set]:
+    """{modelo: modos} em que o modelo entregou um anúncio REAL no piloto (inclui o modelo de quadro POV, pelo
+    anúncio B). É a única base para aprovar: geração real registrada não basta, precisa ser no modo."""
+    cid = financeiro.config("piloto_cliente", "")
+    if not cid:
+        return {}
+    pedidos = financeiro.pedidos_do_cliente(cid)
+    out = piloto.evidencia(pedidos, criador.carregar)
+    for ped in pedidos:                                   # o modelo de imagem do quadro POV, pelo anúncio B entregue
+        if ped["simulado"] or ped["estado"] != "entregue":
+            continue
+        try:
+            v = criador.carregar(ped["video"])
+        except Exception:                                 # noqa: BLE001
+            continue
+        qm, modo = (v.get("producao") or {}).get("quadro_modelo"), (v.get("formato") or {}).get("chave")
+        if qm and modo:
+            out.setdefault(qm, set()).add(modo)
+    return out
+
+
 @router.post(API + "/modelos/{mid:path}/aprovar")
 async def aprovar_modelo(request: Request, mid: str):
-    """Aprovar para produção automática: só um modelo testado de verdade e com as outras etapas em dia."""
+    """Aprovar para produção automática POR MODO: só os modos em que o modelo entregou um anúncio real do piloto.
+    Corpo: {"aprovado": true, "modos": ["pov_review", ...]} ou {"aprovado": false} (retira de todos os modos)."""
     _exigir(request)
-    if mid not in registro.VIDEO:
+    if mid not in registro.VIDEO and mid not in registro.QUADRO:
         return error(404, "Modelo desconhecido.")
     body = await json_body(request)
-    aprov = comercial.aprovados()
+    todas = comercial.aprovacoes()
     if body.get("aprovado"):
-        if mid not in _testados():
-            return error(409, "Teste o modelo de verdade (piloto) antes de aprovar.")
-        aprov.add(mid)
+        modos = [direcao.chave_formato(str(m)) for m in body.get("modos") or []]
+        if not modos or any(m not in direcao.FORMATOS or m == "auto" for m in modos):
+            return error(400, "Diga em quais modos o modelo está aprovado.")
+        prova = evidencia_piloto().get(mid, set())
+        sem = [m for m in modos if m not in prova]
+        if sem:
+            return error(409, "Teste o modelo de verdade no piloto, neste modo, antes de aprovar: " + ", ".join(sem) + ".")
+        atual = set((todas.get(mid) or {}).get("modos") or []) - {"*"}
+        todas[mid] = {"modos": sorted(atual | set(modos)), "em": int(time.time()),
+                      "resolucao": (registro.VIDEO.get(mid) or {}).get("resolucao", "")}
     else:
-        aprov.discard(mid)
-    financeiro.definir("modelos_aprovados", json.dumps(sorted(aprov)))
-    return {"ok": True, "aprovados": sorted(aprov)}
+        todas.pop(mid, None)
+    financeiro.definir("modelos_aprovados", json.dumps(todas, ensure_ascii=False))
+    return {"ok": True, "aprovados": {m: x["modos"] for m, x in todas.items()}}
 
 
 @router.post(API + "/planos/{pid}")
@@ -474,60 +505,107 @@ async def avaliar(request: Request, vid: str):
 
 
 # ── piloto ────────────────────────────────────────────────────────────────────────────────
+_piloto_iniciando = False      # trava síncrona: dois cliques ao mesmo tempo não iniciam duas rodadas
+
+
 @router.post(API + "/piloto/executar")
 async def executar_piloto(request: Request):
-    """Só com todas as travas abertas e o valor do orçamento digitado. Cada anúncio passa pela produção normal."""
+    """Uma rodada do piloto: só com todas as travas abertas e o valor do orçamento digitado. Cada anúncio passa pela
+    produção normal. Tudo é montado e conferido ANTES de reservar; se uma reserva falhar no meio, as anteriores são
+    encerradas na hora (nenhuma reserva órfã). A rodada recebe exatamente os vídeos que vai pedir."""
+    global _piloto_iniciando
     _exigir(request)
+    if _piloto_iniciando or "piloto" in criador._running:   # conferir e marcar sem await no meio
+        return error(409, "O piloto já está rodando.")
+    _piloto_iniciando = True
+    try:
+        return await _executar_piloto(request)
+    finally:
+        _piloto_iniciando = False
+
+
+async def _executar_piloto(request: Request):
     body = await json_body(request)
     cookies = dict(request.cookies)
     r = piloto.resumo(financeiro.teto_mensal_micro(), financeiro.ultimo_saldo("fal"), bool(ias.chave_de(cookies, "fal")))
     if not r["liberado"]:
         return error(403, "Piloto travado: " + "; ".join(t["trava"] for t in r["travas"] if not t["ok"]) + ".")
-    if "piloto" in criador._running:
-        return error(409, "O piloto já está rodando.")
     if str(body.get("confirmacao") or "").strip().replace(",", ".") != r["estimativa"]["teto_brl"]:
         return error(402, f"Digite {r['estimativa']['teto_brl']} para confirmar o orçamento do piloto.")
     foto = str(body.get("foto") or "")
     if not criador._meu_arquivo(foto):
         return error(400, "Envie a foto do produto do piloto.")
+    fase = 2 if str(body.get("fase") or "1") == "2" else 1
     voz = str(body.get("voz") or piloto.VOZ_DO_ANUNCIO)
     modo = str(body.get("modo") or "pov_review")
     if modo not in piloto.MODOS:
         return error(400, "Modo do piloto inválido.")
-    narrado = modo != "cinematico"                 # o Cinemático do piloto confere a produção sem narração
-    opcoes = {**comercial.OPCOES_PADRAO, "formato": modo, "narracao": narrado, "legendas": narrado}
-    plano = piloto.plano_de_teste()
+    if fase == 2 and not comercial.aprovados():
+        return error(409, "A fase 2 (1080p) só roda depois que algum modelo 720p for aprovado em algum modo.")
+    narrado = piloto.narrado(modo)
+    try:
+        extras = comercial.opcoes_do_pedido({"formato": modo, "embalagem": body.get("embalagem") or "",
+                                              "referencia": body.get("referencia") or ""})
+    except financeiro.Recusa as exc:
+        return error(exc.status, exc.mensagem)
+    if modo == "pov_unboxing" and not extras["embalagem"]:
+        return error(400, "O POV Unboxing do piloto precisa da foto da embalagem.")
     cid = financeiro.config("piloto_cliente", "")
     if not financeiro.cliente(cid):
         cid = financeiro.criar_cliente("Piloto do laboratório", simulado=False)["id"]
         financeiro.definir("piloto_cliente", cid)
-    financeiro.pagar_simulado(cid, {**plano, "preco_centavos": 0, "videos_mes": len(piloto.MODELOS) * 2},
-                              f"piloto-{time.strftime('%Y%m')}")
-    criados = []
-    for mid in piloto.MODELOS:
-        prod = await comercial.montar_producao(plano, voz if narrado else "", cookies, sim=False, forcar=mid,
-                                               opcoes=opcoes)
+    rodada = uuid.uuid4().hex[:12]
+    preparados, recusados = [], []
+    for item in piloto.anuncios_da_rodada(modo, fase):       # 1) monta tudo, sem reservar nada
+        plano = piloto.plano_de_teste(item["resolucao"], item["cenas"])
+        opcoes = {**comercial.OPCOES_PADRAO, "formato": modo, "narracao": narrado, "legendas": narrado,
+                  "embalagem": extras["embalagem"], "referencia": extras["referencia"], "pipeline": item["pipeline"]}
+        qm = planos.QUADRO_POV_PADRAO if item["pipeline"] == "B" else ""
+        prod = await comercial.montar_producao(plano, voz if narrado else "", cookies, sim=False, forcar=item["modelo"],
+                                               opcoes=opcoes, forcar_quadro=qm)
         if not prod["ok"]:
-            criados.append({"modelo": mid, "erro": prod["motivo"]})
+            recusados.append({"modelo": item["modelo"], "pipeline": item["pipeline"], "erro": prod["motivo"]})
             continue
-        chave = f"piloto-{uuid.uuid4().hex}"
-        v = criador.novo(foto)
-        v.update(id=comercial._id_do_video(cid, chave), cliente=cid, duracao=plano["duracao_s"], voz_id=voz,
-                 voz=vozes.VOZES[voz]["genero"], voz_provedor=vozes.VOZES[voz]["voz"],
-                 plano_producao=prod["escolha"]["plano"], producao={**prod["config"], "forcado": mid},
-                 simulado=False, info=str(body.get("info") or "")[:600], opcoes=opcoes, narracao_ativa=narrado,
-                 legendas_ativas=narrado, estilo=direcao.ESTILO_DO_FORMATO[modo])
-        ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
-                                         json.dumps(prod["config"]))
-        v["pedido"] = ped["id"]
-        v["job"] = {"rodando": True, "etapa": "fila", "mensagem": "Na fila do piloto"}
-        criador.salvar(v)
-        criador._dono[v["id"]] = ""
-        criados.append({"modelo": mid, "video": v["id"], "pedido": ped["id"]})
-    fila = [c for c in criados if c.get("video")]
-    if fila:                     # um anúncio por vez; o primeiro prepara leitura, roteiro e narração para todos
-        criador._iniciar("piloto", comercial.produzir_piloto(fila, cookies))
-    return {"ok": True, "anuncios": [{k: x for k, x in c.items() if k != "pedido"} for c in criados]}
+        preparados.append((item, plano, opcoes, prod, qm))
+    if not preparados:
+        return {"ok": False, "anuncios": recusados}
+    plano_maior = max((x[1] for x in preparados), key=lambda pl: pl["orcamento_video_micro"])
+    financeiro.conceder_videos(cid, plano_maior, len(preparados), f"piloto-{rodada}",
+                               f"rodada do piloto: {modo}, fase {fase}")
+    criados = []
+    try:                                                     # 2) reserva; falhou no meio = desfaz as anteriores
+        for item, plano, opcoes, prod, qm in preparados:
+            chave = f"piloto-{uuid.uuid4().hex}"
+            v = criador.novo(foto)
+            v.update(id=comercial._id_do_video(cid, chave), cliente=cid, duracao=plano["duracao_s"], voz_id=voz,
+                     voz=vozes.VOZES[voz]["genero"], voz_provedor=vozes.VOZES[voz]["voz"], n_cenas=planos.cenas(plano),
+                     plano_producao=prod["escolha"]["plano"],
+                     producao={**prod["config"], "forcado": item["modelo"], "forcado_quadro": qm},
+                     simulado=False, info=str(body.get("info") or "")[:600], opcoes=opcoes, narracao_ativa=narrado,
+                     legendas_ativas=narrado, estilo=direcao.ESTILO_DO_FORMATO[modo],
+                     embalagem_img=extras["embalagem"] or None, referencia_img=extras["referencia"] or None,
+                     piloto={"rodada": rodada, "fase": fase, "modo": modo, "pipeline": item["pipeline"],
+                             "resolucao": item["resolucao"], "cenas": item["cenas"]})
+            ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
+                                             json.dumps(prod["config"]))
+            v["pedido"] = ped["id"]
+            v["job"] = {"rodando": True, "etapa": "fila", "mensagem": "Na fila do piloto"}
+            criador.salvar(v)
+            criador._dono[v["id"]] = ""
+            criados.append({"modelo": item["modelo"], "pipeline": item["pipeline"], "video": v["id"],
+                            "pedido": ped["id"]})
+    except financeiro.Recusa as exc:
+        for c in criados:
+            financeiro.falhar_pedido(c["pedido"], f"rodada do piloto cancelada antes de começar: {exc.motivo}")
+            criador._dono.pop(c["video"], None)
+            v = criador.carregar(c["video"])
+            criador._job(v, rodando=False, erro=comercial.FALHOU, erro_interno="rodada cancelada", mensagem="")
+        return error(exc.status, f"Rodada não iniciada (nada foi gerado): {exc.motivo}")
+    criador._iniciar("piloto", comercial.produzir_piloto(criados, cookies))   # um por vez; o 1º prepara para todos
+    for c in criados:            # já "em produção" agora (sem esperar a tarefa começar): recuperar() não os derruba
+        criador._running[c["video"]] = criador._running["piloto"]
+    return {"ok": True, "rodada": rodada, "anuncios": [{k: x for k, x in c.items() if k != "pedido"} for c in criados]
+            + recusados}
 
 
 # ── prontidão do fal (P12): seis estados, cada um com a evidência; nada de inferência para testar ────────────

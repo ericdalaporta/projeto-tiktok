@@ -5,7 +5,7 @@ import type { ModeInfo, ModeKey } from "@/types/api";
 import { exampleMedia, playExclusive, prefersReducedMotion, releaseMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
-export const MODE_ORDER: ModeKey[] = ["auto", "pov_unboxing", "pov_review", "ugc_review", "demonstracao", "cinematico"];
+export const MODE_ORDER: ModeKey[] = ["auto", "pov_unboxing", "pov_review", "ugc_review", "demonstracao", "cinematico", "moda"];
 
 /** Clipe de exemplo de um modo: só carrega quando vai tocar, sem som, um por vez na página. */
 export function ModeExample({
@@ -135,7 +135,7 @@ export function ModeGallery({
   const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
   const active = hover || (coarse && !prefersReducedMotion() ? value : "");
   return (
-    <div role="radiogroup" aria-label={t("modes.title")} className="grid grid-cols-2 gap-3 md:grid-cols-3">
+    <div role="radiogroup" aria-label={t("modes.title")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {MODE_ORDER.map((m) => (
         <ModeCard
           key={m}

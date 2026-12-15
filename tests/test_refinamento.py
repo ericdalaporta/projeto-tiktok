@@ -225,9 +225,10 @@ class Proposta(unittest.TestCase):
         esperado = (1 - Decimal(40) * Decimal(c["custo_anuncio_brl"]) / Decimal("99.90")) * 100
         self.assertAlmostEqual(float(c["margem_ia_franquia_cheia_pct"]), float(esperado), delta=0.6)
 
-    def test_piloto_redesenhado_cabe_no_alvo(self):
+    def test_piloto_redesenhado_cabe_na_faixa_autorizavel(self):
         e = piloto.estimativa()
-        self.assertTrue(e["cabe_no_alvo"], e["teto_usd"])
+        self.assertTrue(e["cabe_na_faixa"], e["teto_brl"])     # Missão 7: o teto completo passa dos US$ 3,50 antigos
+        self.assertEqual(e["cabe_no_alvo"], float(e["teto_usd"]) <= float(piloto.ALVO_USD))
         self.assertEqual(e["deposito_minimo_usd"], "10")
         self.assertEqual({x["fase"] for x in e["itens"]}, {1, 2})
         self.assertTrue(all(registro.VIDEO[m]["resolucao"] == "720p" for m in piloto.MODELOS))

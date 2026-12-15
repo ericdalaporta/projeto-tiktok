@@ -44,7 +44,7 @@ function ModeStrip() {
   const { t } = useTranslation();
   const [hover, setHover] = useState("");
   return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
+    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 xl:grid-cols-7">
       {MODE_ORDER.map((m) => (
         <Link
           key={m}

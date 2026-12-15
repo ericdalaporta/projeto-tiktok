@@ -54,6 +54,7 @@ import geradores
 import ias
 import library
 import registro
+import moda
 import simulacao
 import visao
 from common import error, json_body
@@ -80,6 +81,7 @@ ESTILOS = {
                  "and show it from a few angles."),
     "cinematico": ("Cinematográfico", "Cinematic product presentation: slow dolly or orbit moves, soft lifestyle lighting, "
                    "shallow depth of field, hero shots of the product."),
+    "moda": ("Moda", "Fashion clip: an adult person wearing the garment, smartphone footage (moda.py)."),
     # formatos de produção (o cliente escolhe; ver direcao.FORMATOS e docs/POV.md)
     "pov_unboxing": ("POV Unboxing", "First-person POV unboxing at home in Brazil: only the viewer's own hands and "
                      "forearms are visible; they open a package naturally, reveal the product, inspect its real details "
@@ -515,7 +517,7 @@ async def perguntar(v: dict, cookies: dict, opcao: dict, prompt: str, etapa: str
             if prov == simulacao.PROVEDOR:          # produção simulada sem modelo de texto gratuito disponível
                 texto = (simulacao.analise((v.get("fornecido") or {}).get("nome") or "", v.get("info") or "")
                          if etapa == "analise" else simulacao.roteiro(v["produto"].get("nome") or "",
-                                                                       ias.CENAS.get(v["duracao"], 3),
+                                                                       n_cenas(v),
                                                                        direcao.idioma(v)))
                 usd, informado = 0.0, False
             elif prov == "gemini":
@@ -959,7 +961,7 @@ def _bloco_fala(v: dict, n: int, por_cena: int, minimo: int, maximo: int) -> str
 
 def prompt_roteiro(v: dict, anterior: Optional[dict] = None, curto: Optional[int] = None,
                    problemas: Optional[list] = None) -> str:
-    n = ias.CENAS.get(v["duracao"], 3)
+    n = n_cenas(v)
     plano = ias.PLANO.get(v.get("modo") or config()["modo"], ias.PLANO["economico"])
     ia_max, clipe = min(plano["ia_max"], n), plano["clipe"]
     ia_extra = max(0, ia_max - 1)
@@ -1081,7 +1083,7 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
         raise ProviderError("A escrita do roteiro não está disponível agora.", 401)
     if not v["produto"].get("nome"):
         raise ProviderError("Informe o nome do produto.", 400)
-    n = ias.CENAS.get(v["duracao"], 3)
+    n = n_cenas(v)
     metas = metas_de_fala(v["duracao"], n) if com_narracao(v) else None
     minimo = metas[1] if metas else 0
     melhor: Optional[tuple[dict, list, list]] = None
@@ -1350,7 +1352,8 @@ REGRAS_VIDEO = ("Realistic smartphone footage, natural light, physically plausib
 
 
 # ── direção de cada clipe: um prompt por família de modelo ─────────────────────────────────
-ESTILO_CURTO = {"pov_casa": "first-person POV, the viewer's own hands hold and use the product",
+ESTILO_CURTO = {"moda": "fashion clip of an adult person wearing the garment, smartphone footage",
+                "pov_casa": "first-person POV, the viewer's own hands hold and use the product",
                 "ugc": "selfie-style Brazilian creator showing the product to the phone camera, casual and unscripted",
                 "maos": "hands-only close-up demonstration",
                 "unboxing": "unboxing at home, hands reveal and handle the product",
@@ -1400,6 +1403,8 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     """O pedido ao modelo de vídeo, no formato que cada família entende melhor, com a mesma direção criativa."""
     rot = v["roteiro"]
     estilo = rot.get("estilo") or "maos"
+    if formato_de(v) == "moda":                    # Moda: o pedido próprio (pessoa, peça intacta, tomada contínua)
+        return moda.prompt_video(v)
     ugc = estilo not in ("cinematico", "premium")
     padrao = {"movimento": cena.get("movimento") or ("Slow handheld push-in" if i == 0 else "Hands turn the product to show a detail"),
               "camera": cena.get("camera") if cena.get("camera") in CAMERAS else None, "correcao": cena.get("correcao")}
@@ -1531,6 +1536,15 @@ async def quadro_pov(v: dict, cena: dict, cookies: dict, opcao: dict) -> str:
     ia = _cenas_ia(v)
     i = next(k for k, c in enumerate(v["roteiro"]["cenas"]) if c is cena)
     primeira = bool(ia) and ia[0] == i
+    if formato_de(v) == "moda":                    # Moda: a peça, outra foto da peça e a pessoa AUTORIZADA (opcional)
+        refs, papeis = [v["produto_img"]], ["peca"]
+        if v.get("referencia_img") and _meu_arquivo(v["referencia_img"]):
+            refs.append(v["referencia_img"])
+            papeis.append("peca2")
+        if moda.pessoa_autorizada(v) and _meu_arquivo(v["pessoa_img"]):
+            refs.append(v["pessoa_img"])
+            papeis.append("pessoa")
+        return await _quadro_pago(v, cena, cookies, opcao, refs, moda.prompt_quadro(v, papeis), "moda")
     refs = [v["produto_img"]]
     if formato_de(v) == "pov_unboxing" and primeira and v.get("embalagem_img"):
         refs.append(v["embalagem_img"])
@@ -1545,7 +1559,12 @@ async def quadro_pov(v: dict, cena: dict, cookies: dict, opcao: dict) -> str:
     if extra:
         prompt = ("The last image is another real photo of the same product from a different angle: use it only to "
                   "keep the product identical. " + prompt)[:2000]
-    sig = _assina("pov", prompt, *refs)
+    return await _quadro_pago(v, cena, cookies, opcao, refs, prompt, "pov")
+
+
+async def _quadro_pago(v: dict, cena: dict, cookies: dict, opcao: dict, refs: list, prompt: str, tipo: str) -> str:
+    """Uma imagem de primeiro quadro paga (POV ou Moda): autorizada antes, lançada no razão, guardada pela assinatura."""
+    sig = _assina(tipo, prompt, *refs)
     if cena.get("imagem") and cena["imagem"].get("sig") == sig:
         return cena["imagem"]["url"]
     oid = f"{opcao['provider_id']}:{opcao['id']}"
@@ -1617,7 +1636,7 @@ async def quadro_da_cena(v: dict, cena: dict, cookies: dict, escolha: dict) -> s
             if not (cena.get("imagem") and cena["imagem"].get("sig") == sig):
                 cena["imagem"] = {"url": await ultimo_quadro(clipe["url"]), "sig": sig, "pov": True, "encadeado": True}
             return cena["imagem"]["url"]
-    if escolha.get("quadro_pov") and f in direcao.POV:
+    if escolha.get("quadro_pov") and f in direcao.POV | direcao.MODA:
         return await quadro_pov(v, cena, cookies, escolha["quadro_pov"])
     if f == "pov_unboxing" and v.get("embalagem_quadro") and ia and i == ia[0]:
         return v["embalagem_quadro"]                 # abrir a embalagem real (foto do cliente), sem imagem paga
@@ -1980,6 +1999,8 @@ async def tempos_da_narracao(v: dict) -> Optional[list]:
     narr = v.get("narracao") or {}
     guardado = narr.get("palavras") or {}
     texto = texto_narrado(v)
+    if str(narr.get("modelo") or "").startswith(simulacao.PROVEDOR + ":"):
+        return None          # narração simulada são bipes: não há fala para reconhecer (antes: ~60 s de Whisper à toa)
     if guardado.get("url") != narr.get("url") or guardado.get("texto") != _assina(texto):
         path = library.file_path(narr.get("url") or "")
         if not path or not visao.disponivel():
@@ -2659,6 +2680,15 @@ def _soltar(chave: str) -> None:
     creditos.liberar(chave)
     hospedagem.liberar(chave)
     _bonus_em_uso.pop(chave, None)
+
+
+def n_cenas(v: dict) -> int:
+    """Cenas do roteiro: as do plano de produção (gravadas no projeto) ou a tabela por duração (projetos antigos)."""
+    try:
+        n = int(v.get("n_cenas") or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return n if 1 <= n <= 8 else ias.CENAS.get(v["duracao"], 3)
 
 
 def _job(v: dict, **campos) -> None:

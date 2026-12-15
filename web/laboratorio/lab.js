@@ -199,10 +199,13 @@ function secModelos() {
         h("td", {}, Array.isArray(m.duracoes) ? m.duracoes.join(", ") + " s" : m.duracoes, h("div", { class: "mini" }, `máx. ${m.max_s} s por clipe`)),
         h("td", {}, etapas(m.estado), m.estado.pronto_para_producao ? h("span", { class: "etiqueta ok" }, "pronto") : ""),
         h("td", {}, m.planos.join(", ") || "—"),
-        h("td", {}, h("button", { class: "botao pequeno", disabled: !m.estado.testado.ok && !m.estado.aprovado.ok,
-          title: m.estado.testado.ok ? "" : "Só depois de um teste real (piloto)",
-          onclick: () => acao(() => api(`/api/lab/modelos/${m.id}/aprovar`, { method: "POST", body: { aprovado: !m.estado.aprovado.ok } }), "Salvo.") },
-          m.estado.aprovado.ok ? "Retirar aprovação" : "Aprovar"))))),
+        h("td", {}, (() => { const prova = (D.evidencia_piloto || {})[m.id] || [], ja = (D.aprovacoes || {})[m.id] || [];
+          return [ja.length ? h("div", { class: "mini" }, "aprovado em: " + ja.join(", ")) : "",
+            prova.length ? h("div", { class: "mini" }, "entregou no piloto: " + prova.join(", ")) : "",
+            h("button", { class: "botao pequeno", disabled: !prova.length && !ja.length,
+              title: prova.length ? "" : "Só depois de um anúncio real entregue no piloto, por modo",
+              onclick: () => acao(() => api(`/api/lab/modelos/${m.id}/aprovar`, { method: "POST", body: ja.length ? { aprovado: false } : { aprovado: true, modos: prova } }), "Salvo.") },
+              ja.length ? "Retirar aprovação" : "Aprovar nos modos testados")]; })()))))),
     h("p", { class: "mini" }, "Marca d'água: o fal não anuncia nestes endpoints (conferir no piloto). Latência: não medida (sem geração real). Fonte: tabela pública de cada modelo no fal."));
 }
 function cartaoAnuncio(a) {
@@ -371,10 +374,17 @@ function secPiloto() {
     const r = await fetch("/api/c/envio", { method: "POST", body: fd }); const d = await r.json().catch(() => ({}));
     if (r.ok) { foto = d.url; avisar("Foto enviada."); } else avisar((d.error && d.error.message) || "Falhou.");
   } });
+  let embalagem = "";
+  const arqEmb = h("input", { type: "file", accept: "image/*", onchange: async (ev) => {
+    const fd = new FormData(); fd.append("file", ev.target.files[0]);
+    const r = await fetch("/api/c/envio", { method: "POST", body: fd }); const d = await r.json().catch(() => ({}));
+    if (r.ok) { embalagem = d.url; avisar("Embalagem enviada."); } else avisar((d.error && d.error.message) || "Falhou.");
+  } });
+  const fase = h("select", { "aria-label": "Fase do piloto" }, h("option", { value: "1" }, "Fase 1 (720p)"), h("option", { value: "2" }, "Fase 2 (1080p nativo)"));
   const conf = h("input", { type: "text", placeholder: `digite ${e.teto_brl}`, "aria-label": "Confirmação do teto do piloto em reais" });
   const voz = h("select", { "aria-label": "Voz do piloto" }, p.vozes.map((v) => h("option", { value: v }, v)));
   const modo = h("select", { "aria-label": "Modo do piloto" }, p.modos.map((m) => h("option", { value: m }, (D.modos.find((x) => x.id === m) || {}).nome || m)));
-  return h("section", { id: "piloto" }, h("h2", {}, "Piloto pago (preparado e travado)", h("small", {}, `estimativa ${usd(e.total_usd)} + folga = ${usd(e.teto_usd)} ≈ R$ ${e.teto_brl}`)),
+  return h("section", { id: "piloto" }, h("h2", {}, "Piloto pago (preparado e travado)", h("small", {}, `esperado ${usd(e.esperado_usd)} ≈ R$ ${e.esperado_brl} · pior caso ${usd(e.total_usd)} + folga = ${usd(e.teto_usd)} ≈ R$ ${e.teto_brl} · ${e.anuncios} anúncios`)),
     h("div", { class: "colunas" },
       h("div", { class: "cartao" }, h("h3", {}, "Custo previsto"), tabela(["Item", "Modelo", "US$"], e.itens.map((i) => h("tr", {}, h("td", {}, i.tipo, h("div", { class: "mini" }, i.detalhe)),
         h("td", {}, i.modelo), h("td", { class: "n" }, usd(i.usd))))),
@@ -382,9 +392,10 @@ function secPiloto() {
       h("div", { class: "cartao" }, h("h3", {}, "Travas"), h("ul", { class: "travas" }, p.travas.map((t) => h("li", { class: t.ok ? "ok" : "nao" }, (t.ok ? "✓ " : "✗ ") + t.trava, t.detalhe ? h("div", { class: "mini" }, t.detalhe) : ""))),
         h("h3", {}, "Sequência"), h("ol", { class: "mini" }, p.sequencia.map((s) => h("li", {}, s))),
         h("h3", {}, "Perguntas que o piloto responde"), h("ul", { class: "mini" }, p.perguntas.map((s) => h("li", {}, s))))),
-    h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, arquivo, modo, voz, conf,
-      h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, modo: modo.value, voz: voz.value, confirmacao: conf.value } }), "Piloto iniciado.") },
-        p.liberado ? "Executar o piloto" : "Travado")));
+    h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, h("label", { class: "mini" }, "Foto do produto ", arquivo),
+      h("label", { class: "mini" }, "Embalagem (POV Unboxing) ", arqEmb), modo, fase, voz, conf,
+      h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, embalagem, modo: modo.value, fase: fase.value, voz: voz.value, confirmacao: conf.value } }), "Rodada iniciada.") },
+        p.liberado ? "Executar a rodada" : "Travado")));
 }
 
 carregar().catch((e) => { tela.replaceChildren(h("div", { class: "msg erro" }, e.message)); });

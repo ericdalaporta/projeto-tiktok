@@ -102,6 +102,7 @@ export function account(over: Partial<AccountResponse["conta"]> = {}): AccountRe
       ugc_review: { nome: "UGC Review", descricao: "", precisa_narracao: true, maos: "pov" },
       cinematico: { nome: "Cinematográfico", descricao: "", precisa_narracao: false, maos: "nenhuma" },
       demonstracao: { nome: "Demonstração", descricao: "", precisa_narracao: false, maos: "lateral" },
+      moda: { nome: "Moda", descricao: "", precisa_narracao: false, maos: "pessoa" },
     },
     idiomas: { "pt-BR": "Português (Brasil)", en: "English (US)", es: "Español (Latinoamérica)" },
     estilos_legenda: ESTILOS,

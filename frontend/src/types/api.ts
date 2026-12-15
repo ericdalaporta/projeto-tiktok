@@ -1,7 +1,12 @@
 // Formas das respostas da área do cliente (/api/c). O FastAPI é a autoridade: franquia, custos, modelo, voz,
 // estados e segurança são decididos lá; aqui só se mostra e se pede.
 
-export type ModeKey = "auto" | "pov_unboxing" | "pov_review" | "ugc_review" | "cinematico" | "demonstracao";
+export type ModeKey = "auto" | "pov_unboxing" | "pov_review" | "ugc_review" | "cinematico" | "demonstracao" | "moda";
+/** Variações de apresentação do modo Moda (uma pessoa adulta fictícia vestindo a peça). */
+export const FASHION_STYLES = ["espelho", "celular", "pose", "apresentacao", "lookbook", "demonstracao"] as const;
+export type FashionStyle = (typeof FASHION_STYLES)[number];
+export type FashionWearer = "mulher" | "homem";
+export const FASHION_TEXT_MAX = 90;
 export type VideoLanguage = "pt-BR" | "en" | "es";
 export const CAPTION_STYLES = [
   "padrao", "dinamica", "minima", "contraste", "destaque", "palavra", "karaoke", "revelar",
@@ -43,7 +48,7 @@ export interface ModeInfo {
   nome: string;
   descricao: string;
   precisa_narracao: boolean;
-  maos: "nenhuma" | "pov" | "lateral" | "automatico";
+  maos: "nenhuma" | "pov" | "lateral" | "automatico" | "pessoa";
 }
 
 export interface AccountResponse {
@@ -88,6 +93,12 @@ export interface CreateOptions {
   preco?: string;
   caracteristicas?: string;
   info?: string;
+  /** só no modo Moda */
+  estilo_moda?: FashionStyle;
+  pessoa_moda?: FashionWearer;
+  texto_tela?: string;
+  pessoa?: string;
+  autorizacao_pessoa?: boolean;
 }
 
 export interface CreateSummary {
@@ -121,6 +132,8 @@ export interface Ad {
   criado: number | null;
   estado: AdState;
   etapas: AdStep[];
+  /** na fila de produção (ainda sem vaga): posição; null quando já está produzindo */
+  fila?: { posicao: number } | null;
   erro: string;
   foto: string | null;
   video: string | null;
@@ -175,6 +188,9 @@ export interface DuplicateDraft {
   nome: string;
   preco: string;
   info: string;
+  estilo_moda?: FashionStyle | "";
+  pessoa_moda?: FashionWearer | "";
+  texto_tela?: string;
 }
 
 export interface Preferences {

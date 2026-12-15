@@ -1,6 +1,6 @@
 # Mídia de exemplo dos modos de criação
 
-Os cartões dos seis modos (Criar vídeo → etapa 1, e a Visão geral) mostram um vídeo curto **de banco de imagens**,
+Os cartões dos sete modos (Criar vídeo → etapa 1, e a Visão geral) mostram um vídeo curto **de banco de imagens**,
 com o selo **"Exemplo ilustrativo"** sempre visível. **Nenhum deles foi feito pelo produto** e nenhum é apresentado
 como resultado do produto. Servem só para mostrar o *tipo* de cena de cada modo até o piloto real produzir exemplos
 próprios (com produto e autorização de uso).
@@ -10,7 +10,8 @@ próprios (com produto e autorização de uso).
 Todos vêm do **Mixkit** (Envato), sob a **Mixkit Free License** (stock video): uso comercial e não comercial
 permitido, sem atribuição obrigatória; não é permitido redistribuir os arquivos soltos como banco de imagens nem
 usá-los em marca registrada. Itens marcados no Mixkit como **Restricted License** foram descartados (46336, 45160 e
-20766 estavam entre os candidatos e saíram por isso).
+20766 estavam entre os candidatos e saíram por isso; na Moda, o 49382 — mulher posando diante do espelho — também
+saiu por ser Restricted License).
 
 | Modo | Arquivo | Item Mixkit | Página |
 |---|---|---|---|
@@ -20,6 +21,7 @@ usá-los em marca registrada. Itens marcados no Mixkit como **Restricted License
 | UGC Review | `ugc_review.mp4` | 39909 — mulher pegando um pote pequeno de maquiagem | https://mixkit.co/free-stock-video/woman-taking-a-small-jar-with-makeup-39909/ |
 | Demonstração | `demonstracao.mp4` | 99899 — rapaz coloca fones de ouvido | https://mixkit.co/free-stock-video/a-young-man-fits-his-sleek-modern-headphones-and-starts-99899/ |
 | Cinematográfico | `cinematico.mp4` | 44070 — relógio elegante em close | https://mixkit.co/free-stock-video/close-up-view-of-a-elegant-watch-44070/ |
+| Moda | `moda.mp4` | 805 — mulher mostrando um vestido curto estampado num provador (conferido em 2026-12-15, Missão 7) | https://mixkit.co/free-stock-video/woman-modeling-a-short-black-dress-805/ |
 
 Licença: https://mixkit.co/license/#videoFree
 
@@ -27,6 +29,9 @@ Licença: https://mixkit.co/license/#videoFree
 
 - recorte central para 9:16 e redução para 360×640, 30 qps;
 - corte de 4,5 a 5 s; **sem áudio**; H.264 com `+faststart` (75–190 KB por vídeo);
+- Moda: do segundo 1 ao 6 do original 1280×720, recorte central 9:16 (150 KB, pôster 25 KB). O vídeo mostra uma
+  pessoa real de banco de imagens, **não** a pessoa fictícia que a Moda cria; o selo "Exemplo ilustrativo" e a nota
+  da galeria continuam valendo;
 - pôster JPG do primeiro segundo (9–18 KB), mostrado antes de o vídeo carregar.
 
 Nenhum logotipo de terceiros foi acrescentado e nenhuma demonstração de concorrente foi baixada.

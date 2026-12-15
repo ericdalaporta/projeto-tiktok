@@ -305,6 +305,8 @@ FORMATOS = {  # chave: (nome, explicação para o cliente) — os seis modos de 
                                  "câmera, sem rosto."),
     "cinematico": ("Cinematográfico", "Luz de estúdio, câmera lenta e controlada, planos macro. Sem mãos."),
     "demonstracao": ("Demonstração", "Mãos mostram, passo a passo, só as funções que você informou."),
+    "moda": ("Moda", "Uma pessoa adulta fictícia vestindo a sua peça: no espelho, gravando com o celular ou posando. "
+                     "Sem fala, com texto na tela se você quiser."),
 }
 LEGADO_FORMATO = {"pov_demonstracao": "pov_review", "vitrine": "cinematico"}   # nomes de antes, aceitos e convertidos
 POV = {"pov_unboxing", "pov_review", "ugc_review"}   # as mãos de quem filma entram de propósito (primeira pessoa)
@@ -313,7 +315,8 @@ MAOS_ENTRAM = POV | {"demonstracao"}                 # sem mão na foto, as mão
 PRECISA_NARRACAO = {"ugc_review"}                    # UGC sem fala não é UGC: recusado em vez de ignorado
 # o estilo do roteiro de cada modo (os estilos antigos do estúdio continuam valendo para roteiros antigos)
 ESTILO_DO_FORMATO = {"pov_unboxing": "pov_unboxing", "pov_review": "pov_review", "ugc_review": "ugc_review",
-                     "cinematico": "premium", "demonstracao": "demo"}
+                     "cinematico": "premium", "demonstracao": "demo", "moda": "moda"}
+MODA = {"moda"}                                      # pessoa fictícia vestindo a peça; sem narração (moda.py)
 FORMATO_DO_ESTILO = {**{e: f for f, e in ESTILO_DO_FORMATO.items()}, "pov_demo": "pov_review", "vitrine": "cinematico"}
 
 
@@ -449,6 +452,9 @@ def limitacoes(formato: str, produto: dict, risco: dict, embalagem: bool, quadro
         out.append("Sem foto da embalagem: usamos uma caixa simples e lisa, sem marca, não a embalagem oficial.")
     if formato in SEM_MAOS_FORMATO and ap == "na_mao":
         out.append("A mão da foto fica parada; só a câmera se move.")
+    if formato == "moda":
+        out.append("Moda: a pessoa do vídeo é fictícia (ou a da foto autorizada) e muda de um vídeo para outro. O "
+                   "vídeo mostra o caimento de forma ilustrativa: não serve como prova de tamanho ou medida.")
     if formato == "demonstracao" and not (produto.get("caracteristicas") or []):
         out.append("Sem funções informadas: mostramos o produto de perto, sem demonstrar funções.")
     return out

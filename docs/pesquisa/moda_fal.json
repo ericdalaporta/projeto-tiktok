@@ -1,0 +1,784 @@
+{
+ "conferido_em": "2026-12-15",
+ "fonte": "API pública de modelos do fal e página pública de cada modelo (sem chave, sem geração)",
+ "modelos": {
+  "fal-ai/fashn/tryon/v1.6": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "FASHN Virtual Try-On V1.6",
+   "descricao": "FASHN v1.6 delivers precise virtual try-on capabilities, accurately rendering garment details like text and patterns at 864x1296 resolution from both on-model and flat-lay photo references.",
+   "campos": {
+    "moderation_level": {
+     "enum": [
+      "none",
+      "permissive",
+      "conservative"
+     ],
+     "default": "permissive",
+     "type": "string"
+    },
+    "mode": {
+     "enum": [
+      "performance",
+      "balanced",
+      "quality"
+     ],
+     "default": "balanced",
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "output_format": {
+     "enum": [
+      "png",
+      "jpeg"
+     ],
+     "default": "png",
+     "type": "string"
+    },
+    "num_samples": {
+     "default": 1,
+     "minimum": 1,
+     "maximum": 4,
+     "type": "integer"
+    },
+    "segmentation_free": {
+     "default": true,
+     "type": "boolean"
+    },
+    "garment_photo_type": {
+     "enum": [
+      "auto",
+      "model",
+      "flat-lay"
+     ],
+     "default": "auto",
+     "type": "string"
+    },
+    "garment_image": {
+     "type": "string"
+    },
+    "category": {
+     "enum": [
+      "tops",
+      "bottoms",
+      "one-pieces",
+      "auto"
+     ],
+     "default": "auto",
+     "type": "string"
+    },
+    "model_image": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "model_image",
+    "garment_image"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "generations",
+    "preco_usd": "0.075"
+   }
+  },
+  "fal-ai/fashn/tryon/v1.5": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "FASHN Virtual Try-On V1.5",
+   "descricao": "FASHN v1.5 delivers precise virtual try-on capabilities, accurately rendering garment details like text and patterns at 576x864 resolution from both on-model and flat-lay photo references.",
+   "campos": {
+    "moderation_level": {
+     "enum": [
+      "none",
+      "permissive",
+      "conservative"
+     ],
+     "default": "permissive",
+     "type": "string"
+    },
+    "mode": {
+     "enum": [
+      "performance",
+      "balanced",
+      "quality"
+     ],
+     "default": "balanced",
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "output_format": {
+     "enum": [
+      "png",
+      "jpeg"
+     ],
+     "default": "png",
+     "type": "string"
+    },
+    "num_samples": {
+     "default": 1,
+     "minimum": 1,
+     "maximum": 4,
+     "type": "integer"
+    },
+    "segmentation_free": {
+     "default": true,
+     "type": "boolean"
+    },
+    "garment_photo_type": {
+     "enum": [
+      "auto",
+      "model",
+      "flat-lay"
+     ],
+     "default": "auto",
+     "type": "string"
+    },
+    "garment_image": {
+     "type": "string"
+    },
+    "category": {
+     "enum": [
+      "tops",
+      "bottoms",
+      "one-pieces",
+      "auto"
+     ],
+     "default": "auto",
+     "type": "string"
+    },
+    "model_image": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "model_image",
+    "garment_image"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "generations",
+    "preco_usd": "0.075"
+   }
+  },
+  "google/virtual-try-on": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Google Virtual Try On",
+   "descricao": "Generate realistic virtual try-on images from a person image and a clothing product image.",
+   "campos": {
+    "person_image_url": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "person_image_url",
+    "product_image_url"
+   ],
+   "preco_publicado": "Your request will cost $0.075 per generated image.",
+   "cobranca": {
+    "unidade": "images",
+    "preco_usd": "0.075"
+   }
+  },
+  "bria/fibo-edit-1.5/virtual-try-on": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Bria Virtual Try-On (FIBO-Edit-1.5)",
+   "descricao": "Bria Virtual Try-On edits a person photo to show the subject wearing garments or accessories from one to three reference images, guided by optional text instructions. Built on FIBO-Edit-1.5, it supports multi-garment changes and preserves the source aspect ratio by default.",
+   "campos": {
+    "aspect_ratio": {
+     "enum": [
+      "1:1",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "9:16",
+      "16:9"
+     ],
+     "type": "string"
+    },
+    "person_image_url": {
+     "type": "string"
+    },
+    "seed": {
+     "default": 5555,
+     "type": "integer"
+    }
+   },
+   "obrigatorios": [
+    "person_image_url",
+    "garment_image_urls"
+   ],
+   "preco_publicado": "Billing is calculated per generated image at $0.04, regardless of resolution. For example, 10 images cost $0.40.",
+   "cobranca": {
+    "unidade": "images",
+    "preco_usd": "0.04"
+   }
+  },
+  "fal-ai/flux-pro/v1/vto": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "FLUX Virtual Try-On ",
+   "descricao": "Generate virtual try-on results from a person image plus one or more garment references.",
+   "campos": {
+    "human_image_url": {
+     "type": "string"
+    },
+    "output_format": {
+     "enum": [
+      "jpeg",
+      "png"
+     ],
+     "default": "jpeg",
+     "type": "string"
+    },
+    "garment_image_url": {
+     "type": "string"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "human_image_url",
+    "garment_image_url"
+   ],
+   "preco_publicado": "Billing is calculated at $0.0375 for the first input megapixel, plus $0.005 per additional input megapixel and $0.005 per output megapixel. Each input image and the output are rounded up to whole megapixels separately. For example, two 1024 × 1024 inputs and one 1024 × 1024 output cost $0.0475.",
+   "cobranca": {
+    "unidade": "processed megapixels",
+    "preco_usd": "0.005"
+   }
+  },
+  "fal-ai/image-apps-v2/virtual-try-on": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Virtual Try-on",
+   "descricao": "Try on clothes virtually by combining person and clothing images.",
+   "campos": {
+    "person_image_url": {
+     "type": "string"
+    },
+    "aspect_ratio": {}
+   },
+   "obrigatorios": [
+    "person_image_url",
+    "clothing_image_url"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "images",
+    "preco_usd": "0.04"
+   }
+  },
+  "fal-ai/flux-2-lora-gallery/virtual-tryon": {
+   "grupo": "tryon",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Flux 2 Lora Gallery",
+   "descricao": "Virtual clothing try-on (2 images: person + garment)",
+   "campos": {
+    "image_urls": {
+     "type": "array"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "output_format": {
+     "enum": [
+      "png",
+      "jpeg",
+      "webp"
+     ],
+     "default": "png",
+     "type": "string"
+    },
+    "image_size": {
+     "enum": [
+      "square_hd",
+      "square",
+      "portrait_4_3",
+      "portrait_16_9",
+      "landscape_4_3",
+      "landscape_16_9"
+     ],
+     "type": "string"
+    },
+    "prompt": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "image_urls",
+    "prompt"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "processed megapixels",
+    "preco_usd": "0.021"
+   }
+  },
+  "fal-ai/kling/v1-5/kolors-virtual-try-on": {
+   "grupo": "tryon",
+   "estado": "deprecated",
+   "licenca": "commercial",
+   "nome": "Kling Kolors Virtual TryOn v1.5",
+   "descricao": "Kling Kolors Virtual TryOn v1.5 is a high quality image based Try-On endpoint which can be used for commercial try on.",
+   "campos": {
+    "human_image_url": {
+     "type": "string"
+    },
+    "garment_image_url": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "human_image_url",
+    "garment_image_url"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "generations",
+    "preco_usd": "0.07"
+   }
+  },
+  "fal-ai/flux-2/flash/edit": {
+   "grupo": "quadro",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "FLUX 2 Flash Edit",
+   "descricao": "Image-to-image editing with FLUX.2 [dev] from Black Forest Labs. Precise modifications using natural language descriptions and hex color control—in a flash.",
+   "campos": {
+    "seed": {
+     "type": "integer"
+    },
+    "enable_prompt_expansion": {
+     "default": false,
+     "type": "boolean"
+    },
+    "output_format": {
+     "enum": [
+      "jpeg",
+      "png",
+      "webp"
+     ],
+     "default": "png",
+     "type": "string"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "image_size": {
+     "default": "square_hd",
+     "enum": [
+      "square_hd",
+      "square",
+      "portrait_4_3",
+      "portrait_16_9",
+      "landscape_4_3",
+      "landscape_16_9"
+     ],
+     "type": "string"
+    },
+    "image_urls": {
+     "type": "array"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "image_urls"
+   ],
+   "preco_publicado": "Requests cost $0.005 per megapixel of input and output. Input images will be resized to 1MP. For example, a 1024x1024 generation with 512*512 size image input will cost $0.010 (1 MP input + 1 MP output, each costing $0.005).",
+   "cobranca": {
+    "unidade": "processed megapixels",
+    "preco_usd": "0.005"
+   }
+  },
+  "bytedance/seedream/v5/flash/edit": {
+   "grupo": "quadro",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Seedream",
+   "descricao": "Seedream 5.0 Flash is a fast image generation and editing model, built for workflows where speed and budget matter.",
+   "campos": {
+    "prompt": {
+     "type": "string"
+    },
+    "image_urls": {
+     "type": "array"
+    },
+    "output_format": {
+     "enum": [
+      "jpeg",
+      "png"
+     ],
+     "default": "jpeg",
+     "type": "string"
+    },
+    "image_size": {
+     "default": "auto_2K",
+     "enum": [
+      "square_hd",
+      "square",
+      "portrait_4_3",
+      "portrait_16_9",
+      "landscape_4_3",
+      "landscape_16_9",
+      "auto_1K",
+      "auto_1.5K",
+      "auto_2K"
+     ],
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "image_urls"
+   ],
+   "preco_publicado": "",
+   "cobranca": {
+    "unidade": "images",
+    "preco_usd": "0.027"
+   }
+  },
+  "fal-ai/nano-banana/edit": {
+   "grupo": "quadro",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Nano Banana",
+   "descricao": "Google's famous original image generation and editing model",
+   "campos": {
+    "prompt": {
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "image_urls": {
+     "type": "array"
+    },
+    "aspect_ratio": {
+     "default": "auto",
+     "enum": [
+      "auto",
+      "21:9",
+      "16:9",
+      "3:2",
+      "4:3",
+      "5:4",
+      "1:1",
+      "4:5",
+      "3:4",
+      "2:3",
+      "9:16"
+     ],
+     "type": "string"
+    },
+    "output_format": {
+     "enum": [
+      "jpeg",
+      "png",
+      "webp"
+     ],
+     "default": "png",
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "image_urls"
+   ],
+   "preco_publicado": "Each image costs $0.0398. For $1.00, you can generate 25 images.",
+   "cobranca": {
+    "unidade": "images",
+    "preco_usd": "0.0398"
+   }
+  },
+  "fal-ai/flux-2/flash": {
+   "grupo": "quadro",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "FLUX 2 Flash",
+   "descricao": "Text-to-image generation with FLUX.2 [dev] from Black Forest Labs. Enhanced realism, crisper text generation, and native editing capabilities— in a flash.",
+   "campos": {
+    "seed": {
+     "type": "integer"
+    },
+    "enable_prompt_expansion": {
+     "default": false,
+     "type": "boolean"
+    },
+    "output_format": {
+     "enum": [
+      "jpeg",
+      "png",
+      "webp"
+     ],
+     "default": "png",
+     "type": "string"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "image_size": {
+     "default": "landscape_4_3",
+     "enum": [
+      "square_hd",
+      "square",
+      "portrait_4_3",
+      "portrait_16_9",
+      "landscape_4_3",
+      "landscape_16_9"
+     ],
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "prompt"
+   ],
+   "preco_publicado": "Requests cost $0.012 per megapixel of input and output. Input images will be resized to 1MP. For example, a 1024x1024 generation with 512*512 size image input will cost $0.024 (1 MP input + 1 MP output, each costing $0.012).",
+   "cobranca": {
+    "unidade": "megapixels",
+    "preco_usd": "0.005"
+   }
+  },
+  "fal-ai/longcat-video/distilled/image-to-video/720p": {
+   "grupo": "video",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "LongCat Video Distilled",
+   "descricao": "Generate long videos in 720p/30fps from images using LongCat Video Distilled",
+   "campos": {
+    "image_url": {
+     "type": "string"
+    },
+    "fps": {
+     "default": 30,
+     "minimum": 1,
+     "maximum": 60,
+     "type": "integer"
+    },
+    "num_frames": {
+     "default": 162,
+     "minimum": 17,
+     "maximum": 961,
+     "type": "integer"
+    },
+    "prompt": {
+     "default": "First-person view from the cockpit of a Formula 1 car. The driver's gloved hands firmly grip the intricate, carbon-fiber steering wheel adorned with numerous colorful buttons and a vibrant digital display showing race data. Beyond the windshield, a sun-drenched racetrack stretches ahead, lined with cheering spectators in the grandstands. Several rival cars are visible in the distance, creating a dynamic sense of competition. The sky above is a clear, brilliant blue, reflecting the exhilarating atmosphere of a high-speed race. high resolution 4k",
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "enable_prompt_expansion": {
+     "default": false,
+     "type": "boolean"
+    }
+   },
+   "obrigatorios": [
+    "image_url"
+   ],
+   "preco_publicado": "Your request will cost $0.01 per generated second of video. Generated seconds are calculated at 30 frames per second.",
+   "cobranca": {
+    "unidade": "seconds",
+    "preco_usd": "0.01"
+   }
+  },
+  "tbc/mischief-1/image-to-video": {
+   "grupo": "video",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "Mischief 1",
+   "descricao": "TBC mischief 1 is the world's first neuron-derived video model. Generate videos 5x faster at a fraction of the cost, so you can explore more ideas, experiment freely, and make more mischief.",
+   "campos": {
+    "image_url": {
+     "type": "string"
+    },
+    "resolution": {
+     "enum": [
+      "480p",
+      "720p"
+     ],
+     "default": "720p",
+     "type": "string"
+    },
+    "duration": {
+     "enum": [
+      3,
+      5
+     ],
+     "default": 5,
+     "type": "integer"
+    },
+    "seed": {
+     "minimum": 0,
+     "maximum": 2147483647,
+     "type": "integer"
+    },
+    "prompt": {
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "image_url"
+   ],
+   "preco_publicado": "Billing is calculated per second of video generated. For 480p, the cost is $0.005 per second; for 720p, $0.01 per second. A 5-second video costs $0.025 at 480p or $0.05 at 720p.",
+   "cobranca": {
+    "unidade": "seconds",
+    "preco_usd": "0.005"
+   }
+  },
+  "minimax/h3-max/reference-to-video": {
+   "grupo": "video",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "H3 Max Reference to Video",
+   "descricao": "fal's H3 Max is a post-trained variant of MiniMax H3, tuned for stronger prompt adherence and better aesthetics while co-optimized with our custom inference stack for higher throughput with no compromises on output quality",
+   "campos": {
+    "reference_image_urls": {
+     "type": "array"
+    },
+    "duration": {
+     "default": 5,
+     "minimum": 0.92,
+     "maximum": 15,
+     "type": "number"
+    },
+    "resolution": {
+     "enum": [
+      "480P",
+      "768P",
+      "1080P"
+     ],
+     "default": "768P",
+     "type": "string"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "image_url": {
+     "type": "string"
+    },
+    "end_image_url": {
+     "type": "string"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "adaptive",
+      "21:9",
+      "16:9",
+      "4:3",
+      "1:1",
+      "3:4",
+      "9:16"
+     ],
+     "default": "adaptive",
+     "type": "string"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "prompt_expansion_mode"
+   ],
+   "preco_publicado": "$141",
+   "cobranca": {
+    "unidade": "seconds",
+    "preco_usd": "0.05"
+   }
+  },
+  "fal-ai/ltx-2.3/image-to-video/fast": {
+   "grupo": "video",
+   "estado": "active",
+   "licenca": "commercial",
+   "nome": "LTX 2.3 Video Fast",
+   "descricao": "LTX-2.3 is a high-quality, fast AI video model available in Pro and Fast variants for text-to-video, image-to-video, and audio-to-video.",
+   "campos": {
+    "duration": {
+     "enum": [
+      6,
+      8,
+      10,
+      12,
+      14,
+      16,
+      18,
+      20
+     ],
+     "default": 6,
+     "type": "integer"
+    },
+    "prompt": {
+     "type": "string"
+    },
+    "generate_audio": {
+     "default": true,
+     "type": "boolean"
+    },
+    "aspect_ratio": {
+     "enum": [
+      "auto",
+      "16:9",
+      "9:16"
+     ],
+     "default": "auto",
+     "type": "string"
+    },
+    "end_image_url": {
+     "type": "string"
+    },
+    "resolution": {
+     "enum": [
+      "1080p",
+      "1440p",
+      "2160p"
+     ],
+     "default": "1080p",
+     "type": "string"
+    },
+    "image_url": {
+     "type": "string"
+    },
+    "fps": {
+     "enum": [
+      24,
+      25,
+      48,
+      50
+     ],
+     "default": 25,
+     "type": "integer"
+    }
+   },
+   "obrigatorios": [
+    "prompt",
+    "image_url"
+   ],
+   "preco_publicado": "Your request will cost $0.06 per second for 1080p, $0.12 per second for 1440p or $0.24 per second for 2160p.",
+   "cobranca": {
+    "unidade": "seconds",
+    "preco_usd": "0.06"
+   }
+  }
+ }
+}

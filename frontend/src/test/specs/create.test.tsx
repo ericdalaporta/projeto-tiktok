@@ -85,13 +85,13 @@ describe("criar vídeo", () => {
     const user = userEvent.setup();
     const { router } = page();
 
-    // 1. produto e modo: seis modos, nenhum marcado; sem foto e sem modo não continua
+    // 1. produto e modo: sete modos, nenhum marcado; sem foto e sem modo não continua
     const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
     const radios = within(group).getAllByRole("radio");
-    expect(radios).toHaveLength(6);
+    expect(radios).toHaveLength(7);
     expect(radios.every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
     expect(screen.getByTestId("next")).toBeDisabled();
-    expect(screen.getAllByText("Exemplo ilustrativo").length).toBe(6);  // exemplos rotulados, não "resultados"
+    expect(screen.getAllByText("Exemplo ilustrativo").length).toBe(7);  // exemplos rotulados, não "resultados"
     await upload(user, "upload-photo", "/files/produto.png");
     expect(screen.getByTestId("next")).toBeDisabled();                     // ainda falta o modo
     await user.click(within(group).getByRole("radio", { name: /POV Unboxing/ }));
@@ -158,6 +158,70 @@ describe("criar vídeo", () => {
     for (const k of ["recorte", "ambiente", "audio", "resolucao", "proporcao", "modelo"]) expect(sent).not.toHaveProperty(k);
     expect(String(sent.chave)).toMatch(/^criar-/);
     expect(localStorage.getItem("cenara.rascunho")).toBeNull();           // rascunho some depois de criar
+  });
+
+  it("Moda: sem voz, estilo de apresentação, texto na tela e foto de pessoa só com autorização", async () => {
+    const calls = mockApi({
+      ...base,
+      "POST /anuncios/resumo": (b: unknown) => summary(b as Record<string, unknown>),
+      "POST /anuncios": () => ad({ id: "novo", estado: "produzindo" }),
+    });
+    const user = userEvent.setup();
+    const { router } = page();
+    await upload(user, "upload-photo", "/files/vestido.png");
+    const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
+    await user.click(within(group).getByRole("radio", { name: /Moda/ }));
+    expect(screen.queryByTestId("upload-packaging")).toBeNull();
+    expect(screen.getByText(/Foto da peça inteira/)).toBeInTheDocument();
+    await user.click(screen.getByTestId("next"));
+
+    // personalização: nada de voz; estilos de apresentação; quem veste
+    expect(await screen.findByTestId("fashion-options")).toBeInTheDocument();
+    expect(screen.queryByTestId("toggle-narration")).toBeNull();
+    expect(screen.queryByTestId("voice-library")).toBeNull();
+    expect(screen.getByTestId("fashion-note")).toHaveTextContent("caimento é ilustrativo");
+    const styles = screen.getByRole("radiogroup", { name: "Estilo" });
+    expect(within(styles).getAllByRole("radio")).toHaveLength(6);
+    await user.click(within(styles).getByRole("radio", { name: /Lookbook/ }));
+    await user.click(screen.getByRole("radio", { name: "Homem" }));
+    expect(screen.queryByRole("radiogroup", { name: "Estilo das legendas" })).toBeNull(); // sem texto, sem legenda
+    await user.type(screen.getByTestId("fashion-text"), "Camisa de linho");
+    expect(screen.getByRole("radiogroup", { name: "Estilo das legendas" })).toBeInTheDocument();
+    expect(screen.getByTestId("next")).toBeEnabled();
+
+    // foto de uma pessoa: bloqueia até a autorização ser marcada; "quem veste" some (a pessoa é a da foto)
+    await upload(user, "upload-person", "/files/pessoa.png");
+    expect(screen.queryByRole("radio", { name: "Homem" })).toBeNull();
+    expect(screen.getByTestId("next")).toBeDisabled();
+    expect(screen.getAllByText(/Confirme a autorização/).length).toBeGreaterThan(0);
+    await user.click(screen.getByTestId("person-authorization"));
+    expect(screen.getByTestId("next")).toBeEnabled();
+    await user.click(screen.getByTestId("next"));
+
+    const sum = await screen.findByTestId("summary");
+    expect(within(sum).getByText("Moda")).toBeInTheDocument();
+    expect(within(sum).getByText("Lookbook")).toBeInTheDocument();
+    expect(within(sum).getByText("Da foto, com autorização")).toBeInTheDocument();
+    expect(within(sum).getByText("Sem narração (modo Moda)")).toBeInTheDocument();
+    expect(within(sum).getByText("Camisa de linho")).toBeInTheDocument();
+    expect(sum).not.toHaveTextContent(/modelo|R\$|US\$|custo|crédito|720p/i);
+    const btn = await screen.findByTestId("create-submit");
+    await waitFor(() => expect(btn).toBeEnabled());
+    await user.click(btn);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/anuncio/novo"));
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/anuncios")!.body as Record<string, unknown>;
+    expect(sent).toMatchObject({
+      foto: "/files/vestido.png",
+      formato: "moda",
+      narracao: false,
+      legendas: true,
+      estilo_moda: "lookbook",
+      texto_tela: "Camisa de linho",
+      pessoa: "/files/pessoa.png",
+      autorizacao_pessoa: true,
+    });
+    expect(sent).not.toHaveProperty("voz");
+    expect(sent).not.toHaveProperty("pessoa_moda");
   });
 
   it("o rascunho sobrevive a recarregar a página, na mesma etapa", async () => {

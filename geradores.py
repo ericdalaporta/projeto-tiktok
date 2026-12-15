@@ -250,8 +250,14 @@ async def _magichour_espera(cab: dict, job: dict, parar: Callable[[], bool]) -> 
 def pedido_runware(o: dict, prompt: str, imagem: str, segundos: int) -> dict:
     """videoInference com quadro inicial: sem width/height (o esquema proíbe dimensões junto de inputs.frameImages; a
     proporção vem da imagem, que já é vertical 9:16)."""
-    return {"taskType": "videoInference", "model": o["id"], "positivePrompt": prompt, "duration": int(segundos),
-            "resolution": "480p", "inputs": {"frameImages": [imagem]}, "outputFormat": "MP4"}
+    par = o.get("parametros") or {}
+    pedido = {"taskType": "videoInference", "model": o["id"], "positivePrompt": prompt, "duration": int(segundos),
+              # a resolução do REGISTRO do modelo (720p/1080p nativos dos planos); antes era sempre 480p, e um modelo
+              # 1080p da Runware seria pedido em 480p sem ninguém notar. Sem registro (modo gratuito antigo): 480p.
+              "resolution": par.get("resolution") or "480p", "inputs": {"frameImages": [imagem]}, "outputFormat": "MP4"}
+    if isinstance(par.get("settings"), dict):
+        pedido["settings"] = dict(par["settings"])
+    return pedido
 
 
 async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str, segundos: float,
@@ -267,8 +273,13 @@ async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str
     cobrado = ias.segundos_cobrados(o, segundos)
     if pid == "fal":
         entrada, cobrado = ias.pedido_video(o["esquema"], prompt, "" if tarefa else data_url(imagem), segundos, negativo)
-        # parâmetros fixos do registro (ex.: resolução de 480p), só os que o esquema do modelo aceita
-        entrada.update({k: x for k, x in (o.get("parametros") or {}).items() if k in o["esquema"]["campos"]})
+        # parâmetros fixos do registro (ex.: resolução), só os que o esquema do modelo aceita. A resolução é a
+        # promessa do plano: se o esquema não aceitar mais o campo, o pedido é recusado (nunca cai no padrão do
+        # modelo, que pode ser menor) — falha fechada antes do envio, sem custo.
+        par = o.get("parametros") or {}
+        if "resolution" in par and "resolution" not in o["esquema"]["campos"]:
+            raise ProviderError("O modelo não aceita mais a resolução pedida; nada foi enviado.", 409)
+        entrada.update({k: x for k, x in par.items() if k in o["esquema"]["campos"]})
         url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar, tarefa, ao_enviar))
         return Output(url=url, content_type=tipo or "video/mp4"), cobrado, cobrado * o["usd"], ""
     if pid == "wavespeed":

@@ -172,7 +172,8 @@ class Fluxo(Base):
         self.assertEqual(a["id"], b["id"])
         self.assertEqual(len(financeiro.painel()["pedidos"]), 1)
         # o Essencial (720p) não prepara quadro POV: não cabe na meta de custo (o piloto mede se compensa)
-        self.assertEqual([e["texto"] for e in a["etapas"]], [t for k, t in comercial.ETAPAS if k != "quadros"])
+        self.assertEqual([e["texto"] for e in a["etapas"]],
+                         [t for k, t in comercial.ETAPAS if k not in ("quadros", "quadro_moda")])
         pronto = self.esperar(a["id"])
         self.assertEqual(pronto["estado"], "pronto", pronto)
         self.assertTrue(pronto["video"].startswith("/files/"))
@@ -364,12 +365,21 @@ class Piloto(Base):
             self.assertGreaterEqual(registro.cobertura(mid, por_cena) * planos.cenas(p), 10 - 0.05, mid)
         e = piloto.estimativa()
         tipos = [i["tipo"] for i in e["itens"]]
+        # Missão 7: cada modelo × modo, mais o anúncio B (com o quadro POV) de cada modo POV, mais a fase 1080p
         self.assertEqual(tipos.count("anúncio"), len(piloto.MODELOS) * len(piloto.MODOS))
+        self.assertEqual(tipos.count("anúncio com quadro POV"), len(piloto.POV_COM_QUADRO))
+        self.assertEqual(tipos.count("anúncio 1080p"), len(piloto.CANDIDATOS_1080P))
         self.assertEqual(tipos.count("prévia de voz"), len(piloto.VOZES))
-        self.assertEqual(tipos.count("clipe 1080p"), len(piloto.CANDIDATOS_1080P))
+        self.assertEqual(e["anuncios"], len(piloto.MODELOS) * len(piloto.MODOS) + len(piloto.POV_COM_QUADRO)
+                         + len(piloto.CANDIDATOS_1080P))
         self.assertEqual({i["fase"] for i in e["itens"]}, {1, 2})
-        self.assertTrue(e["cabe_no_alvo"])
-        self.assertLessEqual(float(e["teto_usd"]), float(piloto.ALVO_USD))
+        # o teto agora inclui o vídeo dos anúncios B e uma refação por anúncio: honesto, mesmo passando do alvo antigo
+        self.assertEqual(e["cabe_no_alvo"], float(e["teto_usd"]) <= float(piloto.ALVO_USD))
+        self.assertTrue(e["cabe_na_faixa"])
+        self.assertLessEqual(float(e["teto_brl"]), float(e["faixa_autorizavel_brl"][1]))
+        self.assertLess(float(e["esperado_usd"]), float(e["teto_usd"]))
+        soma = sum(float(i["usd"]) for i in e["itens"])
+        self.assertAlmostEqual(soma, float(e["total_usd"]), places=3)
         self.assertEqual(e["deposito_minimo_usd"], "10")
         self.assertIn("painel", e["deposito_fonte"])                      # a conta do fundador, não o guia geral
 

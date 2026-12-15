@@ -107,6 +107,9 @@ CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS saldos_provedor (
   id INTEGER PRIMARY KEY AUTOINCREMENT, provedor TEXT NOT NULL, valor TEXT NOT NULL, unidade TEXT NOT NULL,
   fonte TEXT NOT NULL, lido INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS concessoes (
+  id TEXT PRIMARY KEY, cliente TEXT NOT NULL REFERENCES clientes(id), periodo TEXT NOT NULL REFERENCES periodos(id),
+  videos INTEGER NOT NULL CHECK (videos > 0), chave TEXT NOT NULL UNIQUE, motivo TEXT NOT NULL, criado INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS pedidos_periodo ON pedidos (periodo, estado);
 CREATE INDEX IF NOT EXISTS gastos_pedido ON gastos (pedido);
 """
@@ -237,6 +240,47 @@ def pagar_simulado(cid: str, plano: dict, chave: str, agora: Optional[float] = N
         return {**dict(con.execute("SELECT * FROM pagamentos WHERE id = ?", (pid,)).fetchone()), "repetido": False}
 
 
+def conceder_videos(cid: str, plano: dict, videos: int, chave: str, motivo: str,
+                    agora: Optional[float] = None) -> dict:
+    """Concede `videos` a mais no período ativo do cliente (ou abre um período sem cobrança, se não houver), numa só
+    transação e uma vez por `chave`. Só para o cliente interno do piloto do laboratório: cada rodada recebe exatamente
+    os vídeos que vai pedir, então rodadas repetidas no mesmo mês não esgotam a franquia (antes: 4 vídeos por mês, e
+    a terceira rodada era recusada). Nunca é usado para cliente pagante."""
+    agora_i = _agora(agora)
+    chave = str(chave or "").strip()[:80]
+    if not chave or int(videos) <= 0:
+        raise ValueError("concessão sem chave ou sem vídeos")
+    with transacao() as con:
+        c = con.execute("SELECT * FROM clientes WHERE id = ?", (cid,)).fetchone()
+        if not c:
+            raise Recusa(404, "Cliente não encontrado.")
+        if c["simulado"]:
+            raise Recusa(409, "Concessão só para o cliente interno do piloto.")
+        ja = con.execute("SELECT * FROM concessoes WHERE chave = ?", (chave,)).fetchone()
+        if ja:
+            return {**dict(ja), "repetido": True}
+        p = _periodo_ativo(con, cid, agora_i)
+        if not p:
+            pid = uuid.uuid4().hex
+            con.execute("INSERT INTO pagamentos (id, cliente, plano, valor_centavos, moeda, simulado, estado, chave, "
+                        "criado) VALUES (?, ?, ?, 0, 'BRL', 1, 'interno', ?, ?)",
+                        (pid, cid, plano["id"], f"interno-{chave}", agora_i))
+            per = uuid.uuid4().hex
+            con.execute("INSERT INTO periodos (id, cliente, plano, pagamento, inicio, fim, videos, orcamento_video_micro, "
+                        "criado) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
+                        (per, cid, plano["id"], pid, agora_i, agora_i + PERIODO_S, int(plano["orcamento_video_micro"]),
+                         agora_i))
+            p = con.execute("SELECT * FROM periodos WHERE id = ?", (per,)).fetchone()
+        elif int(plano["orcamento_video_micro"]) > p["orcamento_video_micro"]:
+            con.execute("UPDATE periodos SET orcamento_video_micro = ? WHERE id = ?",
+                        (int(plano["orcamento_video_micro"]), p["id"]))   # rodada 1080p: teto por vídeo maior
+        con.execute("UPDATE periodos SET videos = videos + ? WHERE id = ?", (int(videos), p["id"]))
+        cid_ = uuid.uuid4().hex
+        con.execute("INSERT INTO concessoes (id, cliente, periodo, videos, chave, motivo, criado) VALUES "
+                    "(?, ?, ?, ?, ?, ?, ?)", (cid_, cid, p["id"], int(videos), chave, str(motivo)[:200], agora_i))
+        return {**dict(con.execute("SELECT * FROM concessoes WHERE id = ?", (cid_,)).fetchone()), "repetido": False}
+
+
 def _periodo_ativo(con: sqlite3.Connection, cid: str, agora: int) -> Optional[sqlite3.Row]:
     return con.execute("SELECT * FROM periodos WHERE cliente = ? AND inicio <= ? AND fim > ? ORDER BY inicio DESC "
                        "LIMIT 1", (cid, agora, agora)).fetchone()
@@ -323,6 +367,11 @@ def reservar_pedido(cid: str, video: str, chave: str, orcamento_micro: int, simu
                     (pid, cid, p["id"], video, chave, int(orcamento_micro), int(simulado), configuracao[:2000],
                      agora_i, agora_i))
         return {**dict(con.execute("SELECT * FROM pedidos WHERE id = ?", (pid,)).fetchone()), "repetido": False}
+
+
+def pedidos_em_andamento(cid: str) -> int:
+    """Pedidos do cliente reservados agora (na fila ou produzindo): o limite por cliente vem do razão, não da memória."""
+    return int(_ler("SELECT COUNT(*) AS n FROM pedidos WHERE cliente = ? AND estado = 'reservado'", (cid,))[0]["n"])
 
 
 def pedido_por_chave(chave: str) -> Optional[dict]:

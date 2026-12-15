@@ -93,7 +93,7 @@ def _quadro(imagem: Path) -> bytes:
             shutil.copy(FONTE, Path(d, "fonte.ttf"))
             fonte = "fontfile=fonte.ttf:"
         filtro = ("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,"
-                  f"drawtext={fonte}text='SIMULAÇÃO · POV':x=(w-text_w)/2:y=h*0.06:fontsize=34:fontcolor=white@0.9:"
+                  f"drawtext={fonte}text='SIMULAÇÃO · QUADRO':x=(w-text_w)/2:y=h*0.06:fontsize=34:fontcolor=white@0.9:"
                   "box=1:boxcolor=black@0.5:boxborderw=10")
         subprocess.run([_ffmpeg(), "-v", "error", "-y", "-i", str(imagem), "-vf", filtro, "-frames:v", "1", "q.png"],
                        cwd=d, check=True, creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0)

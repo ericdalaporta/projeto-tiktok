@@ -51,6 +51,11 @@ function Progress({ ad }: { ad: Ad }) {
         <div className="space-y-2">
           <h1 className="text-[26px] font-semibold">{t("video.producing")}</h1>
           <p className="text-muted-foreground">{t("video.producingHint")}</p>
+          {ad.fila && (
+            <p className="text-[13px] text-muted-foreground" data-testid="queued" role="status">
+              {t("video.queued", { n: ad.fila.posicao })}
+            </p>
+          )}
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <motion.div className="h-full rounded-full bg-tint" animate={{ width: `${pct}%` }} transition={{ duration: 0.6 }} />

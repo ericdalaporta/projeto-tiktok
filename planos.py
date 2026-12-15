@@ -79,6 +79,12 @@ def _validar(p: dict) -> dict:
         raise ValueError(f"todo plano precisa de pelo menos {MIN_GENERATIVO_S} s de vídeo gerado por IA")
     if p["duracao_s"] not in CENAS_POR_DURACAO or p["min_generativo_s"] > p["duracao_s"]:
         raise ValueError("duração do anúncio inválida para o mínimo gerado")
+    if p.get("cenas") in (None, "", 0):
+        p.pop("cenas", None)
+    else:                          # arquitetura de cenas explícita (1 tomada contínua, 2 de 5 s, 3 curtas...)
+        p["cenas"] = int(p["cenas"])
+        if not 1 <= p["cenas"] <= CENAS_POR_DURACAO[p["duracao_s"]] + 1:
+            raise ValueError("número de cenas inválido para a duração")
     if not p["video_modelos"] or any(m not in registro.VIDEO for m in p["video_modelos"]):
         raise ValueError("modelo de vídeo desconhecido")
     if p.get("resolucao_alvo") not in ALTURA:
@@ -121,14 +127,14 @@ def salvar(pid: str, mudancas: dict) -> dict:
         raise ValueError("plano desconhecido")
     permitidos = {"nome", "preco_centavos", "videos_mes", "duracao_s", "min_generativo_s", "qualidade",
                   "resolucao_alvo", "video_modelos", "voz_modelo", "orcamento_video_usd", "descricao",
-                  "quadro_pov_modelo", "validacao", "custo_alvo_brl"}
+                  "quadro_pov_modelo", "validacao", "custo_alvo_brl", "cenas"}
     atual = todos()[pid]
     novo = _validar({**atual, **{k: v for k, v in mudancas.items() if k in permitidos}})
     try:
         salvos = json.loads(financeiro.config("planos", "{}"))
     except ValueError:
         salvos = {}
-    salvos[pid] = {k: novo[k] for k in permitidos}
+    salvos[pid] = {k: novo[k] for k in permitidos if k in novo}
     financeiro.definir("planos", json.dumps(salvos, ensure_ascii=False))
     return novo
 
@@ -152,7 +158,10 @@ def arquivo_final(p: dict) -> str:
 
 # ── produção: quantas cenas, quanto de IA, qual modelo ────────────────────────────────────
 def cenas(p: dict) -> int:
-    return CENAS_POR_DURACAO[p["duracao_s"]]
+    """Cenas de IA de um anúncio do plano: a do plano, se ele fixar (p. ex. uma tomada contínua de 10 s), senão a
+    tabela por duração. Menos cenas = menos arredondamento de cobrança em modelos de duração fixa (3/5 s) e menos
+    emendas; exige um modelo que gere a cena inteira (custo_previsto recusa o que não cobre o mínimo gerado)."""
+    return int(p.get("cenas") or CENAS_POR_DURACAO[p["duracao_s"]])
 
 
 def caracteres_previstos(p: dict) -> int:

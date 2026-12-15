@@ -1,16 +1,30 @@
-"""O primeiro piloto pago, preparado e TRAVADO: nada aqui gasta sem autorização explícita do dono.
+"""O piloto pago, preparado e TRAVADO: nada aqui gasta sem autorização explícita do dono.
 
-O que o piloto responde: qual modelo econômico dá movimento natural e preserva o produto, se o vídeo barato é
-aceitável comercialmente, qual voz ElevenLabs soa mais natural em português do Brasil e quanto custa de verdade um
-anúncio utilizável. Compara anúncios TERMINADOS (com narração e legendas), não só clipes soltos.
+O que o piloto responde: qual modelo econômico dá movimento natural e preserva o produto, se o quadro POV preparado
+vale o custo, se o vídeo barato é aceitável comercialmente, qual voz ElevenLabs soa mais natural em pt-BR, se algum
+1080p nativo justifica o Premium e quanto custa de verdade um anúncio utilizável (com refação). Compara anúncios
+TERMINADOS (com narração e legendas), não clipes soltos.
 
 Execução só quando TODAS as travas abrem:
-  1. FAL_KEY no servidor e saldo lido da conta fal (consulta gratuita) maior que o orçamento do piloto;
+  1. FAL_KEY no servidor e saldo lido da conta fal (consulta gratuita) que cobre a parte do fal no piloto;
   2. teto mensal de gasto real (laboratório) maior ou igual ao orçamento do piloto;
   3. PILOTO_AUTORIZADO=1 no ambiente do servidor (decisão do dono fora da página);
   4. o dono digita o valor do orçamento na confirmação.
 Cada anúncio do piloto passa pelo mesmo caminho de produção dos clientes (reserva, autorização antes de cada
-chamada, gasto registrado por chamada, pendências), com um cliente de laboratório e um plano de teste."""
+chamada, gasto registrado por chamada, pendências), com um cliente interno de laboratório e um plano de teste.
+
+Correções da missão 7 (defeitos confirmados no código anterior):
+  - franquia: o cliente do piloto recebia 4 vídeos por MÊS (chave idempotente "piloto-AAAAMM"); a terceira rodada de
+    modo do mês era recusada. Agora cada rodada recebe exatamente os vídeos que pede (financeiro.conceder_videos);
+  - orçamento: o anúncio repetido com o quadro POV (pipeline B) só contava o quadro, não o vídeo dele. Agora cada
+    anúncio de cada rodada é contado (10 anúncios na fase 1, não 8);
+  - quadro POV: exigia o modelo de imagem "aprovado", que nunca está aprovado antes do piloto: a pipeline B nunca
+    rodava. Agora o piloto força o modelo de quadro só no anúncio B (como já forçava o de vídeo);
+  - embalagem e referência: não chegavam ao anúncio (o POV Unboxing do piloto era recusado sem embalagem);
+  - fase 2 (1080p): não havia como executar. Agora é uma rodada de verdade, um anúncio de 10 s em UMA tomada contínua
+    (o LTX cobra no mínimo 6 s por clipe: 3 cenas custariam 18 s). O candidato da Runware saiu do piloto executável:
+    a Runware não está ligada à produção (catálogo e saldo) e exige compra mínima à parte (docs/MISSAO_7_RELATORIO.md).
+"""
 from __future__ import annotations
 
 import os
@@ -23,85 +37,138 @@ import registro
 D = Decimal
 COTACAO_REF = D(os.environ.get("COTACAO_USD_BRL", "5.40"))
 SPREAD_CARTAO = D("0.035")          # IOF de compra internacional no cartão (3,5%), sem contar o spread do banco
-# Piloto redesenhado em 2026-12-15 para a arquitetura comercial nova (720p nativo; 1080p só como candidato).
-# Fase 1 (executável aqui): os 2 modelos 720p dos planos, os 4 modos visuais, anúncios de 10 s (Essencial).
+# Fase 1 (720p nativo): os 2 modelos 720p dos planos, os 4 modos visuais, anúncios de 10 s (Essencial).
 MODELOS = ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"]
 MODOS = ["pov_unboxing", "pov_review", "demonstracao", "cinematico"]
+POV_COM_QUADRO = ("pov_unboxing", "pov_review")     # nesses, um anúncio a mais com o quadro POV preparado (pipeline B)
+MODELO_DO_QUADRO = MODELOS[0]                        # o anúncio B usa o modelo de vídeo mais barato por quadro
 # 1 voz feminina e 1 masculina para a narração, mais 6 prévias para ouvir o contraste (mesma frase em pt-BR)
 VOZES = ["julia", "sara", "gui", "bruno", "rogerio", "raquel", "aline", "daniel"]
 VOZ_DO_ANUNCIO = "julia"
 ANUNCIO_S = 10
 MIN_GERADO_S = 10
-# Fase 2 (só se a fase 1 aprovar algum modelo): 1 clipe curto de cada candidato 1080p NATIVO, com o mesmo primeiro
-# quadro, para comparar com 720p ampliado. Não passa pela produção do cliente (é um teste isolado no laboratório).
-CANDIDATOS_1080P = [("fal-ai/ltx-2.3/image-to-video/fast", 6), ("runware/prunaai:p-video@1080p", 5)]
-# A conta do fundador no fal pede recarga mínima de US$ 10 (painel de cobrança, informado em 2026-12-15). O guia geral
-# do fal citava US$ 1; vale o que o painel da conta pede.
+# Fase 2 (só depois que algum 720p for aprovado em algum modo): 1080p NATIVO, um anúncio de 10 s em uma tomada
+# contínua, com a mesma preparação (foto, roteiro, voz) de uma rodada da fase 1.
+CANDIDATOS_1080P = [("fal-ai/ltx-2.3/image-to-video/fast", 1)]           # (modelo, cenas)
+# fora do piloto executável (precisa de integração e de compra mínima na Runware), só documentado
+CANDIDATOS_1080P_BLOQUEADOS = [("runware/prunaai:p-video@1080p", "a Runware não está ligada à produção do app e exige "
+                                "compra mínima de US$ 5 para liberar vídeo")]
+# A conta do fundador no fal pede recarga mínima de US$ 10 (painel de cobrança, informado em 2026-12-15).
 DEPOSITO_MINIMO_USD = D("10")
 DEPOSITO_FONTE = ("painel de cobrança da conta do fundador no fal (recarga mínima de US$ 10, informada em 2026-12-15); "
                   "o guia geral do fal citava US$ 1, que não vale para esta conta.")
 ALVO_USD = D("3.50")                # o piloto útil deve caber em cerca de US$ 3,50 (sobra saldo da recarga mínima)
 ORCAMENTO_BRL = (D("15"), D("25"))
+FOLGA = D("1.25")                   # preço arredondado e uma falha cobrada
 
 
-def plano_de_teste() -> dict:
-    """Um plano de 10 s, todo gerado, em 720p nativo, para comparar os modelos em igualdade (não é oferta)."""
+def plano_de_teste(resolucao: str = "720p", cenas: int = 0) -> dict:
+    """Um plano de 10 s, todo gerado, para comparar os modelos em igualdade (não é oferta). 720p: os modelos da fase 1
+    e o quadro POV; 1080p: os candidatos nativos, com o número de cenas da rodada."""
     base = dict(planos.PADRAO["essencial"])
-    base.update(id="essencial", video_modelos=list(MODELOS), orcamento_video_usd="0.40", resolucao_alvo="720p",
-                quadro_pov_modelo=planos.QUADRO_POV_PADRAO)       # o piloto mede se o quadro POV compensa
+    if resolucao == "1080p":
+        base.update(id="essencial", video_modelos=[m for m, _ in CANDIDATOS_1080P], orcamento_video_usd="1.40",
+                    resolucao_alvo="1080p", quadro_pov_modelo="", voz_modelo=registro.VOZ_PADRAO)
+    else:
+        base.update(id="essencial", video_modelos=list(MODELOS), orcamento_video_usd="0.40", resolucao_alvo="720p",
+                    quadro_pov_modelo=planos.QUADRO_POV_PADRAO)       # o piloto mede se o quadro POV compensa
+    if cenas:
+        base["cenas"] = cenas
     return planos._validar(base)
 
 
+def anuncios_da_rodada(modo: str, fase: int = 1) -> list[dict]:
+    """O que UMA rodada pede: na fase 1, um anúncio por modelo 720p (pipeline A) e, nos POV, um a mais com o quadro
+    preparado (pipeline B); na fase 2, um anúncio por candidato 1080p nativo, em tomada contínua."""
+    if fase == 2:
+        return [{"modelo": m, "pipeline": "A", "cenas": n, "resolucao": "1080p"} for m, n in CANDIDATOS_1080P]
+    out = [{"modelo": m, "pipeline": "A", "cenas": 0, "resolucao": "720p"} for m in MODELOS]
+    if modo in POV_COM_QUADRO:
+        out.append({"modelo": MODELO_DO_QUADRO, "pipeline": "B", "cenas": 0, "resolucao": "720p"})
+    return out
+
+
+def narrado(modo: str) -> bool:
+    return modo != "cinematico"                        # o Cinematográfico confere a produção sem narração
+
+
+def custo_do_anuncio(item: dict) -> dict:
+    """Custo previsto de UM anúncio da rodada (pior caso das cenas + 1 cena refeita, + quadros na pipeline B), e o
+    que a produção reserva para ele no razão (o teto que nunca passa)."""
+    p = plano_de_teste(item["resolucao"], item.get("cenas") or 0)
+    qm = planos.QUADRO_POV_PADRAO if item["pipeline"] == "B" else ""
+    c = planos.custo_previsto(p, item["modelo"], narracao=False, quadro_modelo=qm)
+    usd = c["video_usd"] + c["uma_cena_usd"] + c["quadros_usd"]
+    n = planos.cenas(p)                       # esperado: cada cena com a duração nominal, sem refação
+    esperado = registro.custo_clipe(item["modelo"], p["duracao_s"] / n)["usd"] * n + c["quadros_usd"]
+    return {"usd": usd, "esperado_usd": esperado, "video_usd": c["video_usd"] + c["uma_cena_usd"],
+            "quadros_usd": c["quadros_usd"],
+            "reserva_micro": planos.orcamento_do_pedido(p, planos.custo_previsto(p, item["modelo"], narracao=True,
+                                                                                 quadro_modelo=qm), 1)}
+
+
 def estimativa() -> dict:
-    """Custo previsto do piloto inteiro, item a item. Fase 1: por modo, uma narração (copiada para os dois modelos) e,
-    por modelo, as cenas com 1 cena refeita; nos 2 modos POV, o quadro POV preparado em um dos anúncios. Mais as
-    prévias de voz e a fase 2 (1080p). Texto só em modelo gratuito (US$ 0)."""
+    """Custo previsto do piloto inteiro, item a item e por provedor. Fase 1: por modo, uma narração (copiada para
+    todos os anúncios da rodada) e cada anúncio da rodada; mais as prévias de voz. Fase 2: um anúncio 1080p de 10 s
+    em tomada contínua, reaproveitando a narração de uma rodada da fase 1. Texto só em modelo gratuito (US$ 0)."""
     p = plano_de_teste()
     itens = []
-    total = D(0)
     narr = registro.custo_voz(registro.VOZ_PADRAO, planos.caracteres_previstos(p))
+    narr_nominal = registro.custo_voz(registro.VOZ_PADRAO, p["duracao_s"] * 16)
     for modo in MODOS:
-        silencioso = modo == "cinematico"              # um anúncio sem narração: confere a produção muda
-        if not silencioso:
-            itens.append({"fase": 1, "tipo": "narração", "modelo": "Eleven v4 Turbo", "id": f"{modo}:{VOZ_DO_ANUNCIO}",
-                          "usd": str(narr), "detalhe": f"{modo}: uma vez, usada nos dois modelos"})
-            total += narr
-        for mid in MODELOS:
-            c = planos.custo_previsto(p, mid, narracao=False)
-            cena = registro.custo_clipe(mid, ANUNCIO_S / planos.cenas(p) + 0.6)["usd"]
-            usd = c["video_usd"] + cena
-            itens.append({"fase": 1, "tipo": "anúncio", "modelo": registro.VIDEO[mid]["nome"], "id": f"{modo}:{mid}",
-                          "usd": str(usd.quantize(D("0.0001"))),
+        if narrado(modo):
+            itens.append({"fase": 1, "tipo": "narração", "provedor": "fal", "modelo": "Eleven v4 Turbo",
+                          "id": f"{modo}:{VOZ_DO_ANUNCIO}", "usd": narr, "esperado_usd": narr_nominal,
+                          "detalhe": f"{modo}: uma vez, copiada para todos os anúncios da rodada"})
+        for item in anuncios_da_rodada(modo):
+            c = custo_do_anuncio(item)
+            itens.append({"fase": 1, "tipo": "anúncio" if item["pipeline"] == "A" else "anúncio com quadro POV",
+                          "provedor": registro.provedor(item["modelo"]), "modelo": registro.VIDEO[item["modelo"]]["nome"],
+                          "id": f"{modo}:{item['modelo']}:{item['pipeline']}", "usd": c["usd"],
+                          "esperado_usd": c["esperado_usd"],
                           "detalhe": f"{modo}, {ANUNCIO_S} s, {planos.cenas(p)} cenas de IA + 1 refeita"
-                                     + (" (sem narração)" if silencioso else "")})
-            total += usd
-        if modo in ("pov_unboxing", "pov_review"):
-            q = registro.custo_quadro(planos.QUADRO_POV_PADRAO, 3) * planos.cenas(p)
-            itens.append({"fase": 1, "tipo": "quadro POV", "modelo": registro.QUADRO[planos.QUADRO_POV_PADRAO]["nome"],
-                          "id": f"{modo}:quadro", "usd": str(q), "detalhe": f"{modo}: mãos preparadas (pipeline B) "
-                          f"em um dos anúncios, {planos.cenas(p)} quadros"})
-            total += q
+                                     + (f" + {planos.cenas(p)} quadros POV (US$ {c['quadros_usd']})"
+                                        if item["pipeline"] == "B" else "")
+                                     + ("" if narrado(modo) else " (sem narração)")})
     for v in VOZES:
-        usd = registro.custo_voz(registro.VOZ_PADRAO, 80)
-        itens.append({"fase": 1, "tipo": "prévia de voz", "modelo": "Eleven v4 Turbo", "id": v, "usd": str(usd),
-                      "detalhe": "frase padrão"})
-        total += usd
-    for mid, seg in CANDIDATOS_1080P:
-        usd = registro.custo_clipe(mid, seg)["usd"]
-        itens.append({"fase": 2, "tipo": "clipe 1080p", "modelo": registro.VIDEO[mid]["nome"], "id": mid,
-                      "usd": str(usd), "detalhe": f"1 clipe de {seg} s com o mesmo primeiro quadro (só se a fase 1 "
-                      "aprovar)"})
-        total += usd
-    usd_teto = total * D("1.25")                   # folga para preço arredondado e uma falha cobrada
+        itens.append({"fase": 1, "tipo": "prévia de voz", "provedor": "fal", "modelo": "Eleven v4 Turbo", "id": v,
+                      "usd": registro.custo_voz(registro.VOZ_PADRAO, 80),
+                      "esperado_usd": registro.custo_voz(registro.VOZ_PADRAO, 80), "detalhe": "frase padrão"})
+    for item in anuncios_da_rodada("pov_review", fase=2):
+        c = custo_do_anuncio(item)
+        itens.append({"fase": 2, "tipo": "anúncio 1080p", "provedor": registro.provedor(item["modelo"]),
+                      "modelo": registro.VIDEO[item["modelo"]]["nome"], "id": item["modelo"], "usd": c["usd"],
+                      "esperado_usd": c["esperado_usd"],
+                      "detalhe": f"{ANUNCIO_S} s em {item['cenas']} tomada contínua + 1 refeita; mesma narração de "
+                                 "uma rodada da fase 1 (só se algum 720p for aprovado)"})
+    total = sum((i["usd"] for i in itens), D(0))
+    esperado = sum((i["esperado_usd"] for i in itens), D(0))
+    por_provedor: dict[str, Decimal] = {}
+    for i in itens:
+        por_provedor[i["provedor"]] = por_provedor.get(i["provedor"], D(0)) + i["usd"]
+    usd_teto = total * FOLGA
     brl = (usd_teto * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
     deposito_brl = (DEPOSITO_MINIMO_USD * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
-    fase1 = sum(D(x["usd"]) for x in itens if x["fase"] == 1)
+    fase1 = sum((i["usd"] for i in itens if i["fase"] == 1), D(0))
+    for i in itens:
+        i["usd"] = str(D(i["usd"]).quantize(D("0.0001")))
+        i["esperado_usd"] = str(D(i["esperado_usd"]).quantize(D("0.0001")))
     return {"itens": itens, "total_usd": str(total.quantize(D("0.0001"))), "teto_usd": str(usd_teto.quantize(D("0.0001"))),
             "fase1_usd": str(fase1.quantize(D("0.0001"))), "teto_brl": str(brl),
+            "esperado_usd": str(esperado.quantize(D("0.0001"))),
+            "esperado_brl": str((esperado * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)),
+            "anuncios": sum(1 for i in itens if i["tipo"].startswith("anúncio")),
+            "por_provedor_usd": {k: str((x * FOLGA).quantize(D("0.0001"))) for k, x in por_provedor.items()},
             "faixa_autorizavel_brl": [str(x) for x in ORCAMENTO_BRL],
             "cabe_na_faixa": brl <= ORCAMENTO_BRL[1], "alvo_usd": str(ALVO_USD), "cabe_no_alvo": usd_teto <= ALVO_USD,
             "deposito_minimo_usd": str(DEPOSITO_MINIMO_USD), "deposito_minimo_brl": str(deposito_brl),
-            "deposito_fonte": DEPOSITO_FONTE, "cotacao": str(COTACAO_REF), "iof": str(SPREAD_CARTAO)}
+            "deposito_fonte": DEPOSITO_FONTE, "cotacao": str(COTACAO_REF), "iof": str(SPREAD_CARTAO),
+            "fora_do_piloto": [{"modelo": registro.VIDEO[m]["nome"], "motivo": mot} for m, mot in CANDIDATOS_1080P_BLOQUEADOS]}
+
+
+def reserva_da_rodada(modo: str, fase: int = 1) -> int:
+    """O que uma rodada reserva no razão ao mesmo tempo (todos os anúncios dela entram na fila juntos)."""
+    return sum(custo_do_anuncio(i)["reserva_micro"] for i in anuncios_da_rodada(modo, fase))
 
 
 SEQUENCIA = [
@@ -112,24 +179,30 @@ SEQUENCIA = [
     "Escolher uma foto de produto real e comercialmente utilizável, com foto da embalagem (para o POV Unboxing).",
     "Definir o teto mensal de gasto real igual ao orçamento do piloto e PILOTO_AUTORIZADO=1.",
     "Gerar as 8 prévias de voz (mesma frase) e ouvir no laboratório; aprovar só as naturais em pt-BR.",
-    "Fase 1: para cada modo (POV Unboxing, POV Review, Demonstração, Cinemático), 1 anúncio de 10 s por modelo 720p "
-    "(LongCat e Mischief), com o mesmo roteiro e a mesma voz; o Cinemático sem narração (produção muda).",
-    "Nos dois modos POV, repetir um anúncio com o quadro POV preparado (pipeline B) para medir se as mãos melhoram.",
+    "Fase 1, uma rodada por modo (POV Review, Cinematográfico, Demonstração, POV Unboxing com a embalagem): cada rodada "
+    "faz 1 anúncio de 10 s por modelo 720p (LongCat e Mischief) e, nos POV, 1 a mais com o quadro POV preparado; mesmo "
+    "roteiro e mesma voz em todos; o Cinematográfico sem narração (produção muda).",
     "Comparar no laboratório a ampliação local (lanczos + nitidez leve) contra o 720p cru, sem custo.",
-    "Fase 2 (só se algum 720p for aprovado): 1 clipe de cada candidato 1080p nativo com o mesmo primeiro quadro.",
-    "Avaliar lado a lado: fidelidade do produto, mãos, física, continuidade, realismo, nitidez, narração e apelo.",
+    "Aprovar modelo por modo (só os modos em que ele entregou um anúncio real e passou na rubrica).",
+    "Fase 2 (só se algum 720p for aprovado): 1 anúncio de 10 s em 1080p nativo (LTX 2.3 Fast, tomada contínua), com "
+    "a mesma preparação de uma rodada da fase 1.",
     "Registrar o custo real de cada anúncio (o razão mostra por chamada) e recalcular o simulador com a refação medida.",
 ]
+
+
+def _saldo_cobre(saldo: dict | None, micro: int) -> bool:
+    return bool(saldo) and financeiro.usd_micro(str(saldo.get("valor") or 0)) >= micro
 
 
 def travas(teto_mensal_micro: int, saldo_fal: dict | None, tem_chave: bool) -> list[dict]:
     est = estimativa()
     teto = financeiro.usd_micro(est["teto_usd"], para_cima=True)
-    saldo_ok = bool(saldo_fal) and financeiro.usd_micro(str(saldo_fal.get("valor") or 0)) >= teto
+    fal = financeiro.usd_micro(est["por_provedor_usd"].get("fal", "0"), para_cima=True)
     return [
         {"trava": "Chave do fal no servidor", "ok": tem_chave},
-        {"trava": "Saldo lido da conta fal cobre o piloto", "ok": saldo_ok,
-         "detalhe": f"saldo lido: US$ {saldo_fal['valor']}" if saldo_fal else "saldo ainda não lido"},
+        {"trava": "Saldo lido da conta fal cobre a parte do fal no piloto", "ok": _saldo_cobre(saldo_fal, fal),
+         "detalhe": (f"saldo lido: US$ {saldo_fal['valor']}; parte do fal: US$ {financeiro.micro_em_usd(fal)}"
+                     if saldo_fal else "saldo ainda não lido")},
         {"trava": "Teto mensal de gasto real cobre o piloto", "ok": teto_mensal_micro >= teto,
          "detalhe": f"teto: US$ {financeiro.micro_em_usd(teto_mensal_micro)}; piloto: US$ {est['teto_usd']}"},
         {"trava": "PILOTO_AUTORIZADO=1 no servidor", "ok": os.environ.get("PILOTO_AUTORIZADO") == "1"},
@@ -140,6 +213,8 @@ def resumo(teto_mensal_micro: int, saldo_fal: dict | None, tem_chave: bool) -> d
     t = travas(teto_mensal_micro, saldo_fal, tem_chave)
     return {"estimativa": estimativa(), "sequencia": SEQUENCIA, "travas": t, "liberado": all(x["ok"] for x in t),
             "modelos": [registro.resumo_video(m) for m in MODELOS], "vozes": VOZES,
+            "rodadas": {m: [{**i, "nome": registro.VIDEO[i["modelo"]]["nome"]} for i in anuncios_da_rodada(m)]
+                        for m in MODOS},
             "perguntas": ["Qual modelo dá movimento natural?", "Qual preserva melhor o produto?",
                           "O vídeo barato é aceitável para vender?", "Qual voz ElevenLabs soa mais natural em pt-BR?",
                           "Quanto custa de verdade um anúncio utilizável?",
@@ -148,6 +223,24 @@ def resumo(teto_mensal_micro: int, saldo_fal: dict | None, tem_chave: bool) -> d
                           "Algum 1080p nativo justifica o Premium?"],
             "modos": MODOS, "candidatos_1080p": [registro.resumo_video(m) for m, _ in CANDIDATOS_1080P],
             "criterios": CRITERIOS}
+
+
+def evidencia(ledger_pedidos: list[dict], carregar) -> dict[str, set]:
+    """{modelo: modos} em que o modelo ENTREGOU um anúncio real (não simulado) no piloto: a única evidência que
+    permite aprovar o modelo para aquele modo. `carregar(vid)` lê o projeto (pode falhar: projeto apagado)."""
+    out: dict[str, set] = {}
+    for ped in ledger_pedidos:
+        if ped["simulado"] or ped["estado"] != "entregue":
+            continue
+        try:
+            v = carregar(ped["video"])
+        except Exception:                                  # noqa: BLE001 — projeto apagado: sem evidência
+            continue
+        mid = (v.get("producao") or {}).get("forcado")
+        modo = (v.get("formato") or {}).get("chave") or (v.get("piloto") or {}).get("modo")
+        if mid and modo and not (v.get("producao") or {}).get("simulado"):
+            out.setdefault(mid, set()).add(modo)
+    return out
 
 
 CRITERIOS = {
@@ -164,4 +257,3 @@ CRITERIOS = {
                  "Custo real por anúncio aproveitável acima da meta mesmo sem o quadro POV",
                  "Falha técnica (fila, erro ou tempo) em mais de 25% dos pedidos"],
 }
-

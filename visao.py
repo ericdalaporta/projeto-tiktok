@@ -830,6 +830,8 @@ def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float
     if os.environ.get("VISAO_LEGENDAS") == "0" or getattr(sys, "frozen", False) \
             or not importa_sem_travar("faster_whisper"):
         return None
+    if os.environ.get("VISAO_BAIXAR", "1") == "0" and not whisper_presente():
+        return None              # sem download no meio de uma produção (antes o Whisper baixava 464 MB assim mesmo)
     palavras = texto.split()
     with PESADO:
         try:
@@ -849,6 +851,12 @@ def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float
         return None
     inicios, fracao = alinhar_palavras(palavras, ditas)
     return {"ok": fracao >= minimo, "inicios": inicios, "reconhecidas": round(fracao, 2), "modelo": f"whisper-{WHISPER}"}
+
+
+def whisper_presente() -> bool:
+    """O modelo de fala já está na pasta de modelos (faster-whisper guarda como models--Systran--faster-whisper-X)."""
+    pasta = MODELOS / "whisper"
+    return any(pasta.glob(f"models--*faster-whisper-{WHISPER}*/snapshots/*/model.bin"))
 
 
 def _trabalhador_fala(audio: str, ffmpeg: str, modelo: str, pasta: str, idioma: str = "pt") -> None:

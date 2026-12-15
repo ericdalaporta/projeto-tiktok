@@ -27,7 +27,7 @@ O = {"id": "fal-ai/longcat-video/distilled/image-to-video/480p"}
 
 class Modos(unittest.TestCase):
     def test_seis_modos_com_nome_e_explicacao(self):
-        self.assertEqual(set(direcao.FORMATOS), {"auto", *MODOS})
+        self.assertEqual(set(direcao.FORMATOS), {"auto", "moda", *MODOS})   # Moda: Missão 7 (tests/test_moda.py)
         for k, (nome, desc) in direcao.FORMATOS.items():
             self.assertTrue(nome and len(desc) > 30, k)
         self.assertFalse(any(re.search(r"\bmodelo\b|\bfal\b|kling|wan|seedance", d, re.I)

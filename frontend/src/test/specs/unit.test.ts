@@ -22,6 +22,11 @@ const base: Draft & { mode: ModeKey } = {
   legendas: true,
   estilo_legenda: "dinamica",
   idioma: "en",
+  estilo_moda: "espelho",
+  pessoa_moda: "mulher",
+  texto_tela: "",
+  pessoa: "",
+  autorizacao_pessoa: false,
 };
 
 function keysOf(o: unknown, prefix = ""): string[] {
@@ -65,6 +70,23 @@ describe("pedido de criação", () => {
 
   it("legendas desligadas continuam explícitas no pedido", () => {
     expect(toRequest({ ...base, legendas: false }).legendas).toBe(false);
+  });
+
+  it("Moda: sem voz e sem embalagem; legendas só com texto na tela; quem veste só sem foto de pessoa", () => {
+    const r = toRequest({ ...base, mode: "moda", texto_tela: "  Vestido   midi  ", estilo_moda: "lookbook", pessoa_moda: "homem" });
+    expect(r).toMatchObject({ formato: "moda", narracao: false, legendas: true, texto_tela: "Vestido midi", estilo_moda: "lookbook", pessoa_moda: "homem" });
+    expect(r).not.toHaveProperty("voz");
+    expect(r).not.toHaveProperty("embalagem");
+    expect(r).not.toHaveProperty("pessoa");
+    expect(toRequest({ ...base, mode: "moda" }).legendas).toBe(false);
+    const p = toRequest({ ...base, mode: "moda", pessoa: "/files/pessoa.png", autorizacao_pessoa: true });
+    expect(p).toMatchObject({ pessoa: "/files/pessoa.png", autorizacao_pessoa: true });
+    expect(p).not.toHaveProperty("pessoa_moda");
+    expect(toRequest({ ...base, mode: "moda", texto_tela: "x".repeat(200) }).texto_tela).toHaveLength(90);
+  });
+
+  it("a foto de uma pessoa nunca vai fora da Moda", () => {
+    expect(toRequest({ ...base, pessoa: "/files/pessoa.png", autorizacao_pessoa: true })).not.toHaveProperty("pessoa");
   });
 
   it("a foto de referência extra vai em qualquer modo", () => {
