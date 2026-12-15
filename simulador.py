@@ -25,7 +25,7 @@ import registro
 D = Decimal
 
 PADRAO = {
-    "preco_mensal_brl": "59.90", "videos_mes": 30, "duracao_s": 10, "generativo_s": 10,
+    "preco_mensal_brl": "79.99", "videos_mes": 30, "duracao_s": 10, "generativo_s": 10,
     "modelo_video": "fal-ai/longcat-video/distilled/image-to-video/720p", "modelo_voz": "elevenlabs/tts/eleven-v4-turbo",
     "quadro_usd": "0", "processamento_brl": "0.01",
     "caracteres": 300, "texto_usd": "0.003", "taxa_refacao": "0.30", "uso_medio": "0.50",

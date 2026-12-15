@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { ImagePlus, Loader2, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,12 @@ import { cn } from "@/lib/utils";
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX = 20 * 1024 * 1024;
 
-/** Envio de imagem: arrastar, colar (Ctrl+V), escolher ou tirar foto no celular; progresso, troca e validação. */
+/** Envio de imagem: arrastar ou selecionar um arquivo (no celular, a galeria ou a câmera); progresso, troca e validação. */
 export function UploadZone({
   label,
   hint,
   value,
   onChange,
-  pasteTarget = false,
   size = "lg",
   badge,
   required = false,
@@ -25,7 +24,6 @@ export function UploadZone({
   hint?: string;
   value: string;
   onChange: (url: string) => void;
-  pasteTarget?: boolean;
   size?: "lg" | "sm";
   badge?: string;
   required?: boolean;
@@ -58,19 +56,6 @@ export function UploadZone({
     [onChange, t],
   );
 
-  useEffect(() => {
-    if (!pasteTarget) return;
-    const onPaste = (e: ClipboardEvent) => {
-      const f = Array.from(e.clipboardData?.files ?? []).find((x) => x.type.startsWith("image/"));
-      if (f) {
-        e.preventDefault();
-        void send(f);
-      }
-    };
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
-  }, [pasteTarget, send]);
-
   const busy = progress !== null;
   return (
     <div className="space-y-2" data-testid={testId}>
@@ -95,7 +80,7 @@ export function UploadZone({
         className={cn(
           "relative flex items-center gap-4 rounded-xl border border-dashed transition-colors",
           size === "lg" ? "min-h-40 p-4" : "min-h-24 p-3",
-          drag ? "border-tint bg-tint-soft" : value ? "border-border bg-surface" : "border-border-strong bg-surface hover:bg-surface-2/60",
+          drag ? "border-tint bg-tint-soft" : value ? "border-border bg-surface" : "border-border-strong bg-surface-2/40 hover:border-foreground/30 hover:bg-surface-2/70",
         )}
       >
         {value ? (
@@ -132,7 +117,7 @@ export function UploadZone({
                 t("create.product.uploading", { pct: Math.round((progress ?? 0) * 100) })
               ) : (
                 <>
-                  {pasteTarget ? t("create.product.drop") : null}{" "}
+                  {t("create.product.drop")}{" "}
                   <span className="font-medium text-foreground underline underline-offset-2">{t("create.product.pick")}</span>
                 </>
               )}

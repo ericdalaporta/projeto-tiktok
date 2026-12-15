@@ -15,6 +15,7 @@ import type {
   RadarResponse,
   TikTokAccount,
   TikTokState,
+  SavedDraft,
   SavedProduct,
   Upload,
   Voice,
@@ -108,6 +109,13 @@ export const api = {
   rate: (id: string, body: { estrelas: number; problemas: string[]; comentario: string }) =>
     request<Ad>("POST", `/anuncios/${encodeURIComponent(id)}/avaliacao`, body),
   products: () => request<{ produtos: SavedProduct[] }>("GET", "/produtos"),
+  drafts: () => request<{ rascunhos: SavedDraft[] }>("GET", "/rascunhos"),
+  draft: (id: string) => request<SavedDraft>("GET", `/rascunhos/${encodeURIComponent(id)}`),
+  saveDraft: (dados: object, etapa: number, id?: string) =>
+    id
+      ? request<SavedDraft>("PUT", `/rascunhos/${encodeURIComponent(id)}`, { dados, etapa })
+      : request<SavedDraft>("POST", "/rascunhos", { dados, etapa }),
+  deleteDraft: (id: string) => request<{ ok: boolean }>("DELETE", `/rascunhos/${encodeURIComponent(id)}`),
   profile: () => request<ProfileResponse>("GET", "/perfil/analise"),
   radar: (p: { q?: string; categoria?: string; ordem?: string }) => {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString();

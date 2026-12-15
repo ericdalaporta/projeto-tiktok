@@ -85,13 +85,13 @@ export function ModeCard({
       onClick={onSelect}
       onPointerEnter={(e) => e.pointerType === "mouse" && onHover(true)}
       onPointerLeave={(e) => e.pointerType === "mouse" && onHover(false)}
-      onFocus={() => onHover(true)}
+      onFocus={(e) => e.currentTarget.matches(":focus-visible") && onHover(true)}
       onBlur={() => onHover(false)}
       data-mode={mode}
       className={cn(
-        "group relative flex w-full flex-col overflow-hidden rounded-xl border bg-surface text-left shadow-xs transition-[border-color,box-shadow] duration-200",
+        "group relative flex w-full flex-col overflow-hidden rounded-xl border bg-[var(--card-surface)] shadow-[var(--shadow-card)] text-left transition-[border-color,box-shadow] duration-200",
         "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-        selected ? "border-foreground shadow-sm ring-1 ring-foreground" : "border-border hover:border-border-strong hover:shadow-sm",
+        selected ? "border-foreground shadow-sm ring-1 ring-foreground" : "border-[var(--card-border)] hover:border-[var(--card-border-hover)] hover:shadow-[var(--shadow-card-hover)]",
       )}
     >
       <ModeExample mode={mode} playing={playing} className="aspect-[4/3] w-full" />
@@ -130,10 +130,10 @@ export function ModeGallery({
   formats?: Partial<Record<ModeKey, ModeInfo>>;
 }) {
   const { t } = useTranslation();
+  // o exemplo de um cartão toca só com o mouse em cima (ou foco pelo teclado); o do modo escolhido toca na prévia do
+  // celular, que é independente dos cartões
   const [hover, setHover] = useState<ModeKey | "">("");
-  // no toque (sem hover), o exemplo do modo escolhido toca no próprio cartão
-  const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const active = hover || (coarse && !prefersReducedMotion() ? value : "");
+  const active = prefersReducedMotion() ? "" : hover;
   return (
     <div role="radiogroup" aria-label={t("modes.title")} className="grid grid-cols-2 gap-3 md:grid-cols-4">
       {MODE_ORDER.map((m) => (

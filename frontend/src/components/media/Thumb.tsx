@@ -36,7 +36,7 @@ export function AdThumb({ ad, className, menu = true }: { ad: AdListItem; classN
   return (
     <div className={cn("group relative", className)} data-testid="ad-thumb" data-state={ad.estado}>
       <Link to={`/anuncio/${ad.id}`} className="block focus-visible:outline-none">
-        <div className="relative aspect-[9/16] overflow-hidden rounded-xl border border-border bg-surface-2 shadow-xs transition-shadow duration-200 group-hover:shadow-md group-focus-visible:ring-[3px] group-focus-visible:ring-ring">
+        <div className="relative aspect-[9/16] overflow-hidden rounded-xl border border-[var(--card-border)] bg-surface-2 shadow-[var(--shadow-card)] transition-shadow duration-200 group-hover:shadow-[var(--shadow-card-hover)] group-focus-visible:ring-[3px] group-focus-visible:ring-ring">
           {img && (
             <img
               src={img}

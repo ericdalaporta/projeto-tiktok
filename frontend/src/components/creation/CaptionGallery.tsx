@@ -33,7 +33,7 @@ export function CaptionGallery({
             data-caption={s}
             onClick={() => onChange(s)}
             className={cn(
-              "group overflow-hidden rounded-xl border bg-surface text-left transition-[border-color,box-shadow]",
+              "group overflow-hidden rounded-xl border bg-[var(--card-surface)] shadow-[var(--shadow-card)] text-left transition-[border-color,box-shadow]",
               "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
               sel ? "border-foreground ring-1 ring-foreground" : "border-border hover:border-border-strong",
             )}

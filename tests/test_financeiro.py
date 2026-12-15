@@ -245,7 +245,7 @@ class TetoReal(Base):
         financeiro.registrar_gasto(None, None, "previa_voz", "fal", "v", 1_000, "tabela", False)
         financeiro.registrar_saldo("fal", "4.98", "USD", "teste")
         d = financeiro.painel()
-        self.assertEqual((d["receita_simulada_centavos"], d["gasto_simulado_micro"], d["gasto_real_micro"]), (5990, 7_000, 1_000))
+        self.assertEqual((d["receita_simulada_centavos"], d["gasto_simulado_micro"], d["gasto_real_micro"]), (7999, 7_000, 1_000))
         self.assertEqual(financeiro.ultimo_saldo("fal")["valor"], "4.98")
         cliente = next(c for c in d["clientes"] if c["id"] == self.c)
         self.assertEqual((cliente["gasto_simulado_micro"], cliente["gasto_real_micro"]), (7_000, 0))
@@ -253,6 +253,48 @@ class TetoReal(Base):
     def test_origem_invalida_e_recusada(self):
         with self.assertRaises(ValueError):
             financeiro.registrar_gasto(None, None, "x", "fal", "m", 1, "achismo", False)
+
+
+class Demonstracao(Base):
+    """Missão 8: a demonstração mostra a franquia da oferta atual, sem migração destrutiva."""
+
+    def _antigo(self, chave, cid=None, videos=60, simulado=True):
+        financeiro.pagar_simulado(cid or self.c, self.essencial | {"videos_mes": videos}, chave, agora=AGORA)
+        with financeiro.transacao() as con:
+            if not simulado:
+                con.execute("UPDATE pagamentos SET simulado = 0 WHERE chave = ?", (chave,))
+
+    def test_periodo_simulado_antigo_passa_para_a_franquia_do_plano(self):
+        self._antigo("pag-60")
+        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 5)["videos_total"], 60)
+        self.assertEqual(planos.alinhar_franquias_simuladas(agora=AGORA + 5), 1)
+        r = financeiro.resumo_cliente(self.c, agora=AGORA + 5)
+        self.assertEqual((r["videos_total"], r["videos_restantes"]), (planos.todos()["essencial"]["videos_mes"], 30))
+        self.assertEqual(planos.alinhar_franquias_simuladas(agora=AGORA + 5), 0)            # idempotente
+        self.assertEqual(len(financeiro._ler("SELECT * FROM pagamentos")), 1)               # nada apagado
+
+    def test_nunca_abaixo_do_que_ja_foi_usado(self):
+        self._antigo("pag-60")
+        with financeiro.transacao() as con:
+            pe = con.execute("SELECT id FROM periodos").fetchone()["id"]
+            for i in range(33):
+                con.execute("INSERT INTO pedidos (id, cliente, periodo, video, chave, estado, orcamento_micro, simulado, "
+                            "criado, atualizado) VALUES (?, ?, ?, ?, ?, 'entregue', 0, 1, ?, ?)",
+                            (f"p{i}", self.c, pe, "v" * 32, f"k{i}", AGORA, AGORA))
+        planos.alinhar_franquias_simuladas(agora=AGORA + 5)
+        r = financeiro.resumo_cliente(self.c, agora=AGORA + 5)
+        self.assertEqual((r["videos_total"], r["videos_restantes"]), (33, 0))
+
+    def test_cliente_real_pagamento_real_e_periodo_vencido_nao_mudam(self):
+        real = financeiro.criar_cliente("Real", simulado=False, agora=AGORA)["id"]
+        self._antigo("pag-real-cli", cid=real)
+        self._antigo("pag-real", simulado=False)
+        outro = financeiro.criar_cliente("Vencido", agora=AGORA)["id"]
+        self._antigo("pag-velho", cid=outro)
+        self.assertEqual(planos.alinhar_franquias_simuladas(agora=AGORA + financeiro.PERIODO_S + 5), 0)  # todos vencidos
+        self.assertEqual(planos.alinhar_franquias_simuladas(agora=AGORA + 5), 1)            # só o do cliente vencido
+        self.assertEqual(financeiro.resumo_cliente(real, agora=AGORA + 5)["videos_total"], 60)
+        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 5)["videos_total"], 60)
 
 
 if __name__ == "__main__":

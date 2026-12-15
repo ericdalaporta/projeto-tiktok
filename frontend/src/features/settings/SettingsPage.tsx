@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 
 function Block({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-8 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-6">
+    <section id={id} className="scroll-mt-8 card p-5 sm:p-6">
       <div className="mb-4 space-y-0.5">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}

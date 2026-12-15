@@ -7,7 +7,7 @@ import { ErrorState, PageHeader, PageSkeleton } from "@/components/layout/States
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { EMPTY_DRAFT, saveDraft } from "@/features/create/draft";
+import { EMPTY_DRAFT, type StartState } from "@/features/create/draft";
 import { useRadar } from "@/hooks/queries";
 import { api } from "@/services/api";
 import type { RadarProduct } from "@/types/api";
@@ -41,8 +41,7 @@ export default function RadarPage() {
     const p = detalhe.data?.produto;
     if (!p) return;
     // o rascunho leva nome, preço e o modo sugerido; a foto do produto continua sendo do cliente
-    saveDraft({ ...EMPTY_DRAFT, nome: p.nome, preco: p.preco, mode: p.modo_sugerido }, 0);
-    void nav("/criar");
+    void nav("/criar", { state: { start: { ...EMPTY_DRAFT, nome: p.nome, preco: p.preco, mode: p.modo_sugerido } } satisfies StartState });
   };
 
   return (
@@ -103,7 +102,7 @@ export default function RadarPage() {
                   <button
                     type="button"
                     onClick={() => setAberto(p.id)}
-                    className="flex w-full flex-col gap-2 rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-shadow hover:shadow-md"
+                    className="flex w-full flex-col gap-2 tile card-interactive p-4 text-left"
                   >
                     <span className="flex items-start justify-between gap-2">
                       <span className="text-[14px] font-semibold">{p.nome}</span>

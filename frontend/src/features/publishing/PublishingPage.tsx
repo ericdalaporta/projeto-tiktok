@@ -60,7 +60,7 @@ export default function PublishingPage() {
             ) : upcoming.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border-strong px-4 py-4 text-[13px] text-muted-foreground">{t("home.publishingEmpty")}</p>
             ) : (
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+              <ul className="divide-y divide-border overflow-hidden tile">
                 {upcoming.map((p) => (
                   <div key={p.id}>
                     <Link to={`/anuncio/${p.video}`} className="touch-link block px-4 pt-3 text-[13px] font-medium hover:underline">
@@ -74,7 +74,7 @@ export default function PublishingPage() {
           </Section>
           {history.length > 0 && (
             <Section title={t("publishing.history")}>
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+              <ul className="divide-y divide-border overflow-hidden tile">
                 {history.map((p) => (
                   <div key={p.id}>
                     <Link to={`/anuncio/${p.video}`} className="touch-link block px-4 pt-3 text-[13px] font-medium hover:underline">
@@ -90,7 +90,7 @@ export default function PublishingPage() {
 
         <aside className="space-y-6">
           <Section title={t("publishing.accounts")}>
-            <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
+            <div className="space-y-3 tile p-4">
               {accounts.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">{t("publishing.noAccounts")}</p>
               ) : (
@@ -116,7 +116,7 @@ export default function PublishingPage() {
           </Section>
           <Section title={t("publishing.kinds.title")}>
             <ul className="space-y-2">
-              <li className="flex gap-3 rounded-xl border border-border bg-surface p-4">
+              <li className="flex gap-3 tile p-4">
                 <Video className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="space-y-1">
                   <p className="flex items-center gap-2 text-[13px] font-semibold">

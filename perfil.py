@@ -21,6 +21,8 @@ MIN_POR_GRUPO = 3                     # menos que isto num grupo: "dados insufic
 FONTE_REAL = {"nome": "TikTok Display API (OAuth oficial)", "disponivel": False,
               "motivo": "o app ainda não está registrado nem aprovado no TikTok for Developers "
                         "(escopos user.info.stats e video.list)"}
+SEGUIDORES_DEMO = 12_480              # fictício, só na demonstração (a fonte real seria user.info.stats)
+JANELA = 30 * 86400
 router = APIRouter()
 
 
@@ -54,10 +56,6 @@ def _faixa_hora(ts: int) -> str:
         "noite (18–21 h)" if 18 <= h < 22 else "madrugada (22–5 h)"
 
 
-def _faixa_duracao(s: int) -> str:
-    return "até 10 s" if s <= 10 else "11–20 s" if s <= 20 else "21–40 s" if s <= 40 else "mais de 40 s"
-
-
 def _grupos(videos: list[dict], chave) -> dict[str, dict]:
     g: dict[str, list[dict]] = {}
     for v in videos:
@@ -76,7 +74,14 @@ def analisar(videos: list[dict]) -> dict:
     views = [v["views"] for v in vs]
     datas = sorted(v["publicado"] for v in vs)
     semanas = max(1.0, (datas[-1] - datas[0]) / (7 * 86400))
-    horas, duracoes = _grupos(vs, lambda v: _faixa_hora(v["publicado"])), _grupos(vs, lambda v: _faixa_duracao(v["duracao_s"]))
+    horas = _grupos(vs, lambda v: _faixa_hora(v["publicado"]))
+    # totais do último mês e a variação contra o mês anterior (soma simples do que o próprio perfil publicou)
+    fim = datas[-1]
+    atual = [v for v in vs if v["publicado"] > fim - JANELA]
+    antes = [v for v in vs if fim - 2 * JANELA < v["publicado"] <= fim - JANELA]
+    totais = {k: sum(v[k] for v in atual) for k in ("views", "likes", "comments", "shares")}
+    v_antes = sum(v["views"] for v in antes)
+    variacao = round((totais["views"] - v_antes) / v_antes * 100) if antes and v_antes else None
     mediana = int(statistics.median(views))
     recs = []
 
@@ -96,7 +101,6 @@ def analisar(videos: list[dict]) -> dict:
                                "e tema também mudam entre os vídeos."})
 
     recomendar(horas, "horários", "Publique mais à")
-    recomendar(duracoes, "durações", "Prefira vídeos de")
     freq = len(vs) / semanas
     if freq < 3:
         recs.append({"titulo": "Publique com mais regularidade", "confianca": "baixa",
@@ -106,7 +110,8 @@ def analisar(videos: list[dict]) -> dict:
     return {"suficiente": True, "videos": len(vs), "periodo_dias": round((datas[-1] - datas[0]) / 86400),
             "mediana_views": mediana, "media_views": int(statistics.mean(views)),
             "engajamento_mediano_pct": round(statistics.median(_engajamento(v) for v in vs) * 100, 2),
-            "por_semana": round(freq, 1), "por_horario": horas, "por_duracao": duracoes,
+            "por_semana": round(freq, 1), "por_horario": horas,
+            "ultimos_30_dias": {**totais, "videos": len(atual), "variacao_views_pct": variacao},
             "destaques": [{"id": v["id"], "titulo": v["titulo"], "views": v["views"],
                            "vezes_a_mediana": round(v["views"] / max(1, mediana), 1)} for v in top],
             "recomendacoes": recs,
@@ -124,4 +129,4 @@ async def analise(request: Request):
                           "disponível. Nenhum número é mostrado até lá."}
     return {"disponivel": True, "demonstracao": True, "fonte": FONTE_REAL,
             "aviso": "Demonstração: perfil e números fictícios, gerados para mostrar como a análise funciona.",
-            "analise": analisar(demonstracao())}
+            "seguidores": SEGUIDORES_DEMO, "analise": analisar(demonstracao())}

@@ -41,6 +41,7 @@ import ias
 import library
 import moda
 import planos
+import rascunhos
 import registro
 import simulacao
 import vozes
@@ -672,7 +673,10 @@ def _meu(request: Request, vid: str) -> dict:
 def _resumo(c: dict) -> dict:
     r = financeiro.resumo_cliente(c["id"])
     p = planos.plano(r["plano"]) if r["plano"] else None
-    return {**r, "plano": planos.para_cliente(p) if p else None}
+    # o id do cliente é o valor do cookie de sessão (httponly): nunca vai ao navegador. `ref` só separa dados locais.
+    cli = {"ref": hashlib.sha256(c["id"].encode()).hexdigest()[:16], "nome": r["cliente"]["nome"],
+           "simulado": r["cliente"]["simulado"]}
+    return {**r, "cliente": cli, "plano": planos.para_cliente(p) if p else None}
 
 
 # ── rotas do cliente ──────────────────────────────────────────────────────────────────────
@@ -731,14 +735,18 @@ async def tocar_previa(vid: str):
 
 
 @router.post(API + "/envio")
-async def envio(file: UploadFile):
-    """A foto do produto ou o print da página do TikTok Shop (o servidor confere o conteúdo do arquivo)."""
+async def envio(request: Request, file: UploadFile):
+    """A foto do produto ou o print da página do TikTok Shop (o servidor confere o conteúdo do arquivo). Fica
+    registrado quem enviou: um rascunho só pode citar fotos do próprio cliente."""
     r = await criador.enviar(file)
     if isinstance(r, JSONResponse):
         return r
     path = library.file_path(r["url"])
     if not path or not library.content_type_of(path).startswith("image/"):
         return error(415, "Envie uma imagem (PNG, JPG ou WEBP).")
+    c = _cliente(request)
+    if c:
+        rascunhos.registrar_envio(c["id"], r["url"])
     return r
 
 

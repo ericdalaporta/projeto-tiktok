@@ -136,7 +136,7 @@ class Adaptador(Base):
                                                       transporte=httpx.MockTransport(responder)))
         self.assertEqual(str(enviados[0].url), "https://api-sandbox.asaas.com/v3/payments")
         self.assertEqual(enviados[0].headers["access_token"], "chave-sandbox")
-        self.assertEqual(json.loads(enviados[0].content)["value"], 59.9)
+        self.assertEqual(json.loads(enviados[0].content)["value"], 79.99)
         self.assertEqual(r["estado"], "pendente")
         self.assertEqual(financeiro._ler("SELECT estado FROM cobrancas WHERE id = 'pay_sandbox_1'")[0]["estado"],
                          "pendente")

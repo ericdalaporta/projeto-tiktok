@@ -28,9 +28,11 @@ import hub_routes
 import laboratorio
 import library
 import pagamentos
+import planos
 import perfil
 import publicacao
 import radar
+import rascunhos
 from common import cookie_key, error, key_required
 from providers import ProviderError
 
@@ -48,6 +50,9 @@ AREA_DO_DONO = re.compile(r"^/(laboratorio(/|$)|api/lab/|api/v/)")
 async def lifespan(_: FastAPI):
     library.init()
     library.ensure_tenant(hosted.NO_KEY)
+    alinhados = await asyncio.to_thread(planos.alinhar_franquias_simuladas)   # demonstração com a franquia atual
+    if alinhados:
+        log.info("aligned %s simulated allowance period(s) to the current plan", alinhados)
     apagadas = await asyncio.to_thread(criador.limpar_temporarios)    # sobras de uma execução fechada no meio
     if apagadas:
         log.warning("removed %s stale temporary folders", apagadas)
@@ -179,6 +184,7 @@ app.include_router(publicacao.router)
 app.include_router(pagamentos.router)
 app.include_router(perfil.router)
 app.include_router(radar.router)
+app.include_router(rascunhos.router)
 app.include_router(laboratorio.router)
 
 

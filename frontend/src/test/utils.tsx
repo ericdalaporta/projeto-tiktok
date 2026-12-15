@@ -63,7 +63,7 @@ export async function setLanguage(l: string) {
 export const plan = {
   id: "essencial",
   nome: "Essencial",
-  preco: "R$ 59,90",
+  preco: "R$ 79,99",
   videos_mes: 30,
   duracao_s: 10,
   min_generativo_s: 10,
@@ -83,7 +83,7 @@ export const ESTILOS = Object.fromEntries(CAPTION_STYLES.map((s) => [s, s])) as 
 export function account(over: Partial<AccountResponse["conta"]> = {}): AccountResponse {
   return {
     conta: {
-      cliente: { id: "c1", nome: "Cliente de demonstração", simulado: true },
+      cliente: { ref: "conta-teste", nome: "Cliente de demonstração", simulado: true },
       plano: plan,
       videos_total: 30,
       videos_usados: 2,

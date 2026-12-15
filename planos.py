@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import time
 from decimal import Decimal
 from typing import Optional
 
@@ -30,7 +31,7 @@ MIN_GENERATIVO_S = 10                     # nenhum plano entrega menos que isto 
 # Premium fica "pendente de validação": nenhum modelo 1080p NATIVO cabe (docs/COMERCIAL.md).
 PADRAO: dict[str, dict] = {
     "essencial": {
-        "id": "essencial", "nome": "Essencial", "preco_centavos": 5990, "videos_mes": 30, "duracao_s": 10,
+        "id": "essencial", "nome": "Essencial", "preco_centavos": 7999, "videos_mes": 30, "duracao_s": 10,
         "min_generativo_s": 10, "qualidade": "Alta definição", "resolucao_alvo": "720p",
         "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"],
         "voz_modelo": "elevenlabs/tts/eleven-v4-turbo", "orcamento_video_usd": "0.20", "custo_alvo_brl": "0.75",
@@ -218,3 +219,28 @@ def escolher_modelo(p: dict, aprovados: set, prontos: Optional[set] = None) -> t
             continue
         return mid, ""
     return None, "; ".join(motivos) or "nenhum modelo na lista do plano"
+
+
+def alinhar_franquias_simuladas(agora: Optional[float] = None) -> int:
+    """Demonstração alinhada à oferta atual (Missão 8): um período SIMULADO ainda válido com franquia acima da do plano
+    (ex.: 60 vídeos de uma configuração antiga) passa a ter a franquia do plano. Nunca fica abaixo do que já foi
+    entregue ou está reservado, nada é apagado e período de cliente real ou pagamento real nunca é tocado.
+    Devolve quantos períodos mudaram."""
+    agora_i = int(agora if agora is not None else time.time())
+    franquia = {pid: p["videos_mes"] for pid, p in todos().items()}
+    mudou = 0
+    with financeiro.transacao() as con:
+        linhas = con.execute(
+            "SELECT pe.id, pe.plano, pe.videos FROM periodos pe JOIN clientes c ON c.id = pe.cliente "
+            "JOIN pagamentos pa ON pa.id = pe.pagamento WHERE c.simulado = 1 AND pa.simulado = 1 AND pe.fim > ?",
+            (agora_i,)).fetchall()
+        for r in linhas:
+            alvo = franquia.get(r["plano"])
+            if alvo is None or r["videos"] <= alvo:
+                continue
+            uso = financeiro._uso(con, r["id"])
+            novo = max(alvo, uso["entregues"] + uso["reservados"])
+            if novo < r["videos"]:
+                con.execute("UPDATE periodos SET videos = ? WHERE id = ?", (novo, r["id"]))
+                mudou += 1
+    return mudou

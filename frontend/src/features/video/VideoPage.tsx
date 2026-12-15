@@ -120,7 +120,7 @@ function PostEditor({ ad }: { ad: Ad }) {
     onSuccess: (a) => qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a })),
   });
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-surface p-5">
+    <section className="space-y-3 card p-5">
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor="legenda" className="text-[14px] font-semibold">
@@ -166,7 +166,7 @@ function CaptionStylePicker({ ad }: { ad: Ad }) {
   });
   if (!ad.legendas) return null;
   return (
-    <section className="space-y-2 rounded-2xl border border-border bg-surface p-5">
+    <section className="space-y-2 card p-5">
       <p className="text-[14px] font-semibold">{t("video.captionStyle")}</p>
       <p className="text-xs text-muted-foreground">{t("video.captionStyleHint")}</p>
       <div className="flex flex-wrap gap-1.5 pt-1">
@@ -207,7 +207,7 @@ function RatingForm({ ad, problems }: { ad: Ad; problems: Record<string, string>
     },
   });
   return (
-    <section className="space-y-3 rounded-2xl border border-border bg-surface p-5" data-testid="rating">
+    <section className="space-y-3 card p-5" data-testid="rating">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[14px] font-semibold">{t("video.rating.title")}</p>
@@ -363,7 +363,7 @@ export default function VideoPage() {
           </PhoneFrame>
           {ad.demonstracao && <p className="text-center text-xs text-muted-foreground">{t("video.demoVideo")}</p>}
           {playable && versions.length > 1 && (
-            <div className="rounded-2xl border border-border bg-surface p-3" data-testid="versions">
+            <div className="card p-3" data-testid="versions">
               <p className="mb-2 px-1 text-xs font-semibold">{t("video.versions")}</p>
               <ul className="space-y-0.5">
                 {[...versions].reverse().map((v) => {
@@ -429,7 +429,7 @@ export default function VideoPage() {
             </>
           )}
 
-          <section className="rounded-2xl border border-border bg-surface p-5">
+          <section className="card p-5">
             <p className="mb-1 text-[14px] font-semibold">{t("video.details")}</p>
             <dl className="divide-y divide-border">
               <Detail label={t("video.mode")} value={t(`modes.${ad.modo}.name`, { defaultValue: ad.formato })} />

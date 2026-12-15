@@ -5,6 +5,7 @@ export const keys = {
   account: ["conta"] as const,
   voices: ["vozes"] as const,
   ads: ["anuncios"] as const,
+  drafts: ["rascunhos"] as const,
   ad: (id: string) => ["anuncio", id] as const,
   tiktok: ["tiktok"] as const,
   publications: ["publicacoes"] as const,
@@ -30,6 +31,10 @@ export function usePreferences() {
 
 export function useProducts(enabled = true) {
   return useQuery({ queryKey: keys.products, queryFn: api.products, enabled, staleTime: 30_000 });
+}
+
+export function useDrafts() {
+  return useQuery({ queryKey: keys.drafts, queryFn: api.drafts, staleTime: 10_000 });
 }
 
 export function useAccount() {

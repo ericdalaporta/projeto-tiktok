@@ -1,12 +1,12 @@
 """Teste de ponta a ponta da ÁREA DO CLIENTE (React) no navegador (Edge ou Chrome instalados), com o servidor falso:
 nada é gerado de verdade, nenhuma chamada sai do computador e a produção é a SIMULADA (local, marcada).
 
-Como uma pessoa: assinar o plano (simulado) → franquia de 60 → galeria com os seis modos → POV Review → enviar a foto
-(erro de arquivo inválido antes) → narração desligada esconde as vozes → ouvir a prévia → escolher a voz → legendas e
+Como uma pessoa: assinar o plano (simulado) → franquia de 30 → galeria com os sete modos → POV Review → enviar a foto
+(erro de arquivo inválido antes) → sair salva o rascunho e ele continua de Meus vídeos → narração desligada esconde as vozes → ouvir a prévia → escolher a voz → legendas e
 estilo → idioma do vídeo em inglês não muda o idioma do aplicativo → revisão sem custo → um clique cria um pedido só,
 com todas as opções no corpo → progresso sem porcentagem inventada → baixar → editar o texto do post sem gastar →
 publicar (SIMULAÇÃO): conectar conta de demonstração, privacidade sem padrão, consentimento, agendar, cancelar,
-publicar → 60 vira 59 → idioma do aplicativo e tema persistidos → o dono vê o gasto simulado no laboratório.
+publicar → 30 vira 29 → idioma do aplicativo e tema persistidos → o dono vê o gasto simulado no laboratório.
 Em cada página confere que o cliente não vê provedor, modelo, custo, saldo nem o laboratório.
 
 Uso (o Playwright fica num ambiente separado; não é dependência do app):
@@ -173,8 +173,8 @@ def passos(pagina) -> None:
         pagina.wait_for_selector("text=Plano ativado (simulação).")
         st, painel = api("/api/lab/painel")
         cli = [c for c in painel["financeiro"]["clientes"] if c["plano"] == "essencial"]
-        assert len(cli) == 1 and cli[0]["videos_restantes"] == 30 and cli[0]["pago_centavos"] == 5990, cli
-        assert "R$ 59,90" in pagina.inner_text("main").replace("\xa0", " ")
+        assert len(cli) == 1 and cli[0]["videos_restantes"] == 30 and cli[0]["pago_centavos"] == 7999, cli
+        assert "R$ 79,99" in pagina.inner_text("main").replace("\xa0", " ")
         sem_vazamento("Configurações")
 
     with passo("2. início com a franquia de 30 e o botão principal; navegação com cinco seções"):
@@ -186,13 +186,16 @@ def passos(pagina) -> None:
         pagina.wait_for_url("**/criar")
 
     with passo("3. produto e modo: nenhum modo pré-escolhido; exemplos rotulados; envio inválido recusado"):
-        pagina.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
+        pagina.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao')).forEach(k => localStorage.removeItem(k))")
         pagina.reload(wait_until="networkidle")
         modos = pagina.locator("[role=radio][data-mode]")
         assert sorted(modos.evaluate_all("els => els.map(e => e.dataset.mode)")) == sorted(
             ["auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao", "moda"])
         assert pagina.locator("[role=radio][data-mode][aria-checked=true]").count() == 0
-        assert pagina.locator("[data-mode] >> text=Exemplo ilustrativo").count() == 7
+        assert pagina.locator("[data-mode] >> text=Exemplo").count() == 7
+        corpo = pagina.inner_text("main")
+        for removido in ("clipes ilustrativos", "Usar um produto já enviado", "Ctrl+V", "Rascunho salvo", "Descartar", "Etapa 1"):
+            assert removido not in corpo, removido
         assert tid("next").is_disabled()
         arquivo = pagina.locator("[data-testid=upload-photo] input[type=file]")
         arquivo.set_input_files(str(FIX / "nao_e_imagem.png"))
@@ -210,9 +213,28 @@ def passos(pagina) -> None:
         pagina.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
         sem_vazamento("Produto e modo")
 
-    with passo("4. o rascunho sobrevive a recarregar a página"):
+    with passo("4. a criação sobrevive a recarregar a página"):
         pagina.reload(wait_until="networkidle")
         assert pagina.locator("[data-mode=pov_review]").get_attribute("aria-checked") == "true"
+        assert pagina.locator("[data-testid=upload-photo] img").count() == 1
+
+    with passo("4b. sair pede para salvar; o rascunho fica em Meus vídeos e continua de onde parou"):
+        visivel("nav[aria-label='Navegação principal']").get_by_role("link", name="Meus vídeos").click()
+        tid("exit-dialog").wait_for()
+        tid("exit-stay").click()
+        tid("exit-dialog").wait_for(state="detached")
+        assert "/criar" in pagina.url
+        visivel("nav[aria-label='Navegação principal']").get_by_role("link", name="Meus vídeos").click()
+        tid("exit-save").click()
+        pagina.wait_for_url("**/meus-videos")
+        rascunho = pagina.locator("[data-testid^=draft-]:not([data-testid^=draft-delete])").first
+        rascunho.wait_for()
+        assert "Garrafa térmica azul" in rascunho.inner_text()
+        st, painel = api("/api/lab/painel")
+        assert painel["financeiro"]["pedidos"] == [] and estado["pedidos"] == []      # rascunho não usa a franquia
+        rascunho.get_by_role("link", name="Continuar").click()
+        pagina.wait_for_url("**/criar?rascunho=*")
+        pagina.wait_for_selector("[data-mode=pov_review][aria-checked=true]")
         assert pagina.locator("[data-testid=upload-photo] img").count() == 1
         tid("next").click()
 
@@ -270,7 +292,8 @@ def passos(pagina) -> None:
         assert corpo.get("confirmado") is True and corpo.get("chave"), corpo
         st, painel = api("/api/lab/painel")
         assert len(painel["financeiro"]["pedidos"]) == 1, painel["financeiro"]["pedidos"]   # clique duplo: um pedido
-        assert pagina.evaluate("localStorage.getItem('cenara.rascunho')") is None
+        assert pagina.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao'))") == []
+        assert tid("exit-dialog").count() == 0                                   # gerar não pergunta se quer salvar
         estado["vid"] = pagina.url.rsplit("/", 1)[-1]
 
     with passo("9. progresso (simulado) sem porcentagem inventada, até o vídeo pronto"):
@@ -351,7 +374,7 @@ def passos(pagina) -> None:
         assert pagina.evaluate("document.documentElement.classList.contains('dark')")
         assert pagina.get_by_role("link", name="Create video").count() >= 1
         pagina.goto(BASE + "/criar", wait_until="networkidle")
-        pagina.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
+        pagina.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao')).forEach(k => localStorage.removeItem(k))")
         pagina.reload(wait_until="networkidle")
         pagina.locator("[data-mode=cinematico]").click()
         pagina.locator("[data-testid=upload-photo] input[type=file]").set_input_files(str(FIX / "produto.png"))

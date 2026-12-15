@@ -7,8 +7,9 @@ import { AdThumb } from "@/components/media/Thumb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useAds } from "@/hooks/queries";
+import { useAds, useDrafts } from "@/hooks/queries";
 import type { AdState } from "@/types/api";
+import { DraftsSection } from "./Drafts";
 
 const PER_PAGE = 24;
 const FILTERS = ["all", "pronto", "produzindo", "falhou"] as const;
@@ -17,6 +18,7 @@ type Filter = (typeof FILTERS)[number];
 export default function LibraryPage() {
   const { t } = useTranslation();
   const ads = useAds();
+  const drafts = useDrafts();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const filter = (FILTERS.includes(params.get("estado") as Filter) ? params.get("estado") : "all") as Filter;
@@ -59,6 +61,7 @@ export default function LibraryPage() {
           </Button>
         }
       />
+      <DraftsSection drafts={drafts.data?.rascunhos ?? []} />
       {all.length > 0 && (
         <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1 sm:max-w-sm">

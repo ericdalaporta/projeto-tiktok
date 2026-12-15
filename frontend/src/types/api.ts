@@ -34,7 +34,8 @@ export interface Plan {
 }
 
 export interface AccountSummary {
-  cliente: { id: string; nome: string; simulado: boolean };
+  /** `ref`: referência pública da conta (hash), só para separar dados locais; o id da sessão nunca vem ao navegador */
+  cliente: { ref: string; nome: string; simulado: boolean };
   plano: Plan | null;
   videos_total: number;
   videos_usados: number;
@@ -314,7 +315,8 @@ export interface ProfileAnalysis {
   engajamento_mediano_pct?: number;
   por_semana?: number;
   por_horario?: Record<string, ProfileGroup>;
-  por_duracao?: Record<string, ProfileGroup>;
+  /** soma do último mês e a variação das visualizações contra o mês anterior (null sem mês anterior) */
+  ultimos_30_dias?: { views: number; likes: number; comments: number; shares: number; videos: number; variacao_views_pct: number | null };
   destaques?: { id: string; titulo: string; views: number; vezes_a_mediana: number }[];
   recomendacoes?: ProfileRecommendation[];
   metodo?: string;
@@ -324,6 +326,7 @@ export interface ProfileResponse {
   demonstracao: boolean;
   aviso?: string;
   motivo?: string;
+  seguidores?: number;
   analise?: ProfileAnalysis;
 }
 
@@ -340,9 +343,9 @@ export interface RadarProduct {
   indice_vendas: number;
   tendencia: "subindo" | "nova" | "estável" | "caindo";
   demonstracao: boolean;
+  modo_sugerido: ModeKey;
 }
 export interface RadarDetail extends RadarProduct {
-  modo_sugerido: ModeKey;
   por_que: string;
   ideias: string[];
 }
@@ -361,4 +364,16 @@ export interface RadarResponse {
   categorias?: Record<string, string>;
   ordens?: Record<string, string>;
   produtos?: RadarProduct[];
+}
+
+/** Rascunho da criação guardado no servidor (Meus vídeos → Rascunhos). Não é pedido de produção. */
+export interface SavedDraft {
+  id: string;
+  etapa: number;
+  modo: ModeKey | "";
+  foto: string;
+  nome: string;
+  criado: number;
+  atualizado: number;
+  dados?: Record<string, unknown>;
 }

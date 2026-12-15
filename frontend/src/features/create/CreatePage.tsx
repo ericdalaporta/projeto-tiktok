@@ -1,40 +1,44 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Info, Loader2, Sparkle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Info, Loader2, Sparkle } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CaptionGallery } from "@/components/creation/CaptionGallery";
 import { FashionOptions } from "@/components/creation/FashionOptions";
-import { ModeExample, ModeGallery } from "@/components/creation/ModeGallery";
+import { ModeGallery } from "@/components/creation/ModeGallery";
 import { UploadZone } from "@/components/creation/UploadZone";
 import { VoiceLibrary } from "@/components/creation/VoiceLibrary";
 import { errorMessage, ErrorState, PageHeader, PageSkeleton } from "@/components/layout/States";
 import { CaptionSample, CAPTION_SPECS, PhoneFrame, useCaptionTick } from "@/components/media/Phone";
+import { PhonePreview } from "@/components/media/PhonePreview";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { keys, useAccount, usePreferences, useProducts, useVoices } from "@/hooks/queries";
+import { keys, useAccount, usePreferences, useVoices } from "@/hooks/queries";
 import { api, newKey } from "@/services/api";
-import type { ModeKey, VideoLanguage } from "@/types/api";
-import { exampleMedia, prefersReducedMotion } from "@/lib/media";
+import type { AccountResponse, ModeKey, VideoLanguage } from "@/types/api";
+import { exampleMedia } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import {
-  clearDraft,
+  asDraft,
+  clampStep,
+  clearWork,
   EMPTY_DRAFT,
   fashionReady,
-  hasSavedDraft,
   isFashion,
-  loadDraft,
-  loadStep,
-  saveDraft,
+  loadWork,
+  saveWork,
+  snapshot,
   toRequest,
   usesPackaging,
   withPreferences,
   type Draft,
+  type StartState,
 } from "./draft";
 
 export { toRequest, type Draft } from "./draft";
@@ -42,47 +46,56 @@ export { toRequest, type Draft } from "./draft";
 const STEPS = ["setup", "custom", "review"] as const;
 const LANGS: VideoLanguage[] = ["pt-BR", "en", "es"];
 
-function Stepper({ step, onGo, canGo }: { step: number; onGo: (i: number) => void; canGo: (i: number) => boolean }) {
+/** A tela do desktop tem a coluna da prévia; no celular a prévia vem logo abaixo dos modos. */
+function useMediaQuery(q: string): boolean {
+  const [m, setM] = useState(() => globalThis.matchMedia?.(q).matches ?? false);
+  useEffect(() => {
+    const mq = globalThis.matchMedia?.(q);
+    if (!mq) return;
+    const f = () => setM(mq.matches);
+    f();
+    mq.addEventListener?.("change", f);
+    return () => mq.removeEventListener?.("change", f);
+  }, [q]);
+  return m;
+}
+
+/** O exemplo do modo no celular, com a amostra de legenda por cima (o vídeo real só existe depois de gerar). */
+function ModePhone({ d, className }: { d: Draft; className?: string }) {
   const { t } = useTranslation();
+  const fashion = isFashion(d.mode);
+  const captionsOn = fashion ? !!d.texto_tela.trim() : d.legendas;
+  const tick = useCaptionTick(560, !!d.mode && captionsOn);
+  const sample = fashion && d.texto_tela.trim() ? d.texto_tela.trim() : t("create.voice.sample", { lng: d.idioma });
+  const mid = CAPTION_SPECS[d.estilo_legenda].position === "meio";
   return (
-    <ol className="mb-6 flex items-center gap-1 overflow-x-auto scrollbar-none sm:mb-8" aria-label={t("create.stepOf", { n: step + 1, total: STEPS.length })}>
-      {STEPS.map((s, i) => {
-        const done = i < step;
-        const cur = i === step;
-        return (
-          <li key={s} className="flex min-w-0 shrink-0 items-center gap-1 sm:flex-1">
-            <button
-              type="button"
-              onClick={() => onGo(i)}
-              disabled={!canGo(i)}
-              aria-current={cur ? "step" : undefined}
-              className={cn(
-                "flex h-9 items-center gap-2 rounded-lg pr-2 pl-1 text-[13px] font-medium transition-colors",
-                cur ? "text-foreground" : "text-muted-foreground",
-                canGo(i) && !cur && "hover:text-foreground",
-              )}
-            >
-              <span
-                className={cn(
-                  "grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular transition-colors",
-                  cur ? "bg-foreground text-background" : done ? "bg-foreground/85 text-background" : "border border-border-strong bg-surface text-muted-foreground",
-                )}
-              >
-                {done ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : i + 1}
-              </span>
-              <span className={cn("whitespace-nowrap", !cur && "max-sm:hidden")}>{t(`create.steps.${s}`)}</span>
-            </button>
-            {i < STEPS.length - 1 && <span className={cn("h-px w-6 shrink-0 sm:flex-1", done ? "bg-foreground/60" : "bg-border-strong")} aria-hidden />}
-          </li>
-        );
-      })}
-    </ol>
+    <PhoneFrame className={className}>
+      {d.mode ? (
+        <PhonePreview
+          key={d.mode}
+          mode={d.mode}
+          overlay={
+            captionsOn && (
+              <div className={cn("pointer-events-none absolute inset-x-3 flex justify-center", mid ? "top-1/2 -translate-y-1/2" : "bottom-[20%]")}>
+                <CaptionSample style={d.estilo_legenda} text={sample} tick={tick} size={14} />
+              </div>
+            )
+          }
+        />
+      ) : d.foto ? (
+        <img src={d.foto} alt="" className="absolute inset-0 h-full w-full bg-[#1d1f23] object-contain" />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-[#24272c] to-[#15171b] px-6 text-center text-xs text-white/60">
+          {t("create.preview.empty")}
+        </div>
+      )}
+    </PhoneFrame>
   );
 }
 
 function Card({ title, hint, action, children, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl border border-border bg-surface p-4 shadow-xs sm:p-5", className)}>
+    <section className={cn("card p-4 sm:p-5", className)}>
       {(title || action) && (
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="space-y-0.5">
@@ -119,7 +132,7 @@ function ToggleRow({ id, label, hint, checked, onChange, disabled, testId }: {
   );
 }
 
-/** Painel à direita (desktop): exemplo ilustrativo do modo ou a foto enviada, sempre rotulados, e o resumo das escolhas.
+/** Painel à direita (desktop): o exemplo do modo (rotulado "Exemplo") ou a foto enviada e o resumo das escolhas.
  *  Antes de existir vídeo, nada aqui finge ser o resultado. */
 function SidePanel({ d, narration, voiceName, duration, left, langName }: {
   d: Draft;
@@ -132,9 +145,6 @@ function SidePanel({ d, narration, voiceName, duration, left, langName }: {
   const { t } = useTranslation();
   const fashion = isFashion(d.mode);
   const captionsOn = fashion ? !!d.texto_tela.trim() : d.legendas;
-  const tick = useCaptionTick(560, !!d.mode && captionsOn);
-  const sample = fashion && d.texto_tela.trim() ? d.texto_tela.trim() : t("create.voice.sample", { lng: d.idioma });
-  const mid = CAPTION_SPECS[d.estilo_legenda].position === "meio";
   const rows: [string, ReactNode][] = [
     [t("create.review.product"), d.foto ? <img src={d.foto} alt="" className="ml-auto size-7 rounded-md border border-border object-cover" /> : "—"],
     [t("create.review.mode"), d.mode ? t(`modes.${d.mode}.name`) : "—"],
@@ -153,31 +163,16 @@ function SidePanel({ d, narration, voiceName, duration, left, langName }: {
     [t("create.review.format"), t("create.review.formatShort")],
   ];
   return (
-    <aside className="hidden lg:block" aria-label={t("create.preview.label")}>
-      <div className="sticky top-8 space-y-3">
-        <div className="rounded-2xl border border-border bg-surface p-3 shadow-sm">
-          <PhoneFrame className="mx-auto max-w-[236px]">
-            {d.mode ? (
-              <ModeExample mode={d.mode} playing={!prefersReducedMotion()} className="absolute inset-0" label={false} />
-            ) : d.foto ? (
-              <img src={d.foto} alt="" className="absolute inset-0 h-full w-full bg-[#1d1f23] object-contain" />
-            ) : (
-              <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-[#24272c] to-[#15171b] px-6 text-center text-xs text-white/60">
-                {t("create.preview.empty")}
-              </div>
-            )}
-            {d.mode && captionsOn && (
-              <div className={cn("absolute inset-x-3 flex justify-center", mid ? "top-1/2 -translate-y-1/2" : "bottom-[18%]")}>
-                <CaptionSample style={d.estilo_legenda} text={sample} tick={tick} size={14} />
-              </div>
-            )}
-          </PhoneFrame>
+    <aside aria-label={t("create.preview.label")}>
+      <div className="sticky top-6 space-y-3">
+        <div className="card p-3">
+          <ModePhone d={d} className="mx-auto max-w-[256px]" />
           <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-2xs text-muted-foreground" data-testid="preview-label">
             <Info className="size-3" aria-hidden />
             {d.mode ? t("create.preview.exampleLabel") : d.foto ? t("create.preview.photoLabel") : t("create.preview.emptyHint")}
           </p>
         </div>
-        <dl className="divide-y divide-border rounded-2xl border border-border bg-surface px-4 py-1 shadow-xs" data-testid="side-summary">
+        <dl className="card divide-y divide-border px-4 py-1" data-testid="side-summary">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-3 py-2 text-[12.5px]">
               <dt className="text-muted-foreground">{k}</dt>
@@ -191,30 +186,190 @@ function SidePanel({ d, narration, voiceName, duration, left, langName }: {
   );
 }
 
+/** Sair da criação com algo por guardar: salvar como rascunho (ação principal), continuar ou sair sem salvar.
+ *  Só aparece na navegação dentro do app; fechar a aba usa o aviso do próprio navegador. */
+function ExitDialog({ open, saving, error, onSave, onStay, onLeave }: {
+  open: boolean;
+  saving: boolean;
+  error: string;
+  onSave: () => void;
+  onStay: () => void;
+  onLeave: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onStay()}>
+      <DialogContent showCloseButton={false} className="max-w-[420px] gap-5 sm:max-w-[420px]" data-testid="exit-dialog">
+        <DialogHeader className="gap-1.5 text-left">
+          <DialogTitle className="text-[18px] leading-snug">{t("create.exit.title")}</DialogTitle>
+          <DialogDescription>{t("create.exit.body")}</DialogDescription>
+        </DialogHeader>
+        {error && (
+          <p role="alert" className="text-[13px] text-danger">
+            {error}
+          </p>
+        )}
+        <DialogFooter className="flex-col gap-2 sm:flex-col">
+          <Button size="lg" className="w-full" onClick={onSave} disabled={saving} data-testid="exit-save" autoFocus>
+            {saving && <Loader2 className="animate-spin" aria-hidden />}
+            {t("create.exit.save")}
+          </Button>
+          <Button size="lg" variant="outline" className="w-full" onClick={onStay} disabled={saving} data-testid="exit-stay">
+            {t("create.exit.keep")}
+          </Button>
+          <Button variant="ghost" className="w-full text-muted-foreground hover:text-danger" onClick={onLeave} disabled={saving} data-testid="exit-leave">
+            {t("create.exit.leave")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function CreatePage() {
+  const { t } = useTranslation();
+  const account = useAccount();
+  const [params] = useSearchParams();
+  const draftId = params.get("rascunho") ?? "";
+  const saved = useQuery({ queryKey: ["rascunho", draftId], queryFn: () => api.draft(draftId), enabled: !!draftId, staleTime: 0, gcTime: 0 });
+
+  if (account.isPending || (draftId && saved.isPending)) return <PageSkeleton />;
+  if (account.isError) return <ErrorState error={account.error} onRetry={() => void account.refetch()} />;
+  if (draftId && saved.isError) return <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />;
+  const acc = account.data;
+  if (!acc.conta.plano) {
+    return (
+      <>
+        <PageHeader title={t("create.title")} />
+        <div className="card p-8 text-center">
+          <p className="text-[15px] font-semibold">{t("home.noPlanTitle")}</p>
+          <p className="mt-1 text-muted-foreground">{t("home.noPlanBody")}</p>
+          <Button asChild className="mt-4">
+            <Link to="/configuracoes#plano">{t("shell.choosePlan")}</Link>
+          </Button>
+        </div>
+      </>
+    );
+  }
+  // a chave remonta o editor ao trocar de rascunho (estado novo, sem resto do anterior)
+  return <CreateEditor key={draftId || "nova"} acc={acc} serverDraft={draftId ? saved.data : undefined} />;
+}
+
+interface Initial {
+  d: Draft;
+  step: number;
+  draftId: string;
+  base: string;
+  /** criação nova vazia: as preferências criativas ainda vão preenchê-la */
+  fresh: boolean;
+  /** havia uma criação não salva desta conta, substituída por uma que veio do Radar/Duplicar */
+  displaced?: { d: Draft; step: number; draftId: string };
+}
+
+function initial(ref: string, start: Draft | undefined, server: SavedDraftLike | undefined): Initial {
+  const work = loadWork(ref);
+  const dirtyWork = work && snapshot(work.d) !== work.base ? work : null;
+  if (start) {
+    const d = asDraft(start);
+    return { d, step: 0, draftId: "", base: snapshot(d), fresh: false, displaced: dirtyWork ?? undefined };
+  }
+  if (server) {
+    // recarregou a página no meio da edição deste rascunho: a cópia local (mais nova) vale
+    if (work && work.draftId === server.id) return { ...work, fresh: false };
+    const d = asDraft(server.dados);
+    return { d, step: clampStep(server.etapa), draftId: server.id, base: snapshot(d), fresh: false };
+  }
+  if (work) return { ...work, fresh: false };
+  return { d: EMPTY_DRAFT, step: 0, draftId: "", base: snapshot(EMPTY_DRAFT), fresh: true };
+}
+
+type SavedDraftLike = { id: string; etapa: number; dados?: Record<string, unknown> };
+
+function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?: SavedDraftLike }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
-  const account = useAccount();
   const prefs = usePreferences();
-  const products = useProducts();
-  const fresh = useRef(!hasSavedDraft());
-  const [d, setD] = useState<Draft>(loadDraft);
-  const [step, setStep] = useState(() => (hasSavedDraft() ? loadStep() : 0));
-  const [details, setDetails] = useState(() => !!(d.nome || d.caracteristicas || d.info));
+  const ref = acc.conta.cliente.ref;
+  const [init] = useState(() => initial(ref, (location.state as StartState | null)?.start, serverDraft));
+  const fresh = useRef(init.fresh);
+  const [d, setD] = useState<Draft>(init.d);
+  const [step, setStep] = useState(init.step);
+  const [draftId] = useState(init.draftId);
+  const [base, setBase] = useState(init.base);
+  const [details, setDetails] = useState(() => !!(init.d.nome || init.d.caracteristicas || init.d.info));
   const key = useRef(newKey("criar"));
+  const leaving = useRef(false);
+  const created = useRef(false);
   const voices = useVoices();
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const dirty = snapshot(d) !== base;
 
-  // preferências criativas preenchem só um rascunho novo
+  // preferências criativas preenchem só uma criação nova e intocada — e viram o novo "sem mudanças"
   useEffect(() => {
     if (fresh.current && prefs.data) {
       fresh.current = false;
-      setD((x) => withPreferences(x, prefs.data.preferencias));
+      const p = withPreferences(EMPTY_DRAFT, prefs.data.preferencias);
+      setD((x) => (snapshot(x) === snapshot(EMPTY_DRAFT) ? p : x));
+      setBase(snapshot(p));
     }
   }, [prefs.data]);
 
-  useEffect(() => saveDraft(d, step), [d, step]);
+  // o estado da navegação (Radar/Duplicar) vale uma vez: recarregar a página não o aplica de novo
+  const once = useRef(false);
+  useEffect(() => {
+    if (once.current) return;
+    once.current = true;
+    if ((location.state as StartState | null)?.start) void nav(location.pathname + location.search, { replace: true, state: null });
+    // uma criação não salva desta conta ia ser substituída: vai para os rascunhos, nada se perde
+    if (init.displaced) {
+      const w = init.displaced;
+      void api.saveDraft(w.d, w.step, w.draftId || undefined).then(
+        () => {
+          void qc.invalidateQueries({ queryKey: keys.drafts });
+          toast.message(t("create.exit.recovered"));
+        },
+        () => undefined,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // cópia de trabalho desta conta (recarregar a página não perde nada); sem mudanças, não guarda nada
+  useEffect(() => {
+    if (leaving.current) return;
+    if (dirty) saveWork(ref, { d, step, draftId, base });
+    else clearWork(ref);
+  }, [d, step, draftId, base, dirty, ref]);
+
+  // fechar a aba ou recarregar com algo por guardar: só o aviso nativo do navegador é possível (e a cópia local fica)
+  useEffect(() => {
+    if (!dirty) return;
+    const f = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", f);
+    return () => window.removeEventListener("beforeunload", f);
+  }, [dirty]);
+
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !leaving.current && dirty && currentLocation.pathname !== nextLocation.pathname);
+  const saveAsDraft = useMutation({
+    mutationFn: () => api.saveDraft(d, step, draftId || undefined),
+    onSuccess: () => {
+      leaving.current = true;
+      clearWork(ref);
+      void qc.invalidateQueries({ queryKey: keys.drafts });
+      toast.success(t("create.exit.saved"));
+      if (blocker.state === "blocked") blocker.proceed();
+    },
+  });
+  const leaveWithoutSaving = () => {
+    leaving.current = true;
+    clearWork(ref);
+    if (blocker.state === "blocked") blocker.proceed();
+  };
 
   const fashion = isFashion(d.mode);
   const narration = fashion ? false : d.mode === "ugc_review" ? true : d.narracao;
@@ -245,7 +400,17 @@ export default function CreatePage() {
   const create = useMutation({
     mutationFn: () => api.create({ ...request!, chave: key.current, confirmado: true }),
     onSuccess: (ad) => {
-      clearDraft();
+      // gerou: a criação virou um vídeo; a cópia local e o rascunho guardado (se havia) saem. Um clique duplo devolve
+      // o mesmo pedido duas vezes (chave idempotente): só o primeiro retorno arruma a casa.
+      if (created.current) return;
+      created.current = true;
+      leaving.current = true;
+      clearWork(ref);
+      if (draftId)
+        void api
+          .deleteDraft(draftId)
+          .catch(() => undefined)                 // já apagado: nada a fazer
+          .finally(() => void qc.invalidateQueries({ queryKey: keys.drafts }));
       qc.setQueryData(keys.ad(ad.id), ad);
       void qc.invalidateQueries({ queryKey: keys.ads });
       void qc.invalidateQueries({ queryKey: keys.account });
@@ -254,24 +419,7 @@ export default function CreatePage() {
     },
   });
 
-  if (account.isPending) return <PageSkeleton />;
-  if (account.isError) return <ErrorState error={account.error} onRetry={() => void account.refetch()} />;
-  const acc = account.data;
-  if (!acc.conta.plano) {
-    return (
-      <>
-        <PageHeader title={t("create.title")} />
-        <div className="rounded-2xl border border-border bg-surface p-8 text-center shadow-xs">
-          <p className="text-[15px] font-semibold">{t("home.noPlanTitle")}</p>
-          <p className="mt-1 text-muted-foreground">{t("home.noPlanBody")}</p>
-          <Button asChild className="mt-4">
-            <Link to="/configuracoes#plano">{t("shell.choosePlan")}</Link>
-          </Button>
-        </div>
-      </>
-    );
-  }
-
+  const plan = acc.conta.plano!;
   const sample = t("create.voice.sample", { lng: d.idioma });
   const go = (i: number) => {
     if (!canGo(i)) return;
@@ -281,7 +429,6 @@ export default function CreatePage() {
   const voiceName = eligibleVoices.find((v) => v.id === d.voz)?.nome ?? "";
   const langName = acc.idiomas?.[d.idioma] ?? d.idioma;
   const captionBg = d.mode ? exampleMedia(d.mode).poster : exampleMedia("pov_review").poster;
-  const saved = (products.data?.produtos ?? []).filter((p) => p.foto !== d.foto).slice(0, 8);
 
   const content = [
     // 1. produto e modo
@@ -292,36 +439,21 @@ export default function CreatePage() {
           hint={fashion ? t("create.fashion.photoHint") : t("create.product.photoHint")}
           value={d.foto}
           onChange={(u) => set("foto", u)}
-          pasteTarget
           required
           testId="upload-photo"
         />
-        {saved.length > 0 && !d.foto && (
-          <div className="mt-4 space-y-2" data-testid="saved-products">
-            <p className="text-xs font-medium text-muted-foreground">{t("create.product.saved")}</p>
-            <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">
-              {saved.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() =>
-                    setD((x) => ({ ...x, foto: p.foto, embalagem: p.embalagem || x.embalagem, referencia: p.referencia || x.referencia, nome: x.nome || p.nome }))
-                  }
-                  className="group flex w-20 shrink-0 flex-col items-center gap-1 text-center"
-                  title={p.nome}
-                >
-                  <img src={p.foto} alt="" className="size-16 rounded-lg border border-border bg-surface-2 object-cover transition-shadow group-hover:shadow-sm" />
-                  <span className="w-full truncate text-[11px] text-muted-foreground">{p.nome}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </Card>
 
       <Card title={t("modes.title")} hint={t("modes.subtitle")}>
         <ModeGallery value={d.mode} onChange={(m: ModeKey) => set("mode", m)} />
-        <p className="mt-3 text-2xs text-subtle-foreground">{t("modes.exampleNote")}</p>
+        {!isDesktop && d.mode && (
+          <div className="mt-5 border-t border-border pt-5">
+            <ModePhone d={d} className="mx-auto max-w-[220px]" />
+            <p className="mt-2.5 text-center text-2xs text-muted-foreground" data-testid="preview-label">
+              {t("create.preview.exampleLabel")}
+            </p>
+          </div>
+        )}
       </Card>
 
       <Card title={t("create.product.extraTitle")} hint={t("create.product.extraHint")}>
@@ -475,7 +607,7 @@ export default function CreatePage() {
           {(
             [
               [t("create.review.mode"), d.mode ? t(`modes.${d.mode}.name`) : "—"],
-              [t("create.review.duration"), summary.data ? t("common.seconds", { n: summary.data.duracao_s }) : t("common.seconds", { n: acc.conta.plano.duracao_s })],
+              [t("create.review.duration"), summary.data ? t("common.seconds", { n: summary.data.duracao_s }) : t("common.seconds", { n: plan.duracao_s })],
               [t("create.review.format"), t("create.review.formatValue")],
               [t("create.review.language"), langName],
               ...(fashion
@@ -538,35 +670,22 @@ export default function CreatePage() {
   const last = step === STEPS.length - 1;
   const canCreate = !!summary.data?.pode_criar && !summary.isFetching;
   const blocked = !valid[step] ? (step === 0 ? (!d.foto ? t("create.product.required") : t("modes.required")) : fashion ? t("create.fashion.authorizationRequired") : t("create.voice.voiceRequired")) : "";
-  const pristine = JSON.stringify(d) === JSON.stringify(EMPTY_DRAFT);
   return (
     <div lang={i18n.language}>
-      <PageHeader
-        title={t("create.title")}
-        subtitle={t("create.subtitle")}
-        actions={
-          !pristine ? (
-            <span className="flex items-center gap-3 text-xs text-muted-foreground" data-testid="draft-status">
-              <span className="flex items-center gap-1">
-                <Check className="size-3.5" aria-hidden /> {t("create.draftSaved")}
-              </span>
-              <button
-                type="button"
-                className="touch-link inline-flex items-center font-medium underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => {
-                  clearDraft();
-                  setD(prefs.data ? withPreferences(EMPTY_DRAFT, prefs.data.preferencias) : EMPTY_DRAFT);
-                  setStep(0);
-                }}
-              >
-                {t("create.discard")}
-              </button>
-            </span>
-          ) : undefined
-        }
+      {/* só a etapa atual aparece; a sequência continua a mesma (sem linha do tempo de etapas) */}
+      <PageHeader title={t(`create.steps.${STEPS[step] ?? "setup"}`)} />
+      <ExitDialog
+        open={blocker.state === "blocked"}
+        saving={saveAsDraft.isPending}
+        error={saveAsDraft.isError ? errorMessage(saveAsDraft.error, t) : ""}
+        onSave={() => saveAsDraft.mutate()}
+        onStay={() => {
+          saveAsDraft.reset();
+          if (blocker.state === "blocked") blocker.reset();
+        }}
+        onLeave={leaveWithoutSaving}
       />
-      <Stepper step={step} onGo={go} canGo={canGo} />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_288px] xl:grid-cols-[minmax(0,1fr)_304px]">
         <div className="min-w-0">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -580,9 +699,13 @@ export default function CreatePage() {
             </motion.div>
           </AnimatePresence>
           <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-6 -mx-4 flex items-center justify-between gap-3 border-t border-border bg-background/90 px-4 py-3 backdrop-blur lg:bottom-4 lg:mx-0 lg:rounded-2xl lg:border lg:bg-surface/90 lg:px-3 lg:shadow-md">
-            <Button variant="ghost" onClick={() => go(Math.max(0, step - 1))} disabled={step === 0}>
-              <ArrowLeft aria-hidden /> {t("create.back")}
-            </Button>
+            {step > 0 ? (
+              <Button variant="ghost" onClick={() => go(step - 1)} data-testid="back">
+                <ArrowLeft aria-hidden /> {t("create.back")}
+              </Button>
+            ) : (
+              <span />
+            )}
             <div className="flex items-center gap-3">
               {blocked && <span className="hidden text-[13px] text-muted-foreground sm:inline">{blocked}</span>}
               {last ? (
@@ -598,14 +721,16 @@ export default function CreatePage() {
             </div>
           </div>
         </div>
+        {isDesktop && (
         <SidePanel
           d={d}
           narration={narration}
           voiceName={voiceName}
-          duration={summary.data?.duracao_s ?? acc.conta.plano.duracao_s}
+          duration={summary.data?.duracao_s ?? plan.duracao_s}
           left={acc.conta.videos_restantes}
           langName={langName}
         />
+        )}
       </div>
     </div>
   );

@@ -107,7 +107,7 @@ export function PublishPanel({ ad }: { ad: Ad }) {
   const tz = timeZone();
 
   return (
-    <section className="space-y-4 rounded-2xl border border-border bg-surface p-5" aria-labelledby="pub-title" data-testid="publish-panel">
+    <section className="space-y-4 card p-5" aria-labelledby="pub-title" data-testid="publish-panel">
       <div className="flex items-start justify-between gap-3">
         <h2 id="pub-title" className="text-[15px] font-semibold">
           {t("publishing.form.title")}

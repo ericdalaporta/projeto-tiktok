@@ -1,10 +1,10 @@
 import type { CaptionStyle, CreateOptions, DuplicateDraft, FashionStyle, FashionWearer, ModeKey, Preferences, VideoLanguage } from "@/types/api";
 import { FASHION_STYLES, FASHION_TEXT_MAX } from "@/types/api";
 
-/** Rascunho da criação: guardado no navegador a cada mudança (sobrevive a recarregar a página e a trocar de etapa). */
-export const DRAFT_KEY = "cenara.rascunho";
-export const STEP_KEY = "cenara.rascunho.etapa";
-
+/** A criação em andamento. Duas camadas (Missão 8):
+ *  - cópia de trabalho no navegador, separada por conta (`cenara.criacao.<ref>`): sobrevive a recarregar a página;
+ *  - rascunhos guardados no servidor (Meus vídeos → Rascunhos), só quando o cliente escolhe "Salvar como rascunho".
+ *  Nenhuma das duas é pedido de produção: gerar exige a confirmação da última etapa. */
 export interface Draft {
   /** vazio até o cliente escolher: nenhum modo vem marcado */
   mode: ModeKey | "";
@@ -49,49 +49,70 @@ export const EMPTY_DRAFT: Draft = {
   autorizacao_pessoa: false,
 };
 
-export function hasSavedDraft(): boolean {
-  try {
-    return !!localStorage.getItem(DRAFT_KEY);
-  } catch {
-    return false;
-  }
+export interface WorkCopy {
+  d: Draft;
+  step: number;
+  /** rascunho do servidor que está sendo editado ("" = criação nova) */
+  draftId: string;
+  /** o estado "sem mudanças" (vazio + preferências, rascunho como foi aberto, ou o que veio do Radar/Duplicar) */
+  base: string;
 }
 
-export function loadDraft(): Draft {
+const LEGACY = ["cenara.rascunho", "cenara.rascunho.etapa"] as const;
+export const workKey = (ref: string) => `cenara.criacao.${ref}`;
+export const snapshot = (d: Draft) => JSON.stringify(d);
+export const clampStep = (n: unknown) => (Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 2 ? (n as number) : 0);
+
+/** Um rascunho vindo do servidor ou de outra tela: só os campos conhecidos, nada de valor estranho. */
+export function asDraft(raw: unknown): Draft {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...EMPTY_DRAFT };
+  for (const k of Object.keys(EMPTY_DRAFT) as (keyof Draft)[]) {
+    if (k in r && typeof r[k] === typeof EMPTY_DRAFT[k]) out[k] = r[k];
+  }
+  return out as unknown as Draft;
+}
+
+export function loadWork(ref: string): WorkCopy | null {
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw) return { ...EMPTY_DRAFT, ...(JSON.parse(raw) as Partial<Draft>) };
+    const raw = localStorage.getItem(workKey(ref));
+    if (raw) {
+      const w = JSON.parse(raw) as Partial<WorkCopy>;
+      return { d: asDraft(w.d), step: clampStep(w.step), draftId: String(w.draftId ?? ""), base: String(w.base ?? snapshot(EMPTY_DRAFT)) };
+    }
+    // rascunho da versão anterior (sem dono): vira a cópia de trabalho da conta que abrir a criação, uma vez só
+    const legado = localStorage.getItem(LEGACY[0]);
+    if (legado) {
+      const w: WorkCopy = { d: asDraft(JSON.parse(legado)), step: clampStep(Number(localStorage.getItem(LEGACY[1]) ?? 0)), draftId: "", base: snapshot(EMPTY_DRAFT) };
+      LEGACY.forEach((k) => localStorage.removeItem(k));
+      saveWork(ref, w);
+      return w;
+    }
+  } catch {
+    /* ignora: armazenamento indisponível ou corrompido */
+  }
+  return null;
+}
+
+export function saveWork(ref: string, w: WorkCopy) {
+  try {
+    localStorage.setItem(workKey(ref), JSON.stringify(w));
   } catch {
     /* ignora */
   }
-  return EMPTY_DRAFT;
 }
 
-export function saveDraft(d: Draft, step?: number) {
+export function clearWork(ref: string) {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
-    if (step !== undefined) localStorage.setItem(STEP_KEY, String(step));
+    localStorage.removeItem(workKey(ref));
   } catch {
     /* ignora */
   }
 }
 
-export function loadStep(): number {
-  try {
-    const n = Number(localStorage.getItem(STEP_KEY) ?? 0);
-    return Number.isInteger(n) && n >= 0 && n <= 2 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export function clearDraft() {
-  try {
-    localStorage.removeItem(DRAFT_KEY);
-    localStorage.removeItem(STEP_KEY);
-  } catch {
-    /* ignora */
-  }
+/** Abrir a criação já preenchida (Radar, Duplicar): vai pelo estado da navegação, nunca pelo armazenamento. */
+export interface StartState {
+  start: Draft;
 }
 
 /** Preferências criativas só preenchem um rascunho novo; nunca sobrescrevem o que o cliente já mexeu. */

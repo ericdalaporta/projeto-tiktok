@@ -1,14 +1,13 @@
 import { ArrowRight, CalendarClock, ImagePlus, Play, Plus, Shapes } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { useState } from "react";
-import { MODE_ORDER, ModeExample } from "@/components/creation/ModeGallery";
+import { ModeExample } from "@/components/creation/ModeGallery";
 import { ErrorState, PageSkeleton, Section } from "@/components/layout/States";
 import { AdThumb } from "@/components/media/Thumb";
 import { Button } from "@/components/ui/button";
 import { useAccount, useAds, usePublications } from "@/hooks/queries";
 import { formatDate, timeZone } from "@/lib/format";
-import { Discover } from "./Discover";
+import { CreateNext, Performance } from "./Discover";
 
 function Onboarding() {
   const { t } = useTranslation();
@@ -18,7 +17,7 @@ function Onboarding() {
     { icon: Play, title: t("home.step3"), body: t("home.step3Body") },
   ];
   return (
-    <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6" data-testid="onboarding">
+    <section className="card p-5 sm:p-6" data-testid="onboarding">
       <h2 className="text-[15px] font-semibold">{t("home.emptyTitle")}</h2>
       <ol className="mt-4 grid gap-4 sm:grid-cols-3">
         {steps.map(({ icon: Icon, title, body }, i) => (
@@ -40,31 +39,6 @@ function Onboarding() {
   );
 }
 
-/** Os modos com o exemplo ilustrativo de cada um (toca ao passar o mouse, um por vez). */
-function ModeStrip() {
-  const { t } = useTranslation();
-  const [hover, setHover] = useState("");
-  return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 xl:grid-cols-7">
-      {MODE_ORDER.map((m) => (
-        <Link
-          key={m}
-          to="/criar"
-          onPointerEnter={(e) => e.pointerType === "mouse" && setHover(m)}
-          onPointerLeave={() => setHover("")}
-          className="group w-[42%] shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-surface shadow-xs transition-shadow hover:shadow-md sm:w-auto"
-        >
-          <ModeExample mode={m} playing={hover === m} className="aspect-[4/5]" />
-          <div className="border-t border-border p-3">
-            <p className="text-[13px] font-semibold">{t(`modes.${m}.name`)}</p>
-            <p className="line-clamp-2 text-2xs text-muted-foreground">{t(`modes.${m}.short`)}</p>
-          </div>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 export function HomePage() {
   const { t } = useTranslation();
   const account = useAccount();
@@ -76,7 +50,6 @@ export function HomePage() {
   const c = account.data.conta;
   const list = ads.data?.anuncios ?? [];
   const producing = list.filter((a) => a.estado === "produzindo");
-  const recent = list.filter((a) => a.estado !== "produzindo").slice(0, 6);
   const upcoming = (pubs.data?.publicacoes ?? []).filter((p) => ["agendada", "enviando", "processando"].includes(p.estado)).slice(0, 4);
   const recentPubs = (pubs.data?.publicacoes ?? []).slice(0, 4);
 
@@ -84,7 +57,7 @@ export function HomePage() {
     <div className="space-y-10">
       {/* topo: ação principal + franquia */}
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex items-center justify-between gap-6 overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-xs sm:p-8">
+        <div className="flex items-center justify-between gap-6 overflow-hidden card p-6 sm:p-8">
           <div className="min-w-0 max-w-md space-y-4">
             <div className="space-y-2">
               <h1 className="text-[28px] leading-[1.1] font-semibold sm:text-[32px]">{t("home.greeting")}</h1>
@@ -104,7 +77,7 @@ export function HomePage() {
             ))}
           </div>
         </div>
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-xs" data-testid="home-allowance">
+        <div className="flex flex-col justify-between card p-5" data-testid="home-allowance">
           {c.plano ? (
             <>
               <div className="flex items-center justify-between">
@@ -149,42 +122,14 @@ export function HomePage() {
         </Section>
       )}
 
-      {list.length === 0 && !ads.isPending ? (
-        <Onboarding />
-      ) : (
-        <Section
-          title={t("home.recentTitle")}
-          action={
-            <Link to="/meus-videos" className="touch-link inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground">
-              {t("home.recentAll")} <ArrowRight className="size-3.5" aria-hidden />
-            </Link>
-          }
-        >
-          {ads.isError ? (
-            <ErrorState error={ads.error} onRetry={() => void ads.refetch()} />
-          ) : (
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-              {ads.isPending
-                ? Array.from({ length: 6 }, (_, i) => <div key={i} className="aspect-[9/16] animate-pulse rounded-xl bg-surface-2" />)
-                : recent.map((a) => <AdThumb key={a.id} ad={a} />)}
-            </div>
-          )}
-        </Section>
-      )}
+      {list.length === 0 && !ads.isPending && <Onboarding />}
 
       <Section title={t("insights.section")}>
-        <Discover />
+        <Performance />
       </Section>
 
-      <Section
-        title={t("home.modesTitle")}
-        action={
-          <Link to="/criar" className="touch-link inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground">
-            {t("home.modesAll")} <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-        }
-      >
-        <ModeStrip />
+      <Section title={t("next.title")}>
+        <CreateNext usedModes={list.flatMap((a) => (a.modo ? [a.modo] : []))} />
       </Section>
 
       <Section
@@ -198,7 +143,7 @@ export function HomePage() {
         {(upcoming.length ? upcoming : recentPubs).length === 0 ? (
           <p className="rounded-xl border border-dashed border-border-strong px-4 py-5 text-[13px] text-muted-foreground">{t("home.publishingEmpty")}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+          <ul className="divide-y divide-border tile">
             {(upcoming.length ? upcoming : recentPubs).map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-4 py-3 text-[13px]">
                 <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />

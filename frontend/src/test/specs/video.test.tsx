@@ -222,8 +222,39 @@ describe("biblioteca", () => {
     await user.click(within(cards[0]!).getByTestId("ad-menu"));
     await user.click(await screen.findByTestId("menu-duplicate"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
-    expect(JSON.parse(localStorage.getItem("cenara.rascunho")!)).toMatchObject({ mode: "pov_review", estilo_legenda: "karaoke" });
+    // a criação abre preenchida pelo estado da navegação (nada fica no armazenamento compartilhado do navegador)
+    expect((router.state.location.state as { start: Record<string, unknown> }).start).toMatchObject({ mode: "pov_review", estilo_legenda: "karaoke" });
+    expect(localStorage.getItem("cenara.rascunho")).toBeNull();
     expect(calls.some((c) => c.method === "POST" && c.path === "/anuncios")).toBe(false);   // nada foi produzido
+  });
+
+  it("rascunhos aparecem em Meus vídeos, continuam na etapa certa e podem ser excluídos", async () => {
+    let rascunhos = [
+      { id: "r1", etapa: 1, modo: "moda", foto: "", nome: "Vestido midi", criado: 1, atualizado: 1765800000 },
+      { id: "r2", etapa: 0, modo: "", foto: "", nome: "", criado: 1, atualizado: 1765800000 },
+    ];
+    const calls = mockApi({
+      "GET /anuncios": { anuncios: [], conta: account().conta },
+      "GET /rascunhos": () => ({ rascunhos }),
+      "DELETE /rascunhos/r2": () => {
+        rascunhos = rascunhos.filter((r) => r.id !== "r2");
+        return { ok: true };
+      },
+    });
+    const user = userEvent.setup();
+    renderRoute([{ path: "/meus-videos", element: <LibraryPage /> }], "/meus-videos");
+    const r1 = await screen.findByTestId("draft-r1");
+    expect(r1).toHaveTextContent("Vestido midi");
+    expect(r1).toHaveTextContent("Moda");
+    expect(r1).toHaveTextContent("Personalização");
+    expect(within(r1).getByRole("link", { name: "Continuar" })).toHaveAttribute("href", "/criar?rascunho=r1");
+    expect(screen.getByTestId("draft-r2")).toHaveTextContent("Criação sem nome");
+    // sem vídeos ainda: o convite para criar continua aparecendo junto com os rascunhos
+    expect(screen.getByText(/Nenhum vídeo ainda|Seu primeiro|ainda/i)).toBeInTheDocument();
+    await user.click(screen.getByTestId("draft-delete-r2"));
+    await user.click(await screen.findByTestId("draft-delete-confirm"));
+    await waitFor(() => expect(screen.queryByTestId("draft-r2")).toBeNull());
+    expect(calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["DELETE /rascunhos/r2"]);
   });
 });
 

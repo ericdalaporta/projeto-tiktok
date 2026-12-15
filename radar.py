@@ -54,7 +54,8 @@ def _item(t) -> dict:
     pid, nome, cat, preco, comissao, nota, vendas, tend = t
     return {"id": pid, "nome": nome, "categoria": cat, "categoria_nome": CATEGORIAS[cat], "preco": f"R$ {preco}",
             "preco_num": float(preco.replace(",", ".")), "comissao_pct": comissao, "avaliacao": nota,
-            "indice_vendas": vendas, "tendencia": tend, "demonstracao": True}
+            "indice_vendas": vendas, "tendencia": tend, "demonstracao": True,
+            "modo_sugerido": "moda" if cat == "moda" else "pov_review"}
 
 
 class Demonstracao:
@@ -79,8 +80,7 @@ class Demonstracao:
         if not t:
             return None
         x = _item(t)
-        modo = "moda" if x["categoria"] == "moda" else "pov_review"
-        return {**x, "modo_sugerido": modo,
+        return {**x,
                 "por_que": f"Tendência {x['tendencia']} e comissão de {x['comissao_pct']}% (números fictícios).",
                 "ideias": ["Mostre o produto em uso real, de perto", "Gancho com o problema que ele resolve",
                            "Preço e comissão conferidos na loja antes de publicar"]}

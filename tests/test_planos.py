@@ -122,7 +122,7 @@ class Planos(unittest.TestCase):
         t = planos.todos()
         self.assertEqual([(p["preco_centavos"], p["videos_mes"], p["duracao_s"], p["min_generativo_s"],
                            p["resolucao_alvo"]) for p in t.values()],
-                         [(5990, 30, 10, 10, "720p"), (9990, 40, 15, 15, "720p"), (19990, 60, 20, 20, "1080p")])
+                         [(7999, 30, 10, 10, "720p"), (9990, 40, 15, 15, "720p"), (19990, 60, 20, 20, "1080p")])
         # o Premium não cabe na meta com nenhum 1080p nativo: fica pendente, não é rebaixado em silêncio
         self.assertEqual([p["validacao"] for p in t.values()], ["experimental", "experimental", "pendente"])
         self.assertFalse(planos.para_cliente(t["premium"])["disponivel"])

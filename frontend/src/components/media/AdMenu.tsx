@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { fromDuplicate, saveDraft } from "@/features/create/draft";
+import { fromDuplicate, type StartState } from "@/features/create/draft";
 import { keys } from "@/hooks/queries";
 import { api } from "@/services/api";
 import type { Ad, AdListItem } from "@/types/api";
@@ -57,9 +57,8 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
   const duplicate = useMutation({
     mutationFn: () => api.duplicate(ad.id),
     onSuccess: (r) => {
-      saveDraft(fromDuplicate(r.rascunho), 0);
       toast.success(t("library.duplicated"));
-      void nav("/criar");
+      void nav("/criar", { state: { start: fromDuplicate(r.rascunho) } satisfies StartState });
     },
     onError: (e) => toast.error(errorMessage(e, t)),
   });

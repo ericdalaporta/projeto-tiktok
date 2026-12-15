@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import CreatePage from "@/features/create/CreatePage";
@@ -53,8 +53,10 @@ function page() {
   return renderRoute([{ path: "/criar", element: <CreatePage /> }, { path: "/anuncio/:id", element: <p>página do vídeo</p> }], "/criar");
 }
 
-function draft(d: Record<string, unknown>) {
-  localStorage.setItem("cenara.rascunho", JSON.stringify(d));
+const WORK = "cenara.criacao.conta-teste";   // cópia de trabalho da conta de teste (utils.account: ref "conta-teste")
+
+function draft(d: Record<string, unknown>, step = 0) {
+  localStorage.setItem(WORK, JSON.stringify({ d: { ...d }, step, draftId: "", base: "{}" }));
 }
 
 async function upload(user: ReturnType<typeof userEvent.setup>, testId: string, url: string) {
@@ -85,13 +87,20 @@ describe("criar vídeo", () => {
     const user = userEvent.setup();
     const { router } = page();
 
-    // 1. produto e modo: sete modos, nenhum marcado; sem foto e sem modo não continua
+    // 1. produto e modo: só a etapa atual aparece (sem linha do tempo); sete modos, nenhum marcado
     const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Produto e modo");
+    expect(screen.queryByText("Personalização")).toBeNull();
+    expect(screen.queryByText("Revisar e gerar")).toBeNull();
+    expect(screen.queryByTestId("back")).toBeNull();
+    expect(screen.queryByText(/Rascunho salvo|Descartar|Usar um produto já enviado|Ctrl\+V/)).toBeNull();
+    expect(screen.queryByText(/clipes ilustrativos de banco de imagens/)).toBeNull();
+    expect(screen.getByTestId("upload-photo")).toHaveTextContent("Arraste uma imagem ou selecione um arquivo");
     const radios = within(group).getAllByRole("radio");
     expect(radios).toHaveLength(7);
     expect(radios.every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
     expect(screen.getByTestId("next")).toBeDisabled();
-    expect(screen.getAllByText("Exemplo ilustrativo").length).toBe(7);  // exemplos rotulados, não "resultados"
+    expect(screen.getAllByText("Exemplo").length).toBe(7);                // exemplos rotulados, não "resultados"
     await upload(user, "upload-photo", "/files/produto.png");
     expect(screen.getByTestId("next")).toBeDisabled();                     // ainda falta o modo
     await user.click(within(group).getByRole("radio", { name: /POV Unboxing/ }));
@@ -103,9 +112,11 @@ describe("criar vídeo", () => {
     await user.click(screen.getByTestId("details-toggle"));
     await user.type(screen.getByLabelText("Nome"), "Garrafa Azul");
     expect(screen.getByTestId("preview-label")).toHaveTextContent("não é o seu vídeo");
+    expect(screen.getByTestId("phone-preview")).toHaveAttribute("data-preview-mode", "pov_unboxing");
     await user.click(screen.getByTestId("next"));
 
     // 2. personalização: idioma, voz (filtros) e legendas (15 estilos)
+    expect(await screen.findByRole("heading", { level: 1, name: "Personalização" })).toBeInTheDocument();
     await user.click(await screen.findByRole("radio", { name: "English (US)" }));
     const lib = await screen.findByTestId("voice-library");
     expect(within(lib).queryByText("Bruno")).toBeNull();                    // Bruno não fala inglês
@@ -129,6 +140,7 @@ describe("criar vídeo", () => {
 
     // 3. revisar e gerar (um clique só, mesmo com duplo clique)
     const sum = await screen.findByTestId("summary");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Revisar e gerar");
     expect(within(sum).getByText("POV Unboxing")).toBeInTheDocument();
     expect(within(sum).getByText("Júlia")).toBeInTheDocument();
     expect(within(sum).getByText("Caixa preta")).toBeInTheDocument();
@@ -157,7 +169,8 @@ describe("criar vídeo", () => {
     });
     for (const k of ["recorte", "ambiente", "audio", "resolucao", "proporcao", "modelo"]) expect(sent).not.toHaveProperty(k);
     expect(String(sent.chave)).toMatch(/^criar-/);
-    expect(localStorage.getItem("cenara.rascunho")).toBeNull();           // rascunho some depois de criar
+    expect(localStorage.getItem(WORK)).toBeNull();                       // a criação virou vídeo: nada fica guardado
+    expect(screen.queryByTestId("exit-dialog")).toBeNull();               // gerar não pergunta se quer salvar
   });
 
   it("Moda: sem voz, estilo de apresentação, texto na tela e foto de pessoa só com autorização", async () => {
@@ -235,7 +248,7 @@ describe("criar vídeo", () => {
     first.unmount();
     page();
     expect(await screen.findByTestId("toggle-narration")).toBeInTheDocument();  // continua na personalização
-    expect(screen.getByTestId("draft-status")).toHaveTextContent("Rascunho salvo");
+    expect(screen.queryByText(/Rascunho salvo|Descartar/)).toBeNull();          // sem controles fixos de rascunho
     await user.click(screen.getByRole("button", { name: /Voltar/ }));
     const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
     expect(within(group).getByRole("radio", { name: /Demonstração/ })).toHaveAttribute("aria-checked", "true");
@@ -243,8 +256,6 @@ describe("criar vídeo", () => {
 
   it("preferências criativas preenchem um rascunho novo", async () => {
     mockApi({ ...base, "GET /preferencias": { preferencias: { idioma: "es", estilo_legenda: "karaoke", narracao: false } } });
-    draft({});
-    localStorage.removeItem("cenara.rascunho");
     const user = userEvent.setup();
     page();
     await upload(user, "upload-photo", "/files/p.png");
@@ -315,5 +326,130 @@ describe("criar vídeo", () => {
     const input = (await screen.findByTestId("upload-photo")).querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, new File(["x"], "a.gif", { type: "image/gif" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("PNG, JPG ou WEBP");
+  });
+});
+
+describe("criação: envio, rascunhos e saída", () => {
+  const routes = () => [
+    { path: "/criar", element: <CreatePage /> },
+    { path: "/meus-videos", element: <p>meus vídeos</p> },
+    { path: "/anuncio/:id", element: <p>página do vídeo</p> },
+  ];
+
+  it("envio: arrastar e soltar funciona; colar (Ctrl+V) não envia nada", async () => {
+    mockApi(base);
+    renderRoute(routes(), "/criar");
+    const zone = await screen.findByTestId("upload-photo");
+    const sent: string[] = [];
+    const Orig = FakeXHR.prototype.send;
+    FakeXHR.prototype.send = function (this: FakeXHR) {
+      sent.push("envio");
+      Orig.call(this);
+    };
+    try {
+      const file = new File(["x"], "p.png", { type: "image/png" });
+      fireEvent.paste(window, { clipboardData: { files: [file], types: ["Files"] } });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(sent).toHaveLength(0);
+      FakeXHR.next = "/files/arrastada.png";
+      const area = zone.querySelector(".border-dashed")!;
+      fireEvent.drop(area, { dataTransfer: { files: [file] } });
+      await waitFor(() => expect(zone.querySelector('img[src="/files/arrastada.png"]')).not.toBeNull());
+      expect(sent).toHaveLength(1);
+    } finally {
+      FakeXHR.prototype.send = Orig;
+    }
+  });
+
+  it("criação intocada (só preferências aplicadas): sair não pergunta nada", async () => {
+    mockApi({ ...base, "GET /preferencias": { preferencias: { idioma: "es", estilo_legenda: "karaoke" } } });
+    const { router } = renderRoute(routes(), "/criar");
+    await screen.findByRole("radiogroup", { name: "Escolha o modo" });
+    await new Promise((r) => setTimeout(r, 30));
+    await router.navigate("/meus-videos");
+    expect(router.state.location.pathname).toBe("/meus-videos");
+    expect(screen.queryByTestId("exit-dialog")).toBeNull();
+  });
+
+  it("sair com progresso: continuar editando fica; salvar como rascunho guarda no servidor sem gerar nada", async () => {
+    const calls = mockApi({ ...base, "POST /rascunhos": (b: unknown) => ({ id: "r1", etapa: 1, modo: "demonstracao", foto: "/files/p.png", nome: "", criado: 1, atualizado: 1, dados: (b as { dados: unknown }).dados }) });
+    const user = userEvent.setup();
+    const { router } = renderRoute(routes(), "/criar");
+    await upload(user, "upload-photo", "/files/p.png");
+    await user.click(within(screen.getByRole("radiogroup", { name: "Escolha o modo" })).getByRole("radio", { name: /Demonstração/ }));
+    await user.click(screen.getByTestId("next"));                          // trocar de etapa não pergunta nada
+    expect(screen.queryByTestId("exit-dialog")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /Voltar/ }));
+    expect(screen.queryByTestId("exit-dialog")).toBeNull();
+    await screen.findByRole("heading", { level: 1, name: "Produto e modo" });
+    await user.click(screen.getByTestId("next"));
+    await screen.findByTestId("toggle-narration");
+    void router.navigate("/meus-videos");
+    const dlg = await screen.findByTestId("exit-dialog");
+    expect(within(dlg).getByRole("heading")).toHaveTextContent("Salvar sua criação?");
+    expect(dlg).toHaveTextContent("Continue de onde parou quando quiser.");
+    await user.click(within(dlg).getByTestId("exit-stay"));
+    await waitFor(() => expect(screen.queryByTestId("exit-dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/criar");
+    expect(await screen.findByTestId("toggle-narration")).toBeInTheDocument();     // nada se perdeu
+    void router.navigate("/meus-videos");
+    await user.click(await screen.findByTestId("exit-save"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/meus-videos"));
+    const post = calls.find((c) => c.method === "POST" && c.path === "/rascunhos")!.body as { dados: Record<string, unknown>; etapa: number };
+    expect(post.etapa).toBe(1);
+    expect(post.dados).toMatchObject({ foto: "/files/p.png", mode: "demonstracao" });
+    expect(localStorage.getItem(WORK)).toBeNull();
+    // rascunho não é produção: nenhum pedido, resumo ou envio para gerar
+    expect(calls.some((c) => c.path.startsWith("/anuncios"))).toBe(false);
+  });
+
+  it("sair sem salvar descarta a cópia local e não chama o servidor", async () => {
+    const calls = mockApi(base);
+    const user = userEvent.setup();
+    const { router } = renderRoute(routes(), "/criar");
+    await upload(user, "upload-photo", "/files/p.png");
+    expect(localStorage.getItem(WORK)).not.toBeNull();                   // recarregar a página não perderia nada
+    void router.navigate("/meus-videos");
+    await user.click(await screen.findByTestId("exit-leave"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/meus-videos"));
+    expect(localStorage.getItem(WORK)).toBeNull();
+    expect(calls.some((c) => c.path.startsWith("/rascunhos"))).toBe(false);
+  });
+
+  it("abrir um rascunho guardado volta na etapa salva; gerar apaga o rascunho", async () => {
+    let creates = 0;
+    const calls = mockApi({
+      ...base,
+      "GET /rascunhos/r9": { id: "r9", etapa: 2, modo: "cinematico", foto: "/files/p.png", nome: "Caneca", criado: 1, atualizado: 2,
+        dados: { mode: "cinematico", foto: "/files/p.png", nome: "Caneca", narracao: false, legendas: false, idioma: "pt-BR", estilo_legenda: "padrao" } },
+      "DELETE /rascunhos/r9": { ok: true },
+      "POST /anuncios/resumo": (b: unknown) => summary(b as Record<string, unknown>),
+      "POST /anuncios": () => {
+        creates++;
+        return ad({ id: "novo", estado: "produzindo" });
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute(routes(), "/criar?rascunho=r9");
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Revisar e gerar");
+    const sum = await screen.findByTestId("summary");
+    expect(within(sum).getByText("Cinemático")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/anuncios")).toBe(false);   // abrir não gera
+    const btn = await screen.findByTestId("create-submit");
+    await waitFor(() => expect(btn).toBeEnabled());
+    await user.click(btn);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/anuncio/novo"));
+    expect(creates).toBe(1);
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/rascunhos/r9")).toBe(true));
+  });
+
+  it("a cópia local de outra conta no mesmo navegador não aparece", async () => {
+    mockApi(base);
+    localStorage.setItem("cenara.criacao.outra-conta", JSON.stringify({ d: { foto: "/files/de-outra.png", mode: "moda" }, step: 1, draftId: "", base: "{}" }));
+    renderRoute(routes(), "/criar");
+    const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
+    expect(within(group).getAllByRole("radio").every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
+    expect(screen.getByTestId("upload-photo").querySelector("img")).toBeNull();
+    expect(localStorage.getItem("cenara.criacao.outra-conta")).not.toBeNull();   // nem apaga o que é dela
   });
 });

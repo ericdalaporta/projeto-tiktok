@@ -30,7 +30,7 @@ export function errorMessage(e: unknown, t: (k: "common.errorGeneric" | "common.
 export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
   const { t } = useTranslation();
   return (
-    <div role="alert" className={cn("flex flex-col items-start gap-3 rounded-xl border border-border bg-surface p-5", className)}>
+    <div role="alert" className={cn("flex flex-col items-start gap-3 tile p-5", className)}>
       <div className="flex items-center gap-2 font-medium">
         <AlertCircle className="size-4 text-danger" aria-hidden />
         {t("errors.title")}

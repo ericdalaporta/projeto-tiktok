@@ -48,7 +48,7 @@ export function PublicationCalendar({ items }: { items: Publication[] }) {
   const shift = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
 
   return (
-    <section className="rounded-2xl border border-border bg-surface shadow-xs" data-testid="calendar">
+    <section className="card" data-testid="calendar">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
         <h2 className="text-[15px] font-semibold capitalize">{title}</h2>
         <div className="flex items-center gap-1">

@@ -33,8 +33,19 @@ class Analise(unittest.TestCase):
     def test_grupo_pequeno_nao_recomenda(self):
         vs = [{"id": str(i), "titulo": "", "publicado": 1_765_000_000 + i * 86400, "duracao_s": 10,
                "views": 100 + i, "likes": 5, "comments": 1, "shares": 1} for i in range(6)]
-        r = perfil.analisar(vs)                         # todos na mesma faixa de duração: não dá para comparar
-        self.assertTrue(any(x["titulo"].startswith("Ainda não dá para comparar durações") for x in r["recomendacoes"]))
+        r = perfil.analisar(vs)                         # todos no mesmo horário: não dá para comparar
+        self.assertTrue(any(x["titulo"].startswith("Ainda não dá para comparar horários") for x in r["recomendacoes"]))
+
+    def test_sem_recomendacao_de_duracao_e_com_totais_do_mes(self):
+        r = perfil.analisar(perfil.demonstracao())
+        self.assertFalse(any("durações" in x["titulo"] or "vídeos de" in x["titulo"] for x in r["recomendacoes"]))
+        self.assertNotIn("por_duracao", r)
+        m = r["ultimos_30_dias"]
+        vs = perfil.demonstracao()
+        fim = max(v["publicado"] for v in vs)
+        self.assertEqual(m["views"], sum(v["views"] for v in vs if v["publicado"] > fim - perfil.JANELA))
+        self.assertTrue(all(m[k] >= 0 for k in ("likes", "comments", "shares")))
+        self.assertIsInstance(m["variacao_views_pct"], int)
 
     def test_mediana_resiste_a_um_viral(self):
         vs = [{"id": str(i), "titulo": "", "publicado": 1_765_000_000 + i * 86400, "duracao_s": 10,
@@ -54,6 +65,7 @@ class Radar(unittest.TestCase):
         self.assertEqual(com, sorted(com, key=lambda x: (-x["comissao_pct"], x["preco_num"])))
         self.assertTrue(all(x["comissao_pct"] >= 18 for x in f.buscar(comissao_min=18)))
         self.assertTrue(all(x["demonstracao"] for x in f.buscar()))
+        self.assertTrue(all(x["modo_sugerido"] == ("moda" if x["categoria"] == "moda" else "pov_review") for x in f.buscar()))
 
     def test_detalhe_sugere_modo_e_nao_inventa_marca(self):
         d = radar.Demonstracao().detalhe("vestido-midi")
@@ -72,6 +84,7 @@ class Rotas(Base):
         r = self.cliente("GET", "/api/c/perfil/analise").json()
         self.assertTrue(r["disponivel"] and r["demonstracao"])
         self.assertIn("fictícios", r["aviso"])
+        self.assertEqual(r["seguidores"], perfil.SEGUIDORES_DEMO)
         p = self.cliente("GET", "/api/c/radar?categoria=casa").json()
         self.assertTrue(p["demonstracao"] and p["produtos"])
         self.assertEqual(self.cliente("GET", "/api/c/radar/garrafa-termica").json()["produto"]["id"], "garrafa-termica")
@@ -85,6 +98,7 @@ class Rotas(Base):
         r = self.cliente("GET", "/api/c/perfil/analise").json()
         self.assertFalse(r["disponivel"])
         self.assertNotIn("analise", r)
+        self.assertNotIn("seguidores", r)
         p = self.cliente("GET", "/api/c/radar").json()
         self.assertFalse(p["disponivel"])
         self.assertNotIn("produtos", p)

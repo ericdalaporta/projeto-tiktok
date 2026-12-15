@@ -117,6 +117,11 @@ CREATE TABLE IF NOT EXISTS cobrancas (
 CREATE TABLE IF NOT EXISTS eventos_pagamento (
   id TEXT PRIMARY KEY, provedor TEXT NOT NULL, evento TEXT NOT NULL, cobranca TEXT NOT NULL, resultado TEXT NOT NULL,
   recebido INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rascunhos (
+  id TEXT PRIMARY KEY, cliente TEXT NOT NULL REFERENCES clientes(id), dados TEXT NOT NULL,
+  etapa INTEGER NOT NULL DEFAULT 0, criado INTEGER NOT NULL, atualizado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS envios (url TEXT PRIMARY KEY, cliente TEXT NOT NULL, criado INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS rascunhos_cliente ON rascunhos (cliente, atualizado);
 CREATE INDEX IF NOT EXISTS pedidos_periodo ON pedidos (periodo, estado);
 CREATE INDEX IF NOT EXISTS gastos_pedido ON gastos (pedido);
 """

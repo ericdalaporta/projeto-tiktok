@@ -272,7 +272,7 @@ export function VoiceLibrary({
                 key={v.id}
                 data-voice={v.id}
                 className={cn(
-                  "flex flex-col gap-2 rounded-xl border bg-surface p-2.5 transition-colors",
+                  "flex flex-col gap-2 rounded-xl border bg-[var(--card-surface)] shadow-[var(--shadow-card)] p-2.5 transition-colors",
                   sel ? "border-foreground ring-1 ring-foreground" : "border-border hover:border-border-strong",
                 )}
               >
