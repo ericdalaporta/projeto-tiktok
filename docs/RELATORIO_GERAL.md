@@ -83,7 +83,7 @@ empiricamente (sem geração real ou sem usuário real) · **P** = parcial · **
 | 46 | Piloto redesenhado com orçamento itemizado | IN | `piloto.py`; não executado (B: gasto R$ 0) |
 | 47 | Marca: Cenara provisória + 3 propostas SVG + verificação pública | IV | `docs/marca/propostas/` |
 | 48 | Capturas desktop/celular, claro/escuro | IV | `docs/ui/capturas/missao6/` |
-| 49 | Testes Windows e Docker | P | Windows local OK; Docker só na CI (sem Docker neste computador) |
+| 49 | Testes Windows e Docker | IV | local (Windows) e CI do commit `7a220a3`: Docker e Windows com sucesso |
 | 50 | Pagamentos, checkout, Pix, deploy público | D | proibidos nesta missão |
 
 ---
@@ -261,8 +261,8 @@ cenário — está **"em validação"** e não é assinável.
 | Build | `cd frontend && npm run build` | OK (→ `web/painel`) |
 | Ponta a ponta | `<venv playwright>/python tests/e2e/cliente.py .venv/Scripts/python.exe 8798` | **16 de 16**; nenhuma requisição para fora do computador. Uma execução simultânea à suíte do backend teve 10 de 16: a produção simulada falhou sob a máquina sobrecarregada (passos 9–13 e 15 dependem dela); repetida sozinha, 16 de 16 |
 | Capturas + acessibilidade | `<venv playwright>/python docs/ui/capturas.py .venv/Scripts/python.exe 8791 <pasta> . 1920x1080,1440x900,1366x768,390x844,360x800 light,dark tela` | 14 telas × 10 combinações + 10 abas do laboratório |
-| Docker | `.github/workflows/docker.yml` (CI) | roda na CI do GitHub após o envio; **não há Docker neste computador** |
-| Windows | `.github/workflows/windows.yml` (CI) + execução local acima | local OK |
+| Docker | `.github/workflows/docker.yml` (CI) | **sucesso** no commit `7a220a3` (não há Docker neste computador) |
+| Windows | `.github/workflows/windows.yml` (CI) + execução local acima | local OK; **sucesso** na CI do commit `7a220a3` |
 
 Testes ajustados nesta missão (expectativas antigas, não enfraquecidas): modo obrigatório, 23 vozes com categorias,
 voz neutra, piloto novo, POV sem quadro no Essencial (com teste que liga o quadro e confere a reserva), avaliação em
@@ -283,7 +283,7 @@ voz neutra, piloto novo, POV sem quadro no Essencial (com teste que liga o quadr
 9. **Rascunho, favoritas e recentes só no navegador** (`localStorage`) — não sincronizam entre aparelhos.
 10. **`motion` pesa 53 KB gzip** para pouco uso.
 11. **Lote não implementado.**
-12. **Docker não testado localmente** (depende da CI).
+12. **Docker só testado na CI** (não há Docker neste computador).
 13. **Produção simulada sensível a máquina sobrecarregada:** com a suíte do backend rodando ao mesmo tempo, um
     pedido simulado falhou no teste de ponta a ponta. Investigar o limite de tempo da montagem antes do piloto.
 
