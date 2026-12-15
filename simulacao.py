@@ -78,6 +78,33 @@ async def video(o: dict, imagem: Path, segundos: float) -> tuple[Output, float, 
             "simulado: preço de tabela, nada foi cobrado")
 
 
+def opcao_quadro(modelo_real: str) -> dict:
+    """Primeiro quadro POV simulado (a foto do produto com a faixa SIMULAÇÃO · POV), ao preço de tabela do modelo."""
+    m = registro.QUADRO[modelo_real]
+    return {"id": modelo_real, "provider_id": PROVEDOR, "provedor": "Simulação", "rotulo": f"{m['nome']} (simulado)",
+            "finalidade": "quadro", "ativo": True, "erro": "", "usd": float(registro.custo_quadro(modelo_real, 1)),
+            "unidade": "imagem", "licenca": "simulacao", "modelo_real": modelo_real, "verificado": True}
+
+
+def _quadro(imagem: Path) -> bytes:
+    with tempfile.TemporaryDirectory(prefix="criador-sim-") as d:
+        fonte = ""
+        if FONTE.is_file():
+            shutil.copy(FONTE, Path(d, "fonte.ttf"))
+            fonte = "fontfile=fonte.ttf:"
+        filtro = ("scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,"
+                  f"drawtext={fonte}text='SIMULAÇÃO · POV':x=(w-text_w)/2:y=h*0.06:fontsize=34:fontcolor=white@0.9:"
+                  "box=1:boxcolor=black@0.5:boxborderw=10")
+        subprocess.run([_ffmpeg(), "-v", "error", "-y", "-i", str(imagem), "-vf", filtro, "-frames:v", "1", "q.png"],
+                       cwd=d, check=True, creationflags=0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0)
+        return Path(d, "q.png").read_bytes()
+
+
+async def quadro(o: dict, imagem: Path, referencias: int = 1) -> tuple[Output, float]:
+    usd = float(registro.custo_quadro(o["modelo_real"], referencias))
+    return Output(content=await asyncio.to_thread(_quadro, imagem), content_type="image/png"), usd
+
+
 def bipes(texto: str, taxa: int = 22050) -> bytes:
     """Um bipe por palavra (0,24 s) com pausas curtas, e pausa maior no fim das frases: a duração e as pausas
     parecem as de uma fala, para a montagem dividir as cenas, mas ninguém confunde com uma voz."""

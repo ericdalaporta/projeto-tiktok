@@ -173,6 +173,38 @@ details.editar .dentro { padding: 0 16px 16px; display: grid; gap: 14px; }
 .dados dt { color: var(--suave); font-weight: 600; }
 .dados dd { margin: 0; }
 
+/* formato e componentes independentes */
+.formatos { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-bottom: 16px; }
+.opcoes { display: grid; gap: 12px; }
+.alternar { display: flex; align-items: center; gap: 12px; cursor: pointer; min-height: 44px; }
+.alternar input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.alternar .trilho { flex: none; width: 46px; height: 26px; border-radius: 99px; background: #d9d5e6; position: relative; transition: background .15s; }
+.alternar .trilho::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform .15s; }
+.alternar input:checked + .trilho { background: var(--acento); }
+.alternar input:checked + .trilho::after { transform: translateX(20px); }
+.alternar input:focus-visible + .trilho { outline: 3px solid var(--acento); outline-offset: 2px; }
+.alternar > span:last-child { display: grid; }
+.alternar small { color: var(--suave); font-size: 13px; }
+.bloco-voz .frase { font-style: italic; }
+details.mais { margin-top: 14px; }
+.embalagem { display: flex; gap: 12px; align-items: flex-start; }
+.embalagem img { width: 72px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--linha); }
+ul.avisos { margin: 10px 0 0; padding: 10px 14px 10px 30px; border-radius: 12px; background: var(--alerta-suave); color: var(--alerta); font-size: 14px; }
+.componentes span { background: #eceaf3; color: var(--texto2); }
+/* publicar no TikTok (simulação) */
+.publicar { display: grid; gap: 10px; }
+.form-pub { display: grid; gap: 12px; }
+fieldset.grupo { border: 1px solid var(--linha); border-radius: 12px; padding: 8px 12px 10px; margin: 0; display: grid; gap: 2px; }
+fieldset.grupo legend { font-weight: 600; color: var(--texto2); font-size: 14px; padding: 0 4px; }
+.linha-check { display: flex; align-items: center; gap: 8px; min-height: 40px; flex-wrap: wrap; }
+.linha-check input { width: 20px; height: 20px; accent-color: var(--acento); }
+.linha-check.desligado { color: var(--suave); }
+.sub-opcoes { padding-left: 28px; }
+.declaracao { font-size: 13.5px; margin: 0; }
+.pubs h3 { margin-top: 8px; }
+.pub { border-top: 1px solid var(--linha); padding: 10px 0; display: grid; gap: 4px; }
+
 @media (max-width: 760px) {
   .topo { flex-wrap: wrap; padding: 8px 14px; gap: 6px; }
   /* o menu vira uma linha de quatro abas embaixo da marca (antes empilhava e ocupava um terço da tela) */
@@ -188,5 +220,7 @@ details.editar .dentro { padding: 0 16px 16px; display: grid; gap: 14px; }
 /* toque no celular: alvo de pelo menos 44 px (botões pequenos e a marca no topo) */
 @media (pointer: coarse), (max-width: 760px) {
   .botao.pequeno { min-height: 44px; }
+  .linha-check { min-height: 44px; }
+  .formatos { grid-template-columns: 1fr 1fr; }
   .marca { min-height: 44px; }
 }

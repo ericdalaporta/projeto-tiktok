@@ -188,9 +188,19 @@ def passos(pagina, contexto) -> None:
         assert pagina.locator(".recorte").count() == 1
         pagina.get_by_label("Nome do produto").fill("Garrafa térmica azul")
         pagina.get_by_label("Preço").fill("R$ 59,90")
-        pagina.locator("label.escolha", has_text="Demonstração").click()
         sem_vazamento("Criar vídeo (passo 1)")
         botao("Continuar").click()
+
+    with passo("4b. escolher o formato POV Demonstração (narração e legendas ligadas)"):
+        pagina.wait_for_selector("label.escolha[data-formato=pov_demonstracao]")
+        assert pagina.locator("label.escolha[data-formato]").count() == 4
+        pagina.locator("label.escolha[data-formato=pov_demonstracao]").click()
+        assert pagina.locator("input[name=formato][value=pov_demonstracao]").is_checked()
+        pagina.get_by_role("switch", name="Narração").uncheck()          # sem narração: as vozes somem
+        assert pagina.locator(".voz").count() == 0
+        pagina.get_by_role("switch", name="Narração").check()
+        pagina.locator("details.mais summary").click()
+        assert pagina.locator("details.mais select").count() == 2       # ambiente e som de fundo
 
     with passo("5. ouvir a prévia de uma voz"):
         pagina.wait_for_selector(".voz[data-voz=julia]")
@@ -210,7 +220,7 @@ def passos(pagina, contexto) -> None:
     with passo("7. resumo e \"Criar meu vídeo\""):
         pagina.wait_for_selector("#criar:not([disabled])", timeout=30000)
         resumo = pagina.inner_text("main")
-        for esperado in ("15 segundos", "Júlia", "Boa", "60 → 59", "10 segundos"):
+        for esperado in ("15 segundos", "Júlia", "Boa", "60 → 59", "10 segundos", "POV Demonstração", "No vídeo"):
             assert esperado in resumo, (esperado, resumo)
         sem_vazamento("Confirme seu vídeo")
         assert estado["pedidos_anuncio"] == 0
@@ -241,7 +251,8 @@ def passos(pagina, contexto) -> None:
             pagina.wait_for_timeout(400)
         pagina.wait_for_selector("text=Seu anúncio está pronto", timeout=5000)
         validos = {"Analisando seu produto", "Criando seu roteiro", "Preparando a narração", "Gerando o vídeo",
-                   "Adicionando as legendas", "Finalizando seu anúncio", "Preparando…"}
+                   "Adicionando as legendas", "Finalizando seu anúncio", "Preparando…",
+                   "Preparando as cenas em primeira pessoa"}
         assert textos and textos <= validos, textos
         estado["etapas_vistas"] = sorted(textos)
 
@@ -263,6 +274,34 @@ def passos(pagina, contexto) -> None:
         ped = [p for p in a["financeiro"]["pedidos"] if p["video"] == estado["vid"]]
         assert len(ped) == 1, ped                                  # nenhum pedido novo
         assert not pagina.locator("text=Você mudou as falas").count()
+
+    with passo("10c. publicar no TikTok (simulação): conectar, agendar, cancelar e publicar"):
+        pagina.wait_for_selector("section.publicar")
+        botao("Conectar conta do TikTok").click()
+        pagina.wait_for_selector("dialog[open]")
+        assert "Nunca pedimos sua senha" in pagina.inner_text("dialog")
+        botao("Conectar (simulação)").click()
+        pagina.wait_for_selector("section.publicar select[aria-label='Quem pode ver']")
+        publicar = pagina.locator("section.publicar .linha-botoes .botao.principal")
+        assert publicar.is_disabled()                                   # sem privacidade escolhida (sem padrão)
+        assert pagina.locator("section.publicar select[aria-label='Quem pode ver']").input_value() == ""
+        pagina.locator("section.publicar select[aria-label='Quem pode ver']").select_option("SELF_ONLY")
+        assert publicar.is_disabled()                                   # falta o consentimento
+        ia = pagina.locator("section.publicar label", has_text="Conteúdo gerado por IA").locator("input")
+        assert ia.is_checked() and ia.is_disabled()
+        pagina.locator("section.publicar label", has_text="Agendar").locator("input").check()
+        pagina.locator("section.publicar label", has_text="Revisei o vídeo").locator("input").check()
+        assert not publicar.is_disabled() and publicar.inner_text() == "Agendar publicação"
+        publicar.click()
+        pagina.wait_for_selector("section.publicar .pub >> text=Agendada", timeout=15000)
+        botao("Cancelar").click()
+        botao("Cancelar publicação").click()
+        pagina.wait_for_selector("section.publicar .pub >> text=Cancelada", timeout=15000)
+        pagina.locator("section.publicar select[aria-label='Quem pode ver']").select_option("SELF_ONLY")
+        pagina.locator("section.publicar label", has_text="Revisei o vídeo").locator("input").check()
+        publicar.click()
+        pagina.wait_for_selector("section.publicar .pub >> text=Publicada", timeout=60000)
+        sem_vazamento("Publicar no TikTok")
 
     with passo("11. 60 vídeos viram 59"):
         assert "59 vídeos" in pagina.inner_text("main")

@@ -417,13 +417,17 @@ def pedido_video(esq: dict, prompt: str, imagem: str, segundos: float, negativo:
     return _completar(esq, entrada), cobrado
 
 
-def pedido_quadro(esq: dict, prompt: str, imagem: str) -> dict:
+def pedido_quadro(esq: dict, prompt: str, imagem) -> dict:
+    """`imagem`: uma imagem ou a lista de referências (a primeira é sempre a foto do produto). Modelo sem lista de
+    imagens recebe só a primeira."""
     c = esq["campos"]
     if "prompt" not in c:
         raise Incompativel("o modelo não recebe prompt")
+    imagens = list(imagem) if isinstance(imagem, (list, tuple)) else [imagem]
+    imagem = imagens[0]
     entrada: dict = {"prompt": prompt}
     if "image_urls" in c:
-        entrada["image_urls"] = [imagem]
+        entrada["image_urls"] = imagens
     else:
         campo = next((k for k in CAMPOS_IMAGEM if k in c), None)
         if not campo:

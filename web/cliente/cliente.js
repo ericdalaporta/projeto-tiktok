@@ -3,8 +3,8 @@
 "use strict";
 
 const tela = document.getElementById("tela");
-const S = { conta: null, planos: [], estilos: {}, demo: false, aviso: "", vozes: null, frase: "", timer: null,
-  audio: null, tocando: null, rascunho: null };
+const S = { conta: null, planos: [], estilos: {}, formatos: {}, ambientes: {}, demo: false, aviso: "", vozes: null,
+  frase: "", timer: null, audio: null, tocando: null, rascunho: null };
 
 // ── utilidades ──────────────────────────────────────────────────────────────────────────
 function h(tag, attrs, ...filhos) {
@@ -80,6 +80,7 @@ function pararAudio() {
 async function carregarConta() {
   const r = await api("/api/c/conta");
   S.conta = r.conta; S.planos = r.planos; S.estilos = r.estilos; S.demo = r.demonstracao; S.aviso = r.aviso_conta;
+  S.formatos = r.formatos || {}; S.ambientes = r.ambientes || {};
   mostrarQuem();
 }
 function mostrarQuem() {
@@ -130,7 +131,7 @@ async function mostrar() {
 function trocar(...conteudo) { tela.replaceChildren(...conteudo); tela.focus({ preventScroll: true }); }
 
 // ── criar vídeo ─────────────────────────────────────────────────────────────────────────
-const PASSOS = ["Produto", "Voz", "Confirmar", "Criando", "Pronto"];
+const PASSOS = ["Produto", "Formato", "Confirmar", "Criando", "Pronto"];
 function passos(atual) {
   return h("ol", { class: "passos", "aria-label": "Etapas" }, PASSOS.map((n, i) =>
     h("li", { class: i + 1 < atual ? "feito" : i + 1 === atual ? "atual" : "", "aria-current": i + 1 === atual ? "step" : null },
@@ -138,7 +139,8 @@ function passos(atual) {
 }
 function novoRascunho() {
   return { passo: 1, foto: null, previa: null, enviando: false, nome: "", preco: "", caracteristicas: "", info: "",
-    estilo: "auto", recorte: null, voz: null, chave: chave() };
+    formato: "auto", narracao: true, legendas: true, ambiente: "auto", audio: "ambiente", embalagem: null,
+    embalagemPrevia: null, recorte: null, voz: null, chave: chave() };
 }
 function telaCriar() {
   if (!S.rascunho) S.rascunho = novoRascunho();
@@ -149,7 +151,7 @@ function telaCriar() {
         h("p", { class: "suave" }, "Com um plano ativo você cria seus vídeos aqui, em poucos passos."),
         h("a", { class: "botao principal grande", href: "/meu-plano", "data-link": true }, "Ver planos")));
   }
-  if (R.passo === 2) return passoVoz(R);
+  if (R.passo === 2) return passoFormato(R);
   if (R.passo === 3) return passoResumo(R);
   return passoProduto(R);
 }
@@ -174,10 +176,6 @@ function passoProduto(R) {
     const foto = h("div", { class: "foto" }, img, R.enviando ? h("div", { class: "carregando" }, "Enviando…") : null);
     let editor = null;
     if (R.recortando) editor = recorte(foto, img, R);
-    const estilos = h("div", { class: "estilos", role: "radiogroup", "aria-label": "Estilo do vídeo" },
-      Object.entries(S.estilos).map(([id, e]) => h("label", { class: "escolha" },
-        h("input", { type: "radio", name: "estilo", value: id, checked: R.estilo === id, onchange: () => { R.estilo = id; } }),
-        h("strong", {}, e.nome), h("small", {}, e.descricao))));
     const campo = (rotulo, chaveR, attrs, dica) => h("label", { class: "campo" }, h("span", {}, rotulo, dica ? h("small", {}, " " + dica) : ""),
       h(attrs.tag || "input", { type: attrs.tag ? null : "text", maxlength: attrs.max, placeholder: attrs.ph || "", value: attrs.tag ? null : R[chaveR],
         oninput: (e) => { R[chaveR] = e.target.value; } }, attrs.tag ? R[chaveR] : null));
@@ -193,8 +191,7 @@ function passoProduto(R) {
         h("div", { class: "duas" }, campo("Nome do produto", "nome", { max: 80, ph: "Ex.: Fone sem fio X1" }),
           campo("Preço", "preco", { max: 30, ph: "Ex.: R$ 49,90" })),
         campo("Características", "caracteristicas", { tag: "textarea", ph: "Uma por linha. Ex.: bateria de 20 horas" }),
-        campo("Outras informações", "info", { tag: "textarea", max: 600, ph: "Para quem é, como usar, o que destacar" }),
-        h("div", {}, h("div", { class: "campo", style: "font-weight:600;color:var(--texto2);font-size:14px;margin-bottom:6px" }, "Estilo do vídeo"), estilos))));
+        campo("Outras informações", "info", { tag: "textarea", max: 600, ph: "Para quem é, como usar, o que destacar" }))));
   };
   async function escolher() {
     const i = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
@@ -257,29 +254,84 @@ function recorte(foto, img, R) {
   return caixa;
 }
 
-// passo 2: a voz, ouvindo a prévia (a mesma frase para todas)
-async function passoVoz(R) {
-  trocar(h("h1", {}, "Escolha a voz"), passos(2), h("p", { class: "suave" }, "Carregando as vozes…"));
+// passo 2: o formato do vídeo e as escolhas independentes (narração com a biblioteca de vozes, legendas, mais opções)
+async function enviarImagem(arquivo) {
+  const f = new FormData(); f.append("file", arquivo, arquivo.name || "imagem.png");
+  const r = await fetch("/api/c/envio", { method: "POST", body: f });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((d.error && d.error.message) || "Não foi possível enviar a imagem.");
+  return d.url;
+}
+function alternar(rotulo, ligado, aoMudar, dica) {
+  const id = "alt-" + Math.random().toString(36).slice(2, 8);
+  return h("label", { class: "alternar", for: id },
+    h("input", { type: "checkbox", id, role: "switch", checked: ligado, onchange: (e) => aoMudar(e.target.checked) }),
+    h("span", { class: "trilho", "aria-hidden": "true" }), h("span", {}, h("strong", {}, rotulo), dica ? h("small", {}, dica) : ""));
+}
+async function passoFormato(R) {
+  trocar(h("h1", {}, "Escolha o formato"), passos(2), h("p", { class: "suave" }, "Carregando…"));
   try { if (!S.vozes) { const r = await api("/api/c/vozes"); S.vozes = r.vozes; S.frase = r.frase; } }
-  catch (e) { return trocar(h("h1", {}, "Escolha a voz"), passos(2), h("div", { class: "msg erro" }, e.message)); }
-  const seguir = h("button", { class: "botao principal grande", disabled: !R.voz, onclick: () => { pararAudio(); R.passo = 3; telaCriar(); } }, "Continuar");
+  catch (e) { return trocar(h("h1", {}, "Escolha o formato"), passos(2), h("div", { class: "msg erro" }, e.message)); }
+  if (R.narracao && !R.voz && S.vozes.length) R.voz = S.vozes[0].id;      // a primeira voz já vem escolhida
+  const seguir = h("button", { class: "botao principal grande", onclick: () => { pararAudio(); R.passo = 3; telaCriar(); } }, "Continuar");
+  const atualizar = () => { seguir.disabled = R.narracao && !R.voz; };
+  const formatos = h("div", { class: "estilos formatos", role: "radiogroup", "aria-label": "Formato do vídeo" },
+    Object.entries(S.formatos).map(([id, f]) => h("label", { class: "escolha", "data-formato": id },
+      h("input", { type: "radio", name: "formato", value: id, checked: R.formato === id, onchange: () => { R.formato = id; desenharMais(); } }),
+      h("strong", {}, f.nome), h("small", {}, f.descricao))));
   const lista = h("div", { class: "vozes", role: "radiogroup", "aria-label": "Vozes" });
-  const desenhar = () => lista.replaceChildren(...S.vozes.map((v) => {
+  const desenharVozes = () => lista.replaceChildren(...(S.vozes.length ? S.vozes.map((v) => {
     const tocar = h("button", { class: "tocar", type: "button", "aria-label": `Ouvir a voz ${v.nome}`, onclick: (e) => { e.stopPropagation(); ouvir(v, tocar); } }, "▶");
+    const escolher = () => { R.voz = v.id; atualizar(); desenharVozes(); };
     return h("div", { class: "voz" + (R.voz === v.id ? " escolhida" : ""), role: "radio", tabindex: "0", "aria-checked": R.voz === v.id ? "true" : "false",
-      "data-voz": v.id, onclick: () => { R.voz = v.id; seguir.disabled = false; desenhar(); },
-      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); R.voz = v.id; seguir.disabled = false; desenhar(); } } },
+      "data-voz": v.id, onclick: escolher, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); escolher(); } } },
       tocar, h("strong", {}, v.nome, v.previa_teste ? h("span", { class: "etiqueta demo", style: "margin-left:6px" }, "prévia ilustrativa") : ""),
       h("small", {}, v.descricao));
-  }));
-  if (!S.vozes.length) {
-    return trocar(h("h1", {}, "Escolha a voz"), passos(2), h("div", { class: "cartao vazio" }, h("h2", {}, "As vozes estão sendo preparadas"),
-      h("p", { class: "suave" }, "Tente de novo mais tarde. Sua foto continua guardada nesta página."),
-      h("button", { class: "botao", onclick: () => { R.passo = 1; telaCriar(); } }, "Voltar")));
+  }) : [h("p", { class: "suave" }, "As vozes estão sendo preparadas. Você pode criar sem narração.")]));
+  const blocoVoz = h("div", { class: "bloco-voz" });
+  const desenharVoz = () => {
+    blocoVoz.replaceChildren(...(R.narracao ? [h("p", { class: "suave", style: "margin:6px 0" }, "Toque em ▶ para ouvir. Todas dizem a mesma frase: ",
+      h("span", { class: "frase" }, `“${S.frase}”`)), lista] : [h("p", { class: "suave", style: "margin:6px 0" },
+      "Sem voz: as cenas têm duração fixa e a mensagem aparece escrita na tela (se as legendas estiverem ligadas).")]));
+    desenharVozes(); atualizar();
+  };
+  const embalagem = h("div", { class: "embalagem" });
+  const desenharEmbalagem = () => embalagem.replaceChildren(
+    R.embalagemPrevia ? h("img", { src: R.embalagemPrevia, alt: "Foto da embalagem" }) : "",
+    h("div", {}, h("strong", {}, "Foto da embalagem ", h("small", { class: "suave" }, "(opcional, para POV Unboxing)")),
+      h("p", { class: "suave", style: "margin:2px 0 8px" }, "Com ela, o unboxing abre a sua embalagem de verdade. Sem ela, usamos uma caixa simples e lisa, sem marca."),
+      h("div", { class: "linha-botoes" }, h("button", { class: "botao pequeno", type: "button", onclick: escolherEmbalagem }, R.embalagem ? "Trocar foto" : "Enviar foto"),
+        R.embalagem ? h("button", { class: "botao pequeno", type: "button", onclick: () => { R.embalagem = null; R.embalagemPrevia = null; desenharEmbalagem(); } }, "Remover") : "")));
+  function escolherEmbalagem() {
+    const i = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+    i.addEventListener("change", async () => {
+      const f = i.files[0]; i.remove();
+      if (!f) return;
+      if (!f.type.startsWith("image/")) return avisar("Envie uma imagem (PNG, JPG ou WEBP).");
+      try { R.embalagem = await enviarImagem(f); R.embalagemPrevia = URL.createObjectURL(f); desenharEmbalagem(); }
+      catch (e) { avisar(e.message); }
+    });
+    document.body.append(i); i.click();
   }
-  desenhar();
-  trocar(h("h1", {}, "Escolha a voz"), h("p", { class: "sub" }, "Toque em ▶ para ouvir. Todas dizem a mesma frase:"),
-    h("p", { class: "frase" }, `“${S.frase}”`), passos(2), lista,
+  const selecao = (rotulo, opcoes, valor, aoMudar) => h("label", { class: "campo" }, rotulo,
+    h("select", { onchange: (e) => aoMudar(e.target.value) }, opcoes.map(([id, n]) => h("option", { value: id, selected: id === valor }, n))));
+  const mais = h("details", { class: "editar mais" });
+  const desenharMais = () => {
+    mais.replaceChildren(h("summary", {}, "Mais opções"), h("div", { class: "dentro" },
+      selecao("Ambiente", Object.entries(S.ambientes), R.ambiente, (x) => { R.ambiente = x; }),
+      h("p", { class: "suave", style: "margin:-6px 0 4px" }, "Se o ambiente não combinar com o produto, usamos o mais adequado e avisamos."),
+      selecao("Som de fundo", [["ambiente", "Som do próprio vídeo, quando houver"], ["mudo", "Sem som de fundo"]], R.audio, (x) => { R.audio = x; }),
+      embalagem));
+    desenharEmbalagem();
+    if (R.formato === "pov_unboxing") mais.open = true;
+  };
+  desenharVoz(); desenharMais();
+  trocar(h("h1", {}, "Escolha o formato"), h("p", { class: "sub" }, "Como o seu produto aparece no vídeo."), passos(2), formatos,
+    h("div", { class: "cartao opcoes" },
+      alternar("Narração", R.narracao, (x) => { R.narracao = x; if (x && !R.voz && S.vozes.length) R.voz = S.vozes[0].id; pararAudio(); desenharVoz(); }, "Uma voz em português fala sobre o produto"),
+      blocoVoz,
+      alternar("Legendas no vídeo", R.legendas, (x) => { R.legendas = x; }, "O texto aparece escrito na tela")),
+    mais,
     h("div", { class: "rodape-passo" }, h("button", { class: "botao", onclick: () => { pararAudio(); R.passo = 1; telaCriar(); } }, "Voltar"), seguir));
 }
 function ouvir(v, botao) {
@@ -296,7 +348,9 @@ function ouvir(v, botao) {
 async function passoResumo(R) {
   trocar(h("h1", {}, "Confirme seu vídeo"), passos(3), h("p", { class: "suave" }, "Preparando o resumo…"));
   let r;
-  try { r = await api("/api/c/anuncios/resumo", { method: "POST", body: { foto: R.foto, voz: R.voz, estilo: R.estilo } }); }
+  const escolhas = { foto: R.foto, voz: R.narracao ? R.voz : "", formato: R.formato, narracao: R.narracao, legendas: R.legendas,
+    ambiente: R.ambiente, audio: R.audio, embalagem: R.embalagem || "" };
+  try { r = await api("/api/c/anuncios/resumo", { method: "POST", body: escolhas }); }
   catch (e) { r = { erro: e.message }; }
   const voltar = h("button", { class: "botao", onclick: () => { R.passo = 2; telaCriar(); } }, "Voltar");
   if (r.erro) return trocar(h("h1", {}, "Confirme seu vídeo"), passos(3), h("div", { class: "msg erro" }, r.erro), voltar);
@@ -306,8 +360,8 @@ async function passoResumo(R) {
     if (!ok) return;
     criar.disabled = true;
     try {
-      const a = await api("/api/c/anuncios", { method: "POST", body: { chave: R.chave, confirmado: true, foto: R.foto, voz: R.voz,
-        estilo: R.estilo, nome: R.nome, preco: R.preco, caracteristicas: R.caracteristicas, info: R.info, recorte: R.recorte || undefined } });
+      const a = await api("/api/c/anuncios", { method: "POST", body: { ...escolhas, chave: R.chave, confirmado: true,
+        nome: R.nome, preco: R.preco, caracteristicas: R.caracteristicas, info: R.info, recorte: R.recorte || undefined } });
       S.rascunho = null;
       ir("/anuncio/" + a.id);
     } catch (e) { criar.disabled = false; avisar(e.message); }
@@ -316,9 +370,13 @@ async function passoResumo(R) {
   trocar(h("h1", {}, "Confirme seu vídeo"), passos(3),
     h("div", { class: "cartao resumo" }, h("img", { src: R.previa, alt: "Seu produto" }),
       h("div", {}, h("dl", { class: "itens" },
-        item("Duração", `${r.duracao_s} segundos`), item("Voz", r.voz), item("Qualidade", `${r.qualidade} · plano ${r.plano}`),
+        item("Formato", r.formato), item("Duração", `${r.duracao_s} segundos`),
+        item("Narração", r.narracao ? r.voz : "Sem narração"), item("Legendas", r.legendas ? "No vídeo" : "Sem legendas"),
+        item("Ambiente", r.ambiente), r.sem_som ? item("Som de fundo", "Sem som") : "",
+        item("Qualidade", `${r.qualidade} · plano ${r.plano}`),
         item("Vídeos restantes", `${r.videos_restantes} → ${Math.max(0, r.videos_restantes - 1)}`)),
-        h("p", { class: "suave", style: "margin-top:14px" }, `Pelo menos ${r.min_generativo_s} segundos de cenas criadas por IA, com narração, legendas e formato vertical para o TikTok.`),
+        h("p", { class: "suave", style: "margin-top:14px" }, `Pelo menos ${r.min_generativo_s} segundos de cenas criadas por IA, em formato vertical para o TikTok.`),
+        (r.avisos || []).length ? h("ul", { class: "avisos" }, r.avisos.map((x) => h("li", {}, x))) : "",
         r.demonstracao ? h("p", { class: "msg atencao" }, "Modo demonstração: este vídeo será simulado neste computador.") : "",
         !r.pode_criar ? h("p", { class: "msg erro" }, r.videos_restantes > 0 ? (r.motivo || "Não é possível criar agora.") : "Os vídeos do seu plano neste mês acabaram.") : "")),
     h("div", { class: "rodape-passo" }, voltar, criar));
@@ -373,8 +431,9 @@ function telaPronto(a) {
   const falas = a.falas.map((f, i) => h("textarea", { "aria-label": `Fala da cena ${i + 1}`, rows: 2, maxlength: 400 }, f));
   const salvar = async () => {
     try {
-      const corpo = { legenda: legenda.value, hashtags: hashtags.value, estilo_legenda: estiloLeg.value };
-      if (falas.some((f, i) => f.value !== a.falas[i])) corpo.falas = falas.map((f) => f.value);   // só se mudou
+      const corpo = { legenda: legenda.value, hashtags: hashtags.value };
+      if (a.legendas) corpo.estilo_legenda = estiloLeg.value;
+      if (a.narracao && falas.some((f, i) => f.value !== a.falas[i])) corpo.falas = falas.map((f) => f.value);   // só se mudou
       const novo = await api("/api/c/anuncios/" + a.id, { method: "PATCH", body: corpo });
       avisar("Alterações salvas.");
       if (novo.estado === "produzindo") return telaAnuncio(a.id);
@@ -394,17 +453,173 @@ function telaPronto(a) {
         h("div", { class: "copiar" }, h("div", { class: "linha-botoes entre" }, h("strong", {}, "Hashtags"),
           h("button", { class: "botao pequeno", onclick: () => copiar(hashtags.value) }, "Copiar")),
           h("div", { class: "tags" }, a.hashtags.map((t) => h("span", {}, t)))),
+        h("div", { class: "tags componentes" }, [a.formato, a.narracao ? `Narração: ${a.voz.nome}` : "Sem narração",
+          a.legendas ? "Com legendas" : "Sem legendas", a.sem_som ? "Sem som de fundo" : ""].filter(Boolean).map((t) => h("span", {}, t))),
+        (a.avisos || []).length ? h("ul", { class: "avisos" }, a.avisos.map((x) => h("li", {}, x))) : "",
         h("p", { class: "msg atencao", style: "margin:0" }, a.aviso_ia),
+        painelPublicar(a, legenda, hashtags),
         a.falas_mudaram ? h("div", { class: "msg" }, "Você mudou as falas. Para gravar a narração nova, crie o vídeo de novo.",
           h("div", { style: "margin-top:8px" }, h("button", { class: "botao pequeno principal", onclick: () => tentar(a, "Gravar as falas novas?") }, "Criar com as falas novas"))) : "",
         h("details", { class: "editar" }, h("summary", {}, "Editar detalhes"),
           h("div", { class: "dentro" },
             h("label", { class: "campo" }, "Hashtags", hashtags),
-            h("label", { class: "campo" }, h("span", {}, "Estilo das legendas no vídeo ", h("small", {}, "(refeito na hora, sem usar vídeos do plano)")), estiloLeg),
-            h("div", { class: "campo" }, h("span", {}, "Falas da narração ", h("small", {}, "(gravar de novo usa 1 vídeo do plano)")), ...falas),
+            a.legendas ? h("label", { class: "campo" }, h("span", {}, "Estilo das legendas no vídeo ", h("small", {}, "(refeito na hora, sem usar vídeos do plano)")), estiloLeg) : "",
+            a.narracao ? h("div", { class: "campo" }, h("span", {}, "Falas da narração ", h("small", {}, "(gravar de novo usa 1 vídeo do plano)")), ...falas) : "",
             h("div", { class: "linha-botoes" }, h("button", { class: "botao principal", onclick: salvar }, "Salvar alterações")))),
         h("div", { class: "linha-botoes" }, h("a", { class: "botao", href: "/", "data-link": true, onclick: () => { S.rascunho = null; } }, "Criar outro vídeo"),
           h("button", { class: "botao perigo pequeno", onclick: () => apagar(a) }, "Excluir")))));
+}
+
+// ── publicar no TikTok (SIMULAÇÃO: nada sai deste computador) ─────────────────────────────
+const ESTADO_PUB = { agendada: "", enviando: "vivo", processando: "vivo", publicada: "ok", falhou: "erro", cancelada: "",
+  incerta: "erro", reautorizar: "erro", consentimento: "erro" };
+function fuso() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return "horário local"; } }
+function quando(iso) { return iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : ""; }
+function painelPublicar(a, legendaPost, hashtagsPost) {
+  const caixa = h("section", { class: "cartao publicar", "aria-labelledby": "titulo-publicar" },
+    h("h2", { id: "titulo-publicar", style: "margin:0" }, "Publicar no TikTok"), h("p", { class: "suave" }, "Carregando…"));
+  let tiktok, pubs, produtos;
+  const listaNo = h("div", {});
+  async function carregar(soLista) {
+    try {
+      if (soLista) pubs = await api(`/api/c/anuncios/${a.id}/publicacoes`);
+      else [tiktok, pubs, produtos] = await Promise.all([api("/api/c/tiktok"), api(`/api/c/anuncios/${a.id}/publicacoes`), api("/api/c/tiktok/produtos")]);
+    } catch (e) { return caixa.replaceChildren(h("h2", {}, "Publicar no TikTok"), h("p", { class: "msg erro" }, e.message)); }
+    if (soLista) listaNo.replaceChildren(lista()); else desenhar();   // a atualização automática não apaga o formulário
+    clearTimeout(S.timerPub);
+    if (pubs.publicacoes.some((p) => ["agendada", "enviando", "processando"].includes(p.estado))) {
+      S.timerPub = setTimeout(() => { if (location.pathname === "/anuncio/" + a.id) carregar(true); }, 4000);
+    }
+  }
+  function lista() {
+    if (!pubs.publicacoes.length) return "";
+    return h("div", { class: "pubs" }, h("h3", {}, "Publicações deste vídeo"), pubs.publicacoes.map((p) => h("div", { class: "pub" },
+      h("div", { class: "linha-botoes entre" }, h("span", { class: "etiqueta " + (ESTADO_PUB[p.estado] || "") }, p.estado_nome),
+        h("span", { class: "suave" }, p.estado === "publicada" ? `Publicada em ${quando(p.publicado_em)}` : `Para ${quando(p.agendado)}`)),
+      h("small", { class: "suave" }, `${p.privacidade_nome}${p.produto ? " · produto: " + p.produto.nome : ""}${p.comercial.ativo ? " · conteúdo comercial" : ""} · rótulo de IA`),
+      p.erro ? h("p", { class: "msg atencao", style: "margin:6px 0 0" }, p.erro) : "",
+      p.cancelavel ? h("button", { class: "botao pequeno", onclick: async () => {
+        if (!(await confirmar("Cancelar esta publicação?", "Ela não será enviada ao TikTok.", "Cancelar publicação"))) return;
+        try { await api(`/api/c/publicacoes/${p.id}/cancelar`, { method: "POST", body: {} }); carregar(); } catch (e) { avisar(e.message); }
+      } }, "Cancelar") : "")));
+  }
+  async function conectar() {
+    const apelido = h("input", { type: "text", maxlength: 40, value: "Minha loja", "aria-label": "Nome da conta" });
+    const privada = h("input", { type: "checkbox" });
+    const simular = h("select", { "aria-label": "Situação simulada" }, [["", "Tudo certo"], ["falha_temporaria", "Falha temporária (tenta de novo)"],
+      ["falha_definitiva", "Publicação recusada"], ["token_vencido", "Autorização vencida"]].map(([v, n]) => h("option", { value: v }, n)));
+    const ok = await confirmar("Conectar conta de demonstração", [
+      "A conexão de verdade será pelo login oficial do TikTok. Nunca pedimos sua senha.",
+      h("label", { class: "campo" }, "Nome da conta", apelido),
+      h("label", { class: "linha-check" }, privada, " Conta privada"),
+      h("label", { class: "campo" }, "Simular a situação", simular)], "Conectar (simulação)");
+    if (!ok) return;
+    try { await api("/api/c/tiktok/contas", { method: "POST", body: { apelido: apelido.value, privada: privada.checked, simular: simular.value } }); carregar(); }
+    catch (e) { avisar(e.message); }
+  }
+  function desenhar() {
+    const topo = [h("div", { class: "linha-botoes entre" }, h("h2", { id: "titulo-publicar", style: "margin:0" }, "Publicar no TikTok"),
+      h("span", { class: "etiqueta demo" }, "Simulação")), h("p", { class: "suave", style: "margin:4px 0 10px" }, tiktok.aviso)];
+    if (!tiktok.contas.length) {
+      listaNo.replaceChildren(lista());
+      return caixa.replaceChildren(...topo, h("button", { class: "botao principal", onclick: conectar }, "Conectar conta do TikTok"), listaNo);
+    }
+    listaNo.replaceChildren(lista());
+    caixa.replaceChildren(...topo, formulario(), listaNo);
+  }
+  function formulario() {
+    const F = { conta: tiktok.contas[0].id, info: null, quando: "agora" };
+    const corpo = h("div", { class: "form-pub" });
+    const contaSel = h("select", { "aria-label": "Conta do TikTok", onchange: () => { F.conta = contaSel.value; lerCriador(); } },
+      tiktok.contas.map((c) => h("option", { value: c.id }, `${c.apelido} (@${c.usuario})${c.precisa_reconectar ? " — reconectar" : ""}`)));
+    async function lerCriador() {
+      corpo.replaceChildren(h("p", { class: "suave" }, "Lendo a conta…"));
+      try { F.info = await api(`/api/c/tiktok/contas/${F.conta}/criador`); } catch (e) { return corpo.replaceChildren(h("p", { class: "msg erro" }, e.message)); }
+      montar();
+    }
+    function montar() {
+      const i = F.info;
+      const leg = h("textarea", { rows: 4, maxlength: 2200, "aria-label": "Legenda da publicação" }, legendaPost.value);
+      const tags = h("input", { type: "text", "aria-label": "Hashtags da publicação", value: hashtagsPost.value });
+      const privacidade = h("select", { "aria-label": "Quem pode ver", required: true },
+        h("option", { value: "", selected: true, disabled: true }, "Escolha…"), i.privacidades.map((p) => h("option", { value: p.id }, p.nome)));
+      const caixaInter = (rotulo, desligado) => { const c = h("input", { type: "checkbox", disabled: desligado }); return [c, h("label", { class: "linha-check" + (desligado ? " desligado" : "") }, c, " " + rotulo, desligado ? h("small", { class: "suave" }, " (desligado na conta)") : "")]; };
+      const [coment, lComent] = caixaInter("Comentários", i.comment_disabled);
+      const [dueto, lDueto] = caixaInter("Dueto", i.duet_disabled);
+      const [stitch, lStitch] = caixaInter("Costura (Stitch)", i.stitch_disabled);
+      const comercial = h("input", { type: "checkbox", role: "switch" });
+      const suaMarca = h("input", { type: "checkbox" });
+      const deMarca = h("input", { type: "checkbox" });
+      const rotuloCom = h("p", { class: "suave", style: "margin:4px 0 0" });
+      const opcoesCom = h("div", { class: "sub-opcoes", hidden: true },
+        h("label", { class: "linha-check" }, suaMarca, " Sua marca ", h("small", { class: "suave" }, "(promove o seu próprio negócio)")),
+        h("label", { class: "linha-check" }, deMarca, " Conteúdo de marca ", h("small", { class: "suave" }, "(parceria paga com outra marca)")), rotuloCom);
+      const produto = h("select", { "aria-label": "Produto do TikTok Shop" }, h("option", { value: "" }, "Nenhum"),
+        produtos.produtos.map((p) => h("option", { value: p.id }, p.nome)));
+      const agora = h("input", { type: "radio", name: "quando", checked: true });
+      const agendar = h("input", { type: "radio", name: "quando" });
+      const data = h("input", { type: "datetime-local", "aria-label": "Data e hora da publicação", disabled: true });
+      const minimo = new Date(Date.now() + 5 * 60000); minimo.setSeconds(0, 0);
+      const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      data.min = local(minimo); data.max = local(new Date(Date.now() + 30 * 86400000)); data.value = local(new Date(Date.now() + 3600000));
+      const consentimento = h("input", { type: "checkbox" });
+      const declaracao = h("p", { class: "suave declaracao" }, tiktok.declaracao);
+      const botao = h("button", { class: "botao principal", disabled: true, onclick: enviar }, "Publicar agora");
+      const aviso = h("p", { class: "msg atencao", hidden: true, style: "margin:0" });
+      function conferir() {
+        const com = comercial.checked;
+        opcoesCom.hidden = !com;
+        rotuloCom.textContent = deMarca.checked ? "O vídeo será rotulado como “Parceria paga”." : suaMarca.checked ? "O vídeo será rotulado como “Conteúdo promocional”." : "Escolha pelo menos uma opção.";
+        declaracao.textContent = com && deMarca.checked ? tiktok.declaracao_marca : tiktok.declaracao;
+        const soEu = [...privacidade.options].find((o) => o.value === "SELF_ONLY");
+        if (soEu) { soEu.disabled = com && deMarca.checked; soEu.textContent = soEu.disabled ? "Só eu (indisponível para conteúdo de marca)" : "Só eu"; }
+        if (soEu && soEu.disabled && privacidade.value === "SELF_ONLY") privacidade.value = "";
+        data.disabled = !agendar.checked;
+        botao.textContent = agendar.checked ? "Agendar publicação" : "Publicar agora";
+        let falta = "";
+        if (!i.pode_publicar) falta = "A conta atingiu o limite de publicações por agora. Tente mais tarde.";
+        else if (!privacidade.value) falta = "";
+        else if (com && !suaMarca.checked && !deMarca.checked) falta = "";
+        aviso.hidden = !falta; aviso.textContent = falta;
+        botao.disabled = !i.pode_publicar || !privacidade.value || (com && !suaMarca.checked && !deMarca.checked) || !consentimento.checked || (agendar.checked && !data.value);
+      }
+      [privacidade, comercial, suaMarca, deMarca, agora, agendar, data, consentimento].forEach((x) => x.addEventListener("change", conferir));
+      data.addEventListener("input", conferir);
+      async function enviar() {
+        botao.disabled = true;
+        const escolhido = produtos.produtos.find((p) => p.id === produto.value);
+        try {
+          await api(`/api/c/anuncios/${a.id}/publicacoes`, { method: "POST", body: { chave: chave(), conta: F.conta, consentimento: true,
+            legenda: leg.value, hashtags: tags.value, privacidade: privacidade.value, comentarios: coment.checked, dueto: dueto.checked, stitch: stitch.checked,
+            comercial: { ativo: comercial.checked, sua_marca: suaMarca.checked, conteudo_de_marca: deMarca.checked },
+            produto: escolhido || null, quando: agendar.checked ? new Date(data.value).toISOString() : "agora" } });
+          avisar(agendar.checked ? "Publicação agendada (simulação)." : "Enviado (simulação). No TikTok, a publicação pode levar alguns minutos para aparecer.");
+          carregar();
+        } catch (e) { avisar(e.message); conferir(); }
+      }
+      corpo.replaceChildren(
+        h("p", { style: "margin:0" }, "Publicando como ", h("strong", {}, i.creator_nickname), h("span", { class: "suave" }, ` @${i.creator_username}`)),
+        h("p", { class: "suave", style: "margin:2px 0 8px" }, "Prévia: o vídeo acima é exatamente o que será publicado."),
+        h("label", { class: "campo" }, "Legenda", leg), h("label", { class: "campo" }, "Hashtags", tags),
+        h("label", { class: "campo" }, h("span", {}, "Produto do TikTok Shop ", h("small", { class: "suave" }, "(opcional, simulado)")), produto),
+        h("label", { class: "campo" }, "Quem pode ver", privacidade),
+        h("fieldset", { class: "grupo" }, h("legend", {}, "Permitir"), lComent, lDueto, lStitch),
+        h("fieldset", { class: "grupo" }, h("legend", {}, "Divulgação"),
+          h("label", { class: "linha-check" }, comercial, " Este vídeo divulga uma marca, produto ou serviço"), opcoesCom,
+          h("label", { class: "linha-check desligado" }, h("input", { type: "checkbox", checked: true, disabled: true }), " Conteúdo gerado por IA ",
+            h("small", { class: "suave" }, "(obrigatório: este vídeo foi criado com IA)"))),
+        h("fieldset", { class: "grupo" }, h("legend", {}, "Quando"),
+          h("label", { class: "linha-check" }, agora, " Publicar agora"), h("label", { class: "linha-check" }, agendar, " Agendar"),
+          h("label", { class: "campo" }, h("span", {}, "Data e hora ", h("small", { class: "suave" }, `(${fuso()})`)), data)),
+        declaracao, h("label", { class: "linha-check" }, consentimento, " Revisei o vídeo e os dados acima e autorizo esta publicação"),
+        aviso, h("div", { class: "linha-botoes" }, botao));
+      conferir();
+    }
+    lerCriador();
+    return h("div", {}, h("label", { class: "campo" }, "Conta", contaSel), corpo);
+  }
+  carregar();
+  return caixa;
 }
 
 // ── meus vídeos ─────────────────────────────────────────────────────────────────────────

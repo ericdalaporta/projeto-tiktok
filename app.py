@@ -27,6 +27,7 @@ import hospedagem
 import hub_routes
 import laboratorio
 import library
+import publicacao
 from common import cookie_key, error, key_required
 from providers import ProviderError
 
@@ -48,7 +49,10 @@ async def lifespan(_: FastAPI):
     if apagadas:
         log.warning("removed %s stale temporary folders", apagadas)
     limpeza = asyncio.create_task(criador.limpeza()) if hospedagem.ATIVO else None
+    # fila de publicação (só o provedor SIMULADO enquanto publicacao.REAL = False)
+    fila = asyncio.create_task(publicacao.ciclo(publicacao.video_do_anuncio))
     yield
+    fila.cancel()
     if limpeza:
         limpeza.cancel()
 
@@ -168,6 +172,7 @@ async def files(name: str):
 app.include_router(hub_routes.router)
 app.include_router(criador.router)
 app.include_router(comercial.router)
+app.include_router(publicacao.router)
 app.include_router(laboratorio.router)
 
 

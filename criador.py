@@ -80,6 +80,15 @@ ESTILOS = {
                  "and show it from a few angles."),
     "cinematico": ("Cinematográfico", "Cinematic product presentation: slow dolly or orbit moves, soft lifestyle lighting, "
                    "shallow depth of field, hero shots of the product."),
+    # formatos de produção (o cliente escolhe; ver direcao.FORMATOS e docs/POV.md)
+    "pov_unboxing": ("POV Unboxing", "First-person POV unboxing at home in Brazil: only the viewer's own hands and "
+                     "forearms are visible; they open a package naturally, reveal the product, inspect its real details "
+                     "and present it in a clean final shot. No face, no presenter, smartphone look, natural daylight."),
+    "pov_demo": ("POV Demonstração", "First-person POV demonstration at home in Brazil: only the viewer's own hands and "
+                 "forearms; they hold the product, tilt it a few degrees, open it or point at real details and show only "
+                 "uses supported by the product data. No face, smartphone look, natural daylight."),
+    "vitrine": ("Vitrine", "Product showcase without hands or people: the product stays in place while a smooth, slow "
+                "smartphone camera move shows it; soft natural light, everyday Brazilian home background."),
 }
 ETAPAS = {"analise": "Entendendo seu produto...", "roteiro": "Criando o conceito, o gancho e o roteiro...",
           "narracao": "Gravando a narração...", "cenas": "Produzindo as cenas...", "montagem": "Finalizando seu vídeo..."}
@@ -228,6 +237,46 @@ def novo(print_url: str) -> dict:
                         "categoria": "", "avaliacao": "", "vendidos": "", "observacoes": ""},
             "analise": None, "estilo": "auto", "duracao": 15, "roteiro": None, "narracao": None, "render": None,
             "job": {}, "gasto": 0.0, "edicao": {"animacao": "auto"}}
+
+
+# ── componentes independentes: formato, narração, legendas e som ───────────────────────────
+def formato_de(v: dict) -> str:
+    """O formato de produção (pov_unboxing, pov_demonstracao, vitrine) ou "" nos estilos antigos do estúdio."""
+    est = (v.get("roteiro") or {}).get("estilo") or v.get("estilo") or ""
+    return direcao.FORMATO_DO_ESTILO.get(est, "")
+
+
+def com_narracao(v: dict) -> bool:
+    return v.get("narracao_ativa", True) is not False
+
+
+def com_legendas(v: dict) -> bool:
+    return v.get("legendas_ativas", True) is not False
+
+
+def som(v: dict) -> str:
+    """"ambiente": o som que o próprio clipe trouxer (nenhum som de banco é colado); "mudo": sem som de fundo."""
+    return "mudo" if v.get("audio") == "mudo" else "ambiente"
+
+
+def cenario(v: dict) -> dict:
+    return direcao.ambiente(v.get("produto") or {}, v.get("ambiente") or "auto")
+
+
+def cronograma(v: dict) -> list[dict]:
+    """Sem narração, a duração das cenas não depende de fala: a duração do plano dividida igualmente entre as cenas
+    (mesmo formato dos limites da narração: ini, fala_fim, fim)."""
+    cenas = (v.get("roteiro") or {}).get("cenas") or []
+    n, dur = max(1, len(cenas)), float(v.get("duracao") or 15)
+    return [{"ini": round(dur * i / n, 3), "fala_fim": round(dur * (i + 1) / n, 3), "fim": round(dur * (i + 1) / n, 3)}
+            for i in range(len(cenas))]
+
+
+def limites(v: dict) -> list[dict]:
+    """Onde cada cena começa e termina: pela narração (quando há) ou pelo cronograma fixo."""
+    if com_narracao(v):
+        return (v.get("narracao") or {}).get("limites") or []
+    return cronograma(v)
 
 
 # ── edição local (sem IA e sem custo): legenda, volumes e animação da foto ─────────────────
@@ -734,8 +783,14 @@ def _restricoes_visuais(v: dict) -> str:
     """Como o risco visual do produto e o jeito como ele aparece na foto limitam câmera e ação (texto para o pedido do
     roteiro)."""
     ap = (v.get("produto") or {}).get("apresentacao") or ""
-    foto = ""
-    if ap in direcao.SEM_MAOS:
+    foto, f = "", formato_de(v)
+    if f == "vitrine":
+        foto = "- Formato Vitrine: nenhuma mão nem pessoa aparece; o produto fica onde está e só a câmera se move.\n"
+    elif f in direcao.POV and ap in direcao.SEM_MAOS:
+        foto = (f"- Na foto o produto está {direcao.APRESENTACOES[ap]}, sem mão: as mãos de quem filma entram pela "
+                "borda de baixo do quadro e pegam ou tocam o produto com cuidado; nada de mão surgindo no meio do "
+                "quadro.\n")
+    elif ap in direcao.SEM_MAOS:
         foto = (f"- Na foto o produto está {direcao.APRESENTACOES[ap]}, sem mão segurando: as ações partem disso. "
                 + ("A pessoa continua usando o produto, com um movimento pequeno e natural; ninguém tira nem pega o "
                    "produto. " if ap == "vestido" else "Ninguém pega o produto: a câmera é que se move (aproxima, "
@@ -751,6 +806,58 @@ def _restricoes_visuais(v: dict) -> str:
     return base + "giros pequenos (poucos graus), sem mostrar lados que a foto não mostra.\n"
 
 
+SEQUENCIA_UNBOXING = {
+    3: "1) as mãos abrem a embalagem; 2) tiram e revelam o produto, mostrando um detalhe; 3) o produto em destaque na "
+       "mão, com a chamada final",
+    4: "1) as mãos se aproximam e abrem a embalagem; 2) revelam o produto; 3) mostram um detalhe importante; 4) o "
+       "produto em destaque, com a chamada final",
+    5: "1) as mãos se aproximam da embalagem; 2) abrem a embalagem; 3) revelam o produto; 4) mostram detalhes "
+       "importantes; 5) o produto em destaque, com a chamada final",
+}
+
+
+def _bloco_formato(v: dict, n: int) -> str:
+    """O formato escolhido, como regra do roteiro (POV não é uma frase a mais: muda a história das cenas)."""
+    f = formato_de(v)
+    lugar = cenario(v)
+    onde = f"- Cenário: {lugar['cenario']} (use em \"continuidade\").\n" if lugar["cenario"] and f else ""
+    comum = ("- Primeira pessoa: quem assiste é quem segura. Só as mãos e os antebraços aparecem, vistos dos olhos de "
+             "quem filma. Nenhum rosto, nenhum apresentador, ninguém falando para a câmera.\n"
+             "- As MESMAS mãos, a mesma manga, o mesmo lugar e a mesma luz em todas as cenas (descreva em "
+             "\"continuidade\").\n"
+             "- Ninguém diz que comprou, recebeu, que \"acabou de chegar\" ou que já usa: a fala descreve o que se vê "
+             "agora. Nada de testar desempenho nem mostrar resultado.\n"
+             "- \"movimento\": ações simples e fisicamente plausíveis das mãos (abrir uma aba, levantar, segurar, "
+             "aproximar, inclinar poucos graus, apontar um detalhe), com pegada natural para o tamanho do produto.\n")
+    if f == "pov_unboxing":
+        seq = SEQUENCIA_UNBOXING.get(n) or (SEQUENCIA_UNBOXING[5] + "; as cenas a mais mostram outros detalhes reais")
+        emb = ("use a embalagem da foto de referência exatamente como ela é; não invente outra" if v.get("embalagem_img")
+               else "não há foto da embalagem: uma caixa de papelão simples e lisa, SEM marca, texto ou logotipo; "
+                    "nunca invente a embalagem oficial, brindes ou acessórios")
+        return (f"FORMATO: POV UNBOXING (obrigatório)\n{comum}- História visual em {n} cenas, nesta ordem, adaptada ao "
+                f"produto: {seq}.\n- Embalagem: {emb}.\n{onde}")
+    if f == "pov_demonstracao":
+        return (f"FORMATO: POV DEMONSTRAÇÃO (obrigatório)\n{comum}- Cada cena mostra com as mãos algo real do produto: "
+                "o tamanho na mão, o acabamento quando a luz passa, abrir ou fechar (se ele abre), um detalhe, o uso "
+                "descrito nos dados. Só demonstre funções que estão nos dados.\n" + onde)
+    if f == "vitrine":
+        return ("FORMATO: VITRINE (obrigatório)\n- Nenhuma mão nem pessoa. O produto fica onde está; quem se move é a "
+                "câmera (aproximar, inclinar, mudar o foco), de forma suave e lenta.\n" + onde)
+    return ""
+
+
+def _bloco_fala(v: dict, n: int, por_cena: int, minimo: int, maximo: int) -> str:
+    if not com_narracao(v):
+        cada = float(v["duracao"]) / max(1, n)
+        return (f"SEM NARRAÇÃO (este vídeo não tem voz):\n- Cada cena dura cerca de {cada:.1f} s. Em \"narracao\" escreva "
+                "UMA frase curta (até 8 palavras) que aparece escrita na tela; ninguém fala.\n- A cena 1 abre com o "
+                "gancho (até 5 palavras). Sem texto repetido entre as cenas.\n")
+    return (f"DURAÇÃO (a narração define o tamanho do vídeo):\n- Cada cena tem DUAS frases curtas de fala (na cena 1: o "
+            f"gancho e mais uma frase), com {por_cena - 2} a {por_cena + 2}\n  palavras no total da cena (conte antes de "
+            f"responder); no vídeo todo, entre {minimo} e {maximo} palavras. Fala curta\n  demais deixa o vídeo menor que "
+            f"{v['duracao']} s.\n")
+
+
 def prompt_roteiro(v: dict, anterior: Optional[dict] = None, curto: Optional[int] = None,
                    problemas: Optional[list] = None) -> str:
     n = ias.CENAS.get(v["duracao"], 3)
@@ -760,7 +867,8 @@ def prompt_roteiro(v: dict, anterior: Optional[dict] = None, curto: Optional[int
     por_cena, minimo, maximo = metas_de_fala(v["duracao"], n)
     estilo = v.get("estilo") or "auto"
     estilos = "\n".join(f'- "{k}": {d}' for k, (_, d) in ESTILOS.items() if k != "auto")
-    pedido = (f'Use o estilo "{estilo}".' if estilo != "auto" else
+    pedido = (f'Use o estilo "{estilo}" (é o formato escolhido; não troque).' if estilo in direcao.FORMATO_DO_ESTILO
+              else f'Use o estilo "{estilo}".' if estilo != "auto" else
               "Escolha o estilo visual que mais combina com este produto e com quem compraria ele.")
     outro = ""
     if anterior:
@@ -814,11 +922,7 @@ DIREÇÃO CRIATIVA (decida você, para ESTE produto, sem fórmula fixa):
   "o melhor do mercado", "corre que é por tempo limitado", "compre já", "simplesmente incrível", "chegou o produto
   que", "game changer". A compra é pelo carrinho do vídeo: nunca fale de "link na bio", direct ou WhatsApp.
 
-DURAÇÃO (a narração define o tamanho do vídeo):
-- Cada cena tem DUAS frases curtas de fala (na cena 1: o gancho e mais uma frase), com {por_cena - 2} a {por_cena + 2}
-  palavras no total da cena (conte antes de responder); no vídeo todo, entre {minimo} e {maximo} palavras. Fala curta
-  demais deixa o vídeo menor que {v['duracao']} s.
-- Não use no gancho nem na fala textos ou marcas que não estejam claramente informados acima.
+{_bloco_fala(v, n, por_cena, minimo, maximo)}- Não use no gancho nem na fala textos ou marcas que não estejam claramente informados acima.
 - Com poucos fatos, complete com o que se VÊ (acabamento, cor, quantidade, encaixe, tamanho na mão), com o uso típico
   da categoria descrito como ação ("encaixa", "segura", "abre") e com a chamada. Nunca com números ou promessas.
 - "texto_tela" complementa a fala com uma palavra-chave ou um dado visível; não repete a frase inteira.
@@ -830,6 +934,7 @@ COMO O VÍDEO É FEITO (híbrido, estética de criador brasileiro gravando com o
 - Marque "ia": true em no máximo {ia_extra} cena(s) além da cena 1.
 {('Use sempre "quadro": "produto". Comece na posição da foto, mantenha o fundo e termine a ação antes do corte para a foto.' if not plano["quadros"] else '')}
 
+{_bloco_formato(v, n)}
 INSTRUÇÕES PARA A IA DE VÍDEO (em inglês: "continuidade", "cena", "enquadramento" e "movimento"):
 - "continuidade": o MESMO lugar, superfície, luz e mãos/pessoa em todas as cenas, partindo do que aparece na foto.
 - "movimento": UMA ação física contínua e simples com o produto que cabe em {clipe:g} s, do começo ao fim (mão gira,
@@ -854,7 +959,7 @@ Responda só com JSON:
   "continuidade": "IN ENGLISH: same setting, surface, light and hands/person in every scene (1 or 2 sentences)",
   "cenas": [
     {{
-      "narracao": "duas frases curtas que a voz fala nesta cena (cerca de {por_cena} palavras)",
+      "narracao": "{'uma frase curta escrita na tela (até 8 palavras)' if not com_narracao(v) else f'duas frases curtas que a voz fala nesta cena (cerca de {por_cena} palavras)'}",
       "texto_tela": "texto curto opcional na tela (até 5 palavras) ou vazio",
       "ia": true ou false,
       "quadro": "produto" ou "cena",
@@ -878,8 +983,8 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
     if not v["produto"].get("nome"):
         raise ProviderError("Informe o nome do produto.", 400)
     n = ias.CENAS.get(v["duracao"], 3)
-    metas = metas_de_fala(v["duracao"], n)
-    minimo = metas[1]
+    metas = metas_de_fala(v["duracao"], n) if com_narracao(v) else None
+    minimo = metas[1] if metas else 0
     melhor: Optional[tuple[dict, list, list]] = None
     # a segunda tentativa (fala curta demais ou alegação sem apoio nos dados) só com modelo ":free": não passa do
     # que foi reservado; com modelo pago, o que der para corrigir aqui é corrigido sem nova chamada
@@ -902,6 +1007,8 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
     if n == 3 and plano_de(v)["ia_max"] == 2:
         cenas[1]["ia"], cenas[2]["ia"] = True, False
     estilo = dados.get("estilo") if dados.get("estilo") in ESTILOS else (v.get("estilo") or "auto")
+    if v.get("estilo") in direcao.FORMATO_DO_ESTILO:      # o formato escolhido pelo cliente não é trocado pela IA
+        estilo = v["estilo"]
     v["roteiro"] = {"estilo": estilo if estilo != "auto" else "maos", "estrategia": str(dados.get("estrategia") or "")[:80],
                     "angulo": str(dados.get("angulo") or "").strip()[:300],
                     "alternativas": [str(x).strip()[:120] for x in _lista(dados.get("alternativas"))][:4],
@@ -916,7 +1023,7 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
     ajustes = [{"tipo": "texto_corrigido", "gravidade": "info", "cena": 0, "descricao": f"Corrigido: {x}."}
                for x in dict.fromkeys(direcao.corrigir_roteiro(v["roteiro"], problemas))]
     ajustes += direcao.ajustar_cenas(cenas, entendimento(v)["risco"], v["produto"].get("aparencia") or "",
-                                     v["produto"].get("apresentacao") or "")
+                                     v["produto"].get("apresentacao") or "", formato_de(v))
     v["roteiro"]["ajustes"] = ajustes
     v["narracao"] = None
     v["render"] = None
@@ -925,6 +1032,8 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
 def _nota_roteiro(cenas: list, problemas: list, metas: tuple) -> tuple:
     """Menor é melhor: menos alegações sem apoio, depois a fala mais perto da duração pedida."""
     graves = sum(1 for x in problemas if x["gravidade"] == "grave")
+    if not metas:                                  # sem narração: a fala não define a duração
+        return graves, 0
     palavras = _palavras(cenas)
     return graves, max(0, metas[1] - palavras) + max(0, palavras - metas[2])
 
@@ -1140,7 +1249,10 @@ ESTILO_CURTO = {"pov_casa": "first-person POV, the viewer's own hands hold and u
                 "ugc": "selfie-style Brazilian creator showing the product to the phone camera, casual and unscripted",
                 "maos": "hands-only close-up demonstration",
                 "unboxing": "unboxing at home, hands reveal and handle the product",
-                "cinematico": "polished product film with a smooth, slow camera move"}
+                "cinematico": "polished product film with a smooth, slow camera move",
+                "pov_unboxing": "first-person POV unboxing, only the viewer's own hands and forearms, no face",
+                "pov_demo": "first-person POV demonstration, only the viewer's own hands and forearms, no face",
+                "vitrine": "product showcase without hands, only the camera moves"}
 # comandos de câmera entre colchetes que a família MiniMax (Hailuo) reconhece
 CAMERA_MINIMAX = {"push_in": "[Push in]", "pull_out": "[Pull out]", "orbit": "[Truck left, Pan right]",
                   "pan": "[Pan right]", "tilt": "[Tilt down]", "top_down": "[Static shot]", "follow": "[Tracking shot]",
@@ -1181,9 +1293,11 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     padrao = {"movimento": cena.get("movimento") or ("Slow handheld push-in" if i == 0 else "Hands turn the product to show a detail"),
               "camera": cena.get("camera") if cena.get("camera") in CAMERAS else None, "correcao": cena.get("correcao")}
     # risco do produto e correção pedida limitam ação e câmera também em roteiros anteriores a essas regras
-    apresentacao = (v.get("produto") or {}).get("apresentacao") or ""
+    formato = formato_de(v)
+    pov_quadro = bool((cena.get("imagem") or {}).get("pov"))     # o primeiro quadro já traz as mãos (POV preparado)
+    apresentacao = "na_mao" if pov_quadro else (v.get("produto") or {}).get("apresentacao") or ""
     acao, camera_k = direcao.direcao_do_clipe(padrao, entendimento(v)["risco"], "push_in" if i == 0 else "orbit",
-                                              (v.get("produto") or {}).get("aparencia") or "", apresentacao)
+                                              (v.get("produto") or {}).get("aparencia") or "", apresentacao, formato)
     acao = acao.rstrip(". ")
     camera_k = camera_k if camera_k in CAMERAS else "push_in"
     camera = CAMERAS[camera_k]
@@ -1196,7 +1310,23 @@ def prompt_video(v: dict, cena: dict, i: int, o: dict) -> str:
     fisica = ("Hands look natural, five fingers, stable plausible grip; one continuous take with smooth physical motion, "
               "no cuts, nothing appears or disappears.")
     sem = "No on-screen text, captions, watermark or added logos; nobody speaks."
-    if apresentacao in direcao.SEM_MAOS:           # sem mão na foto: o estilo não pede mãos que a IA teria de inventar
+    lugar_f = cenario(v)["cenario"] if formato else ""
+    if formato in direcao.POV:                     # as mãos de quem filma são o formato: entram de propósito
+        fisica = (f"Only {direcao.MAOS_POV}. Hands look natural: five fingers each, realistic knuckles and nails, a "
+                  "stable grip that matches the product's size and weight; fingers never pass through the product or "
+                  "the package. One continuous handheld take seen from the viewer's eyes, no cuts, nothing appears or "
+                  "disappears.")
+        if not pov_quadro and apresentacao in direcao.SEM_MAOS:
+            fisica += " The hands enter from the bottom edge of the frame; they never appear out of nowhere."
+        if not rot.get("continuidade") and lugar_f:
+            lugar = f"Same place in every scene: {lugar_f}"
+    elif formato == "vitrine":
+        fisica = ("No hands and no people in the frame; the product stays exactly where it is and only the camera "
+                  "moves, smoothly. One continuous take, no cuts, nothing appears or disappears.")
+        visual = visual.replace("subtle natural hand motion", "subtle handheld camera motion")
+        if not rot.get("continuidade") and lugar_f:
+            lugar = f"Same place in every scene: {lugar_f}"
+    elif apresentacao in direcao.SEM_MAOS:         # sem mão na foto: o estilo não pede mãos que a IA teria de inventar
         tipo = ("smartphone close-up of the product as it is worn in the first frame" if apresentacao == "vestido"
                 else "smartphone close-up of the product exactly as it is placed in the first frame")
         if not rot.get("continuidade"):
@@ -1234,6 +1364,9 @@ def assinatura_cena(v: dict, cena: dict, escolha: dict) -> str:
     extra = [x for x in (cena.get("camera"), cena.get("enquadramento"), v["roteiro"].get("continuidade")) if x]
     if cena.get("correcao"):
         extra.append("correcao:" + ",".join(cena["correcao"]))
+    if formato_de(v):                              # formato de produção e o primeiro quadro (POV preparado ou encadeado)
+        extra += [formato_de(v), (cena.get("imagem") or {}).get("sig") if (cena.get("imagem") or {}).get("pov") else "",
+                  (v.get("embalagem_img") or "") if formato_de(v) == "pov_unboxing" else ""]
     return _assina(cena["movimento"], cena["cena"] if quadro else "", v.get("produto_img"), v.get("quadro_base"),
                    v["roteiro"]["estilo"], p.get("aparencia") or p.get("nome"), segundos, *extra)
 
@@ -1244,8 +1377,128 @@ def precisa_clipe(c: dict) -> bool:
     return c.get("tipo", "ia") == "ia" and not c.get("so_foto")
 
 
+def _cenas_ia(v: dict) -> list[int]:
+    return [k for k, c in enumerate(v["roteiro"]["cenas"]) if precisa_clipe(c)]
+
+
+def prompt_quadro_pov(v: dict, cena: dict, primeira: bool, n_refs: int) -> str:
+    """O pedido do primeiro quadro POV (imagem): as mãos já seguram o produto (ou a embalagem) no cenário, para o modelo
+    de vídeo só animar um gesto curto. A imagem 1 é sempre a foto do produto."""
+    f = formato_de(v)
+    lugar = cenario(v)["cenario"] or "a simple, tidy corner of a Brazilian home"
+    refs = ["Image 1 is the exact product."]
+    unbox = f == "pov_unboxing" and primeira
+    if unbox and v.get("embalagem_img"):
+        refs.append("Image 2 is the product's real package: use exactly this package, unchanged.")
+    if not primeira and n_refs > (2 if v.get("embalagem_img") and f == "pov_unboxing" else 1):
+        refs.append("The last image is the first scene of the same video: keep the same hands, sleeves, surface, "
+                    "place and light.")
+    if unbox:
+        o_que = ("the viewer's hands rest on the closed package, about to open it" if v.get("embalagem_img") else
+                 "the viewer's hands rest on a closed plain brown cardboard box with no print, no logo and no text, "
+                 "about to open it; the product is not visible yet")
+    else:
+        o_que = ("the viewer's hand holds the product naturally, close to the camera, with the same face toward the "
+                 "lens as in image 1")
+    acao = (cena.get("movimento") or "").strip()
+    return (f"{' '.join(refs)} Photorealistic first-person POV smartphone photo, vertical 9:16: {o_que}. Only "
+            f"{direcao.MAOS_POV}. Setting: {lugar}. Natural daylight, real shadows and reflections, no studio look. "
+            f"The next moment will show: {acao[:200]}. Keep the product identical to image 1: same shape, proportions, "
+            "colors, materials, logo and printed text; never redraw it. Anatomically correct hands with five fingers, "
+            "a plausible grip. No text, captions, watermark or extra products.")[:2000]
+
+
+async def quadro_pov(v: dict, cena: dict, cookies: dict, opcao: dict) -> str:
+    """Pipeline B: o primeiro quadro da cena com as mãos POV já segurando o produto (modelo de edição de imagem, com a
+    foto do produto, a embalagem e o quadro da cena 1 como referências). Pago: autorizado e lançado como as outras
+    chamadas; guardado pela assinatura (refazer a cena não paga de novo a imagem)."""
+    ia = _cenas_ia(v)
+    i = next(k for k, c in enumerate(v["roteiro"]["cenas"]) if c is cena)
+    primeira = bool(ia) and ia[0] == i
+    refs = [v["produto_img"]]
+    if formato_de(v) == "pov_unboxing" and primeira and v.get("embalagem_img"):
+        refs.append(v["embalagem_img"])
+    if not primeira:
+        base = (v["roteiro"]["cenas"][ia[0]].get("imagem") or {})
+        if base.get("pov") and base.get("url"):
+            refs.append(base["url"])
+    prompt = prompt_quadro_pov(v, cena, primeira, len(refs))
+    sig = _assina("pov", prompt, *refs)
+    if cena.get("imagem") and cena["imagem"].get("sig") == sig:
+        return cena["imagem"]["url"]
+    oid = f"{opcao['provider_id']}:{opcao['id']}"
+    usd = float(registro.custo_quadro(opcao.get("modelo_real") or opcao["id"], len(refs)))
+    aut = ""
+    try:
+        aut = _autorizar(v, usd)
+        caminhos = [library.file_path(r) for r in refs]
+        if opcao["provider_id"] == simulacao.PROVEDOR:
+            saida, usd = await simulacao.quadro(opcao, caminhos[0], len(refs))
+        else:
+            saida, _ = await geradores.quadro(cookies, opcao, caminhos, prompt, lambda: v["id"] in _parar)
+    except ProviderError as exc:
+        financeiro.liberar_autorizacao(aut)
+        _falhou(v, "quadro", oid, exc, cena["id"])
+        raise
+    _gastar(v, usd, "quadro", oid, alvo=cena["id"], estimado=usd, autorizacao=aut)
+    bruto = await keep(saida, "png", strict=True)
+    work = tempfile.mkdtemp(prefix="criador-")
+    try:
+        await ff("-i", str(library.file_path(bruto)), "-vf",
+                 f"scale={QW}:{QH}:force_original_aspect_ratio=increase,crop={QW}:{QH},setsar=1", "-frames:v", "1",
+                 "q.png", cwd=work)
+        url = library.save_file(Path(work, "q.png").read_bytes(), "image/png", "png")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    cena["imagem"] = {"url": url, "sig": sig, "pov": True, "refs": len(refs), "modelo": oid}
+    return url
+
+
+async def preparar_embalagem(v: dict) -> None:
+    """A foto da embalagem enviada pelo cliente (opcional, POV Unboxing) em 9:16, pronta para ser o primeiro quadro."""
+    if not v.get("embalagem_img") or v.get("embalagem_quadro"):
+        return
+    work = tempfile.mkdtemp(prefix="criador-")
+    try:
+        await ff("-i", str(library.file_path(v["embalagem_img"])), "-vf",
+                 f"scale={QW}:{QH}:force_original_aspect_ratio=increase,crop={QW}:{QH},setsar=1", "-frames:v", "1",
+                 "e.png", cwd=work)
+        v["embalagem_quadro"] = library.save_file(Path(work, "e.png").read_bytes(), "image/png", "png")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+async def ultimo_quadro(clipe_url: str) -> str:
+    """Pipeline C: o último quadro de um clipe, para começar a cena seguinte de onde a anterior parou (local, grátis)."""
+    work = tempfile.mkdtemp(prefix="criador-")
+    try:
+        await ff("-sseof", "-0.12", "-i", str(library.file_path(clipe_url)), "-vf",
+                 f"scale={QW}:{QH}:force_original_aspect_ratio=increase,crop={QW}:{QH},setsar=1", "-frames:v", "1",
+                 "u.png", cwd=work)
+        return library.save_file(Path(work, "u.png").read_bytes(), "image/png", "png")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 async def quadro_da_cena(v: dict, cena: dict, cookies: dict, escolha: dict) -> str:
-    """O primeiro quadro da cena de IA: a foto do produto em 9:16, ou uma cena criada com o produto como referência."""
+    """O primeiro quadro da cena de IA: a foto do produto em 9:16, ou uma cena criada com o produto como referência.
+    Nos formatos POV: o quadro POV preparado (B), a foto da embalagem na primeira cena do unboxing (grátis) ou o último
+    quadro da cena anterior (C, quando a produção pede encadeamento)."""
+    f = formato_de(v)
+    ia = _cenas_ia(v)
+    i = next((k for k, c in enumerate(v["roteiro"]["cenas"]) if c is cena), 0)
+    if escolha.get("encadear") and f in direcao.POV and ia and i != ia[0]:
+        anterior = v["roteiro"]["cenas"][max(k for k in ia if k < i)] if any(k < i for k in ia) else None
+        clipe = (anterior or {}).get("clipe") or {}
+        if clipe.get("url") and not clipe.get("defeitos"):
+            sig = _assina("encadeado", clipe["url"])
+            if not (cena.get("imagem") and cena["imagem"].get("sig") == sig):
+                cena["imagem"] = {"url": await ultimo_quadro(clipe["url"]), "sig": sig, "pov": True, "encadeado": True}
+            return cena["imagem"]["url"]
+    if escolha.get("quadro_pov") and f in direcao.POV:
+        return await quadro_pov(v, cena, cookies, escolha["quadro_pov"])
+    if f == "pov_unboxing" and v.get("embalagem_quadro") and ia and i == ia[0]:
+        return v["embalagem_quadro"]                 # abrir a embalagem real (foto do cliente), sem imagem paga
     opcao = escolha.get("quadro")
     if not (opcao and cena["quadro"] == "cena" and cena["cena"]):
         return v["quadro_base"]
@@ -1280,9 +1533,9 @@ async def quadro_da_cena(v: dict, cena: dict, cookies: dict, escolha: dict) -> s
 
 
 def _segundos_cena(v: dict, i: int) -> float:
-    limites = (v.get("narracao") or {}).get("limites") or []
-    if i < len(limites):
-        return limites[i]["fim"] - limites[i]["ini"]
+    lim = limites(v)
+    if i < len(lim):
+        return lim[i]["fim"] - lim[i]["ini"]
     return v["duracao"] / max(1, len(v["roteiro"]["cenas"]))
 
 
@@ -1733,10 +1986,14 @@ def assinatura_render(v: dict) -> str:
     tempos, textos na tela e som ambiente. Mudar qualquer um deixa o vídeo "desatualizado"."""
     cenas = v["roteiro"]["cenas"] if v.get("roteiro") else []
     narr = v.get("narracao") or {}
+    # componentes desligados só entram quando diferentes do padrão: vídeos antigos continuam "atuais"
+    extra = [x for x, ligado in (("sem_narracao", not com_narracao(v)), ("sem_legendas", not com_legendas(v)),
+                                 ("mudo", som(v) == "mudo")) if ligado]
     return _assina([(c.get("narracao"), "so_foto" if c.get("so_foto") else c.get("tipo"), (c.get("clipe") or {}).get("url"),
                      (c.get("imagem") or {}).get("url"), c.get("texto_tela")) for c in cenas],
-                   narr.get("url"), narr.get("limites"), (v.get("roteiro") or {}).get("gancho"),
-                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"], *_assinatura_edicao(v))
+                   narr.get("url") if com_narracao(v) else None,
+                   narr.get("limites") if com_narracao(v) else limites(v), (v.get("roteiro") or {}).get("gancho"),
+                   v.get("quadro_base"), v.get("produto_img"), config()["som_ambiente"], *_assinatura_edicao(v), *extra)
 
 
 def _assinatura_edicao(v: dict) -> list:
@@ -1910,15 +2167,16 @@ async def _montar(v: dict) -> None:
     if not ffmpeg_ok():
         raise ProviderError("O ffmpeg não foi encontrado. Reinstale o aplicativo.", 500)
     cenas, narr = v["roteiro"]["cenas"], v.get("narracao")
-    if not narr:
+    falada, legendas = com_narracao(v), com_legendas(v)
+    if falada and not narr:
         raise ProviderError("Falta a narração.", 400)
     faltando = [str(i + 1) for i, c in enumerate(cenas)
                 if precisa_clipe(c) and not (c.get("clipe") and library.file_path(c["clipe"]["url"]))]
     if faltando:
         raise ProviderError("Faltam as cenas " + ", ".join(faltando) + ".", 400)
-    limites = narr["limites"]
+    lims = limites(v)
     ed = edicao(v)
-    ambiente = config()["som_ambiente"] and ed["ambiente"] > 0
+    ambiente = config()["som_ambiente"] and ed["ambiente"] > 0 and som(v) != "mudo"
     animacao = await asyncio.to_thread(plano_animacao, v)
     usados: list = []        # movimento que cada trecho com a foto usou de fato (fica registrado na montagem)
     animacao["usados"] = usados
@@ -1930,9 +2188,10 @@ async def _montar(v: dict) -> None:
     work = tempfile.mkdtemp(prefix="criador-")
     try:
         segs, grupos, telas = [], [], []
-        inicios, k_palavra = await tempos_da_narracao(v), 0
+        # sem narração ou sem legenda: nada de reconhecimento de fala
+        inicios, k_palavra = (await tempos_da_narracao(v) if falada and legendas else None), 0
         for i, c in enumerate(cenas):
-            lim = limites[i] if i < len(limites) else {"ini": i * 3.0, "fala_fim": i * 3.0 + 2.8, "fim": i * 3.0 + 3}
+            lim = lims[i] if i < len(lims) else {"ini": i * 3.0, "fala_fim": i * 3.0 + 2.8, "fim": i * 3.0 + 3}
             alvo = max(0.6, lim["fim"] - lim["ini"])
             imagem = c.get("imagem") or {}
             atual = imagem.get("url") and imagem.get("sig") == _assina(c.get("cena"), v.get("produto_img"))
@@ -1966,26 +2225,36 @@ async def _montar(v: dict) -> None:
             segs += partes
             n_palavras = len(c["narracao"].split())
             fatia = inicios[k_palavra:k_palavra + n_palavras] if inicios else None
-            # com o início real de cada palavra, a última fica na tela até a fronteira da cena (meio da pausa)
-            grupos += blocos(c["narracao"], lim["ini"] + 0.03, lim["fim"] if fatia else lim["fala_fim"], fatia)
+            # com o início real de cada palavra, a última fica na tela até a fronteira da cena (meio da pausa); sem
+            # narração, a frase curta da cena fica escrita na tela durante a cena; sem legendas, nenhum texto
+            if legendas and c["narracao"].strip():
+                grupos += blocos(c["narracao"], lim["ini"] + 0.03, lim["fim"] if fatia else lim["fala_fim"], fatia)
             k_palavra += n_palavras
             texto = (v["roteiro"].get("gancho") if i == 0 else "") or c.get("texto_tela") or ""
-            if texto.strip():
+            if legendas and texto.strip():
                 telas.append({"ini": lim["ini"], "fim": lim["ini"] + min(alvo, 2.8 if i else alvo), "texto": texto.strip()})
         grupos = sem_sobrepor(grupos)
         Path(work, "lista.txt").write_text("".join(f"file '{s}'\n" for s in segs), "utf-8")
         await ff("-f", "concat", "-safe", "0", "-i", "lista.txt", "-c", "copy", "juntas.mp4", cwd=work)
         fonte = "Poppins ExtraBold" if (FONTES / "Poppins-ExtraBold.ttf").is_file() else "Arial"
-        Path(work, "legendas.ass").write_text(legendas_ass(grupos, telas, fonte, ed["legenda"], palavras_chave(v)), "utf-8")
-        if FONTES.is_dir():
-            shutil.copytree(FONTES, Path(work, "fontes"))
-        filtro = "subtitles=legendas.ass:fontsdir=fontes" if FONTES.is_dir() else "subtitles=legendas.ass"
-        volume_voz = f",volume={ed['voz']:g}" if ed["voz"] != 1.0 else ""      # padrão: o mesmo comando de antes
-        await ff("-i", "juntas.mp4", "-i", str(library.file_path(narr["url"])), "-filter_complex",
-                 f"[0:v]{filtro}[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,apad{volume_voz}[voz];"
-                 f"[0:a][voz]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
-                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-profile:v", "high",
-                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4", cwd=work)
+        filtro = "null"                                # sem texto nenhum: nenhuma trilha de legenda vazia
+        if grupos or telas:
+            Path(work, "legendas.ass").write_text(legendas_ass(grupos, telas, fonte, ed["legenda"], palavras_chave(v)),
+                                                  "utf-8")
+            if FONTES.is_dir():
+                shutil.copytree(FONTES, Path(work, "fontes"))
+            filtro = "subtitles=legendas.ass:fontsdir=fontes" if FONTES.is_dir() else "subtitles=legendas.ass"
+        saida = ("-c:v", "libx264", "-preset", "medium", "-crf", "19", "-profile:v", "high", "-pix_fmt", "yuv420p",
+                 "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "final.mp4")
+        if falada:
+            volume_voz = f",volume={ed['voz']:g}" if ed["voz"] != 1.0 else ""      # padrão: o mesmo comando de antes
+            await ff("-i", "juntas.mp4", "-i", str(library.file_path(narr["url"])), "-filter_complex",
+                     f"[0:v]{filtro}[v];[1:a]aresample=44100,aformat=channel_layouts=stereo,apad{volume_voz}[voz];"
+                     f"[0:a][voz]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]",
+                     "-map", "[v]", "-map", "[a]", *saida, cwd=work)
+        else:                                          # sem voz: só o som do próprio clipe (ou silêncio)
+            await ff("-i", "juntas.mp4", "-filter_complex", f"[0:v]{filtro}[v];[0:a]alimiter=limit=0.95[a]",
+                     "-map", "[v]", "-map", "[a]", *saida, cwd=work)
         info = await sonda(Path(work, "final.mp4"))
         url = library.save_file(Path(work, "final.mp4").read_bytes(), "video/mp4", "mp4")
         await ff("-ss", "0.8", "-i", "final.mp4", "-frames:v", "1", "-vf", "scale=360:-2", "capa.jpg", cwd=work)
@@ -2008,13 +2277,13 @@ def segundos_gerados(v: dict) -> dict:
     o resto da cena é foto, que NÃO conta). Arquivos enviados pela pessoa também não contam. "simulado": a parte que
     veio da produção simulada (não é IA)."""
     cenas = (v.get("roteiro") or {}).get("cenas") or []
-    limites = (v.get("narracao") or {}).get("limites") or []
+    lims = limites(v)
     total = simulado = 0.0
     for i, c in enumerate(cenas):
         clipe = c.get("clipe") or {}
-        if not (precisa_clipe(c) and clipe.get("url") and not clipe.get("arquivo")) or i >= len(limites):
+        if not (precisa_clipe(c) and clipe.get("url") and not clipe.get("arquivo")) or i >= len(lims):
             continue
-        alvo = max(0.6, limites[i]["fim"] - limites[i]["ini"])
+        alvo = max(0.6, lims[i]["fim"] - lims[i]["ini"])
         dur = float(clipe.get("dur") or 0)
         if dur <= 0:
             continue

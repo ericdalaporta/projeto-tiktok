@@ -120,6 +120,29 @@ VIDEO: dict[str, dict] = {
 }
 
 # ── voz (ElevenLabs pelo fal) ─────────────────────────────────────────────────────────────
+# primeiro quadro POV (pipeline B, docs/POV.md): edição de imagem com várias referências. Preço da página pública do fal,
+# conferido em 2026-12-14 (docs/pesquisa/imagens_fal.json). "megapixel": US$ por MP de entrada E de saída; a entrada é
+# reduzida a 1 MP por imagem e a saída 720×1280 (0,92 MP) conta como 1 MP inteiro (estimativa pelo teto).
+QUADRO: dict[str, dict] = {
+    "fal-ai/flux-2/flash/edit": {
+        "nome": "FLUX.2 Flash Edit", "criador": "Black Forest Labs", "endpoint": "fal-ai/flux-2/flash/edit",
+        "cobranca": {"tipo": "megapixel", "preco": "0.005"}, "referencias_max": 4, "licenca": "commercial",
+        "notas": "Mais barato com várias referências (image_urls): ~US$ 0,010 com 1 referência, ~US$ 0,020 com 3."},
+    "bytedance/seedream/v5/flash/edit": {
+        "nome": "Seedream 5 Flash Edit", "criador": "ByteDance", "endpoint": "bytedance/seedream/v5/flash/edit",
+        "cobranca": {"tipo": "imagem", "preco": "0.027"}, "referencias_max": 4, "licenca": "commercial",
+        "notas": "Preço fixo por imagem; alternativa se o FLUX.2 Flash mudar o produto no piloto."},
+}
+
+
+def custo_quadro(mid: str, referencias: int = 1) -> Decimal:
+    """Teto do custo de UM primeiro quadro com `referencias` imagens de entrada."""
+    c = QUADRO[mid]["cobranca"]
+    if c["tipo"] == "imagem":
+        return D(c["preco"])
+    return (D(c["preco"]) * (max(1, int(referencias)) + 1)).quantize(D("0.000001"))
+
+
 VOZ: dict[str, dict] = {
     "elevenlabs/tts/eleven-v4-turbo": {"nome": "Eleven v4 Turbo", "preco": "0.04", "unidade": "mil caracteres",
                                        "notas": "Mais barato da família; marcas de áudio ([excited]) e IPA."},

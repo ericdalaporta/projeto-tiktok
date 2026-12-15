@@ -288,11 +288,13 @@ async def video(cookies: dict, o: dict, imagem: Path, prompt: str, negativo: str
     raise ProviderError("Provedor de vídeo desconhecido.", 500)
 
 
-async def quadro(cookies: dict, o: dict, produto: Path, prompt: str, parar: Callable[[], bool]) -> tuple[Output, float]:
+async def quadro(cookies: dict, o: dict, produto, prompt: str, parar: Callable[[], bool]) -> tuple[Output, float]:
+    """`produto`: a foto do produto ou a lista de referências (foto do produto primeiro)."""
     key = ias.chave_de(cookies, "fal")
     if not key:
         raise ProviderError("Falta FAL_KEY no servidor.", 401)
-    entrada = ias.pedido_quadro(o["esquema"], prompt, data_url(produto))
+    caminhos = list(produto) if isinstance(produto, (list, tuple)) else [produto]
+    entrada = ias.pedido_quadro(o["esquema"], prompt, [data_url(x) for x in caminhos])
     url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar))
     return Output(url=url, content_type=tipo or "image/png"), float(o["usd"])
 

@@ -293,15 +293,136 @@ SO_CAMERA = {
 }
 
 
-def acao_para_apresentacao(movimento: str, apresentacao: str) -> Optional[str]:
-    """Ação segura quando a ação pedida exige mãos que a foto não tem (produto vestido, pendurado, apoiado ou isolado).
-    None se a ação já é compatível."""
-    if apresentacao not in SEM_MAOS or not _MAOS.search(movimento or ""):
+# ── formato de produção: o que o cliente escolhe ─────────────────────────────────────────
+# POV é um modo de produção, não uma frase a mais no pedido: as mãos de quem filma entram DE PROPÓSITO (primeira pessoa,
+# só mãos e antebraços), com a mesma trava de identidade do produto. "vitrine" é o oposto: nunca pede mãos.
+FORMATOS = {
+    "auto": ("Automático", "O app escolhe o formato que mais combina com o seu produto."),
+    "pov_unboxing": ("POV Unboxing", "Como se você abrisse a caixa: só mãos e braços, em primeira pessoa."),
+    "pov_demonstracao": ("POV Demonstração", "Suas mãos mostrando o produto de perto, em primeira pessoa."),
+    "vitrine": ("Vitrine", "O produto em destaque, sem mãos: câmera suave e luz natural."),
+}
+POV = {"pov_unboxing", "pov_demonstracao"}
+# o estilo do roteiro de cada formato (os estilos antigos do estúdio continuam valendo para roteiros antigos)
+ESTILO_DO_FORMATO = {"pov_unboxing": "pov_unboxing", "pov_demonstracao": "pov_demo", "vitrine": "vitrine"}
+FORMATO_DO_ESTILO = {e: f for f, e in ESTILO_DO_FORMATO.items()}
+
+AMBIENTES = {  # chave: (nome para o cliente, cenário em inglês para os modelos)
+    "auto": ("Automático", ""),
+    "quarto": ("Quarto", "a tidy Brazilian bedroom: plain light bedding or a simple wooden nightstand, soft window daylight"),
+    "escrivaninha": ("Escrivaninha", "a simple home desk in Brazil: light wood or white desktop, a few everyday items "
+                                     "out of focus, daylight from a window"),
+    "cozinha": ("Cozinha", "a typical Brazilian home kitchen counter: light stone top, tiled backsplash, everyday items "
+                           "out of focus, natural daylight"),
+    "casa_neutra": ("Casa neutra", "a neutral corner of a Brazilian home: plain light table or sideboard, soft natural "
+                                   "daylight"),
+}
+# onde cada categoria faz sentido (o primeiro é o automático): cozinha para perfume não convence ninguém
+AMBIENTE_DA_CATEGORIA = {
+    "hardware": ("escrivaninha", "casa_neutra"), "eletronicos": ("escrivaninha", "quarto", "casa_neutra"),
+    "roupas": ("quarto", "casa_neutra"), "calcados": ("quarto", "casa_neutra"), "cosmeticos": ("quarto", "casa_neutra"),
+    "acessorios": ("quarto", "escrivaninha", "casa_neutra"), "utensilios": ("cozinha", "casa_neutra"),
+    "organizacao": ("casa_neutra", "cozinha", "quarto", "escrivaninha"), "ferramentas": ("casa_neutra",),
+    "alimentos": ("cozinha", "casa_neutra"), "automotivo": ("casa_neutra",), "esporte": ("casa_neutra", "quarto"),
+    "decoracao": ("casa_neutra", "quarto", "escrivaninha", "cozinha"),
+}
+
+
+def ambiente(produto: dict, pedido: str = "auto") -> dict:
+    """{chave, nome, cenario, aviso}: o ambiente pedido quando combina com o produto; senão o mais adequado à
+    categoria, com o motivo (o cliente vê o aviso; nada é trocado em silêncio)."""
+    cat = classificar(produto)
+    aceitos = AMBIENTE_DA_CATEGORIA.get(cat, tuple(k for k in AMBIENTES if k != "auto"))
+    aviso = ""
+    chave = pedido if pedido in aceitos else aceitos[0]
+    if pedido not in ("auto", "", None) and pedido != chave and pedido in AMBIENTES:
+        aviso = (f"{AMBIENTES[pedido][0]} não combina com {CATEGORIAS.get(cat, GERAL)['nome']}: usamos "
+                 f"{AMBIENTES[chave][0].lower()}.")
+    return {"chave": chave, "nome": AMBIENTES[chave][0], "cenario": AMBIENTES[chave][1], "aviso": aviso}
+
+
+def formato_efetivo(pedido: str, produto: dict, risco: dict, embalagem: bool = False) -> dict:
+    """{chave, aviso}: "auto" vira um formato de verdade. POV Demonstração para o que se segura na mão; Unboxing só
+    quando há foto da embalagem; Vitrine quando o produto é delicado demais para mãos (risco alto com líquido,
+    transparência ou conectores) ou é vestido no corpo de alguém."""
+    if pedido in POV or pedido == "vitrine":
+        return {"chave": pedido, "aviso": ""}
+    m = set(risco.get("motivos") or [])
+    if produto.get("apresentacao") == "vestido" or (risco.get("nivel") == "alto" and m & {"liquido", "transparente",
+                                                                                           "conectores"}):
+        return {"chave": "vitrine", "aviso": "Escolhemos Vitrine: este produto fica mais fiel sem mãos."}
+    if embalagem:
+        return {"chave": "pov_unboxing", "aviso": ""}
+    return {"chave": "pov_demonstracao", "aviso": ""}
+
+
+# mãos em primeira pessoa (POV): quem assiste é quem segura. Sempre as mesmas mãos em todas as cenas.
+MAOS_POV = ("the viewer's own two hands and forearms only, seen from the viewer's eyes: adult hands with a natural "
+            "skin tone, short clean unpolished nails, no rings, no watch, plain light-grey long-sleeve cuffs; no face, "
+            "no body, no other people")
+POV_ACAO = {
+    "vestido": ("The viewer's own hand enters from the bottom edge of the frame and gently lifts a fold of the product "
+                "to show its texture and stitching, then lets it rest; the product keeps its shape and pattern."),
+    "outro": ("The viewer's own hand enters from the bottom edge of the frame and gently picks up the product with a "
+              "natural, stable grip, bringing it a little closer to the camera with the same face toward the lens."),
+}
+POV_ENTRADA = "The viewer's own hand enters from the bottom edge of the frame; then "
+VITRINE = {
+    "com_mao": "The hand keeps holding the product perfectly still, exactly as in the first frame; only the camera moves, "
+               "slowly and smoothly.",
+    "outro": SO_CAMERA["outro"],
+}
+
+
+def acao_segura(apresentacao: str, formato: str = "") -> str:
+    """A ação de reserva quando a ação pedida arriscaria o produto: em POV, mãos que seguram sem girar (entrando pela
+    borda se a foto não tem mão); em Vitrine, só a câmera; nos estilos antigos, a regra de antes."""
+    sem = apresentacao in SEM_MAOS
+    if formato in POV:
+        return POV_ACAO["vestido" if apresentacao == "vestido" else "outro"] if sem else SEGURA
+    if formato == "vitrine":
+        return VITRINE["outro" if sem else "com_mao"]
+    return SEGURA if not sem else SO_CAMERA["vestido" if apresentacao == "vestido" else "outro"]
+
+
+def acao_para_apresentacao(movimento: str, apresentacao: str, formato: str = "") -> Optional[str]:
+    """A ação compatível com a foto e com o formato. None se a ação já serve.
+    - estilos antigos: sem mão na foto, nada de mãos pegando o produto (só a câmera);
+    - POV: as mãos são o formato. Sem mão na foto, elas ENTRAM pela borda (nada de mão surgindo no meio do quadro);
+    - Vitrine: nunca pede mãos."""
+    mov = movimento or ""
+    if formato == "vitrine":
+        return acao_segura(apresentacao, formato) if _MAOS.search(mov) else None
+    if apresentacao not in SEM_MAOS or not _MAOS.search(mov):
         return None
+    if formato in POV:
+        return None if re.search(r"\benters?\b|\bfrom the (bottom|edge)", mov, re.I) else \
+            POV_ENTRADA + mov[:1].lower() + mov[1:]
     return SO_CAMERA["vestido" if apresentacao == "vestido" else "outro"]
 
 
-def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresentacao: str = "") -> list[dict]:
+def limitacoes(formato: str, produto: dict, risco: dict, embalagem: bool, quadro_pov: bool) -> list[str]:
+    """O que o formato pedido NÃO vai conseguir com este produto e estas referências, em frases simples para o
+    cliente. Nunca é desculpa para trocar de formato em silêncio."""
+    out = []
+    ap = produto.get("apresentacao") or ""
+    if formato in POV:
+        if not quadro_pov and ap in SEM_MAOS:
+            out.append("Na foto não há mãos: a IA cria as mãos entrando no quadro, o que pode sair menos natural.")
+        if risco.get("nivel") == "alto":
+            out.append("Produto delicado para a IA: as mãos seguram sem girar o produto, para não mudar o que a "
+                       "foto não mostra.")
+        if {"liquido"} & set(risco.get("motivos") or []):
+            out.append("Não mostramos o líquido ou a textura saindo da embalagem (a foto não mostra).")
+    if formato == "pov_unboxing" and not embalagem:
+        out.append("Sem foto da embalagem: usamos uma caixa simples e lisa, sem marca, não a embalagem oficial.")
+    if formato == "vitrine" and ap == "na_mao":
+        out.append("A mão da foto fica parada; só a câmera se move.")
+    return out
+
+
+def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresentacao: str = "",
+                  formato: str = "") -> list[dict]:
     """Câmera e ação compatíveis com o risco e com a foto: em produto difícil, nada de giros, lados não vistos,
     instalação ou líquidos inventados; sem mão na foto, nada de mãos pegando o produto. Devolve o que foi mudado (para
     mostrar à pessoa). Só para roteiros novos."""
@@ -315,21 +436,25 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresent
         motivo = ""
         if risco["nivel"] != "baixo" and _GIRO.search(mov):
             motivo = "giro que mostraria lados que a foto não tem"
-        for padrao, porque in _ACOES:
+        for k, (padrao, porque) in enumerate(_ACOES):
+            if k == 2 and formato == "pov_unboxing":   # abrir a embalagem É o formato (caixa lisa ou a da foto)
+                continue
             achado = padrao.search(mov)
             if achado and norm(achado.group(0)).split()[0] not in visivel:
                 motivo = motivo or porque
-        if not motivo and (sem_maos := acao_para_apresentacao(mov, apresentacao)):
+        if not motivo and (troca := acao_para_apresentacao(mov, apresentacao, formato)):
             c.setdefault("movimento_original", mov)
-            c["movimento"] = sem_maos
-            mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i,
-                             "descricao": f"Ação da cena {i} sem mãos: na foto o produto está "
-                                          f"{APRESENTACOES[apresentacao]} e a IA teria de inventar mãos."})
+            c["movimento"] = troca
+            descricao = (f"Ação da cena {i} sem mãos: no formato Vitrine só a câmera se move." if formato == "vitrine"
+                         else f"Ação da cena {i}: as mãos em primeira pessoa entram pela borda do quadro (na foto o "
+                              f"produto está {APRESENTACOES[apresentacao]})." if formato in POV
+                         else f"Ação da cena {i} sem mãos: na foto o produto está "
+                              f"{APRESENTACOES[apresentacao]} e a IA teria de inventar mãos.")
+            mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i, "descricao": descricao})
             mov = c["movimento"]
         if motivo:
             c["movimento_original"] = mov
-            c["movimento"] = SEGURA if apresentacao not in SEM_MAOS else SO_CAMERA[
-                "vestido" if apresentacao == "vestido" else "outro"]
+            c["movimento"] = acao_segura(apresentacao, formato)
             mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i,
                              "descricao": f"Ação da cena {i} simplificada ({motivo}) para preservar o produto."})
         if permitidas and c.get("camera") not in permitidas:
@@ -343,17 +468,16 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresent
 
 
 def direcao_do_clipe(cena: dict, risco: dict, camera_padrao: str, objetos_visiveis: str = "",
-                     apresentacao: str = "") -> tuple[str, str]:
+                     apresentacao: str = "", formato: str = "") -> tuple[str, str]:
     """(ação, câmera) que vão no pedido ao modelo de vídeo. As mesmas regras de `ajustar_cenas`, aplicadas na hora do
     pedido (vale também para roteiros escritos antes delas), mais o que a correção pedida exige: "forma" e
     "enquadramento" pedem câmera parada e nenhum giro; "salto", um único avanço lento. Não altera a cena."""
     c = {"tipo": "ia", "movimento": cena.get("movimento") or "", "camera": cena.get("camera") or camera_padrao}
-    ajustar_cenas([c], risco, objetos_visiveis, apresentacao)
+    ajustar_cenas([c], risco, objetos_visiveis, apresentacao, formato)
     correcao = set(cena.get("correcao") or [])
     if correcao & {"forma", "enquadramento"}:
         if _GIRO.search(c["movimento"]):
-            c["movimento"] = SEGURA if apresentacao not in SEM_MAOS else SO_CAMERA[
-                "vestido" if apresentacao == "vestido" else "outro"]
+            c["movimento"] = acao_segura(apresentacao, formato)
         c["camera"] = "estavel"
     elif "salto" in correcao and c["camera"] not in ("estavel", "push_in"):
         c["camera"] = "push_in"
@@ -396,7 +520,8 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
     (r"desconto|promoc|oferta|cupom|frete gratis|pela metade do preco|preco baixou", "grave", "oferta ou desconto"),
     (r"ultimas unidades|estoque|so hoje|por tempo limitado|acaba (hoje|logo)|corre que|antes que acabe", "grave",
      "escassez ou urgência"),
-    (r"\beu uso\b|uso ha|uso todo dia|testei|minha pele|meu cabelo|mudou minha vida|comprei e|virei fa|meus clientes",
+    (r"\beu uso\b|uso ha|uso todo dia|testei|minha pele|meu cabelo|mudou minha vida|comprei e|virei fa|meus clientes|"
+     r"acabou de chegar|chegou (hoje|aqui|pra mim|para mim)|meu pedido chegou|\brecebi\b|ja estou usando",
      "grave", "experiência pessoal ou depoimento"),
     (r"clinicamente|dermatolog|comprovad|aprovad[oa] por|recomendad[oa] por|cientific|hipoalergen", "grave",
      "alegação técnica ou clínica"),
