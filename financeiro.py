@@ -110,6 +110,13 @@ CREATE TABLE IF NOT EXISTS saldos_provedor (
 CREATE TABLE IF NOT EXISTS concessoes (
   id TEXT PRIMARY KEY, cliente TEXT NOT NULL REFERENCES clientes(id), periodo TEXT NOT NULL REFERENCES periodos(id),
   videos INTEGER NOT NULL CHECK (videos > 0), chave TEXT NOT NULL UNIQUE, motivo TEXT NOT NULL, criado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cobrancas (
+  id TEXT PRIMARY KEY, provedor TEXT NOT NULL, cliente TEXT NOT NULL REFERENCES clientes(id), plano TEXT NOT NULL,
+  valor_centavos INTEGER NOT NULL CHECK (valor_centavos > 0), forma TEXT NOT NULL, referencia TEXT NOT NULL UNIQUE,
+  estado TEXT NOT NULL, pagamento TEXT REFERENCES pagamentos(id), criado INTEGER NOT NULL, atualizado INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS eventos_pagamento (
+  id TEXT PRIMARY KEY, provedor TEXT NOT NULL, evento TEXT NOT NULL, cobranca TEXT NOT NULL, resultado TEXT NOT NULL,
+  recebido INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS pedidos_periodo ON pedidos (periodo, estado);
 CREATE INDEX IF NOT EXISTS gastos_pedido ON gastos (pedido);
 """
@@ -215,29 +222,46 @@ def pagar_simulado(cid: str, plano: dict, chave: str, agora: Optional[float] = N
     """Pagamento SIMULADO de um período do plano: grava o pagamento e concede a franquia do período. Repetir com a
     mesma chave devolve o mesmo pagamento (nada é concedido duas vezes). Um período novo começa quando o atual
     termina (renovação), ou agora se não houver período ativo."""
+    with transacao() as con:
+        return registrar_pagamento(con, cid, plano, chave, simulado=True, estado="aprovado_simulado", agora=agora)
+
+
+def registrar_pagamento(con: sqlite3.Connection, cid: str, plano: dict, chave: str, simulado: bool, estado: str,
+                        agora: Optional[float] = None, valor_centavos: Optional[int] = None) -> dict:
+    """Grava o pagamento e abre o período do plano, dentro da transação `con`, uma vez por `chave`. Usado pelo
+    pagamento simulado e pelo webhook do provedor de pagamento (pagamentos.py) — nunca por algo que o navegador diga."""
     agora_i = _agora(agora)
     chave = str(chave or "").strip()[:80]
     if not chave:
         raise Recusa(400, "Pedido sem identificação. Recarregue a página e tente de novo.")
-    with transacao() as con:
-        if not con.execute("SELECT 1 FROM clientes WHERE id = ?", (cid,)).fetchone():
-            raise Recusa(404, "Cliente não encontrado.")
-        ja = con.execute("SELECT * FROM pagamentos WHERE chave = ?", (chave,)).fetchone()
-        if ja:
-            if ja["cliente"] != cid:
-                raise Recusa(409, "Este pedido de pagamento pertence a outra conta.")
-            return {**dict(ja), "repetido": True}
-        pid = uuid.uuid4().hex
-        con.execute("INSERT INTO pagamentos (id, cliente, plano, valor_centavos, moeda, simulado, estado, chave, criado) "
-                    "VALUES (?, ?, ?, ?, 'BRL', 1, 'aprovado_simulado', ?, ?)",
-                    (pid, cid, plano["id"], int(plano["preco_centavos"]), chave, agora_i))
-        ultimo = con.execute("SELECT MAX(fim) AS fim FROM periodos WHERE cliente = ?", (cid,)).fetchone()["fim"]
-        inicio = max(agora_i, int(ultimo or 0))
-        con.execute("INSERT INTO periodos (id, cliente, plano, pagamento, inicio, fim, videos, orcamento_video_micro, "
-                    "criado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (uuid.uuid4().hex, cid, plano["id"], pid, inicio, inicio + PERIODO_S, int(plano["videos_mes"]),
-                     int(plano["orcamento_video_micro"]), agora_i))
-        return {**dict(con.execute("SELECT * FROM pagamentos WHERE id = ?", (pid,)).fetchone()), "repetido": False}
+    if not con.execute("SELECT 1 FROM clientes WHERE id = ?", (cid,)).fetchone():
+        raise Recusa(404, "Cliente não encontrado.")
+    ja = con.execute("SELECT * FROM pagamentos WHERE chave = ?", (chave,)).fetchone()
+    if ja:
+        if ja["cliente"] != cid:
+            raise Recusa(409, "Este pedido de pagamento pertence a outra conta.")
+        return {**dict(ja), "repetido": True}
+    pid = uuid.uuid4().hex
+    valor = int(plano["preco_centavos"] if valor_centavos is None else valor_centavos)
+    con.execute("INSERT INTO pagamentos (id, cliente, plano, valor_centavos, moeda, simulado, estado, chave, criado) "
+                "VALUES (?, ?, ?, ?, 'BRL', ?, ?, ?, ?)",
+                (pid, cid, plano["id"], valor, 1 if simulado else 0, estado, chave, agora_i))
+    ultimo = con.execute("SELECT MAX(fim) AS fim FROM periodos WHERE cliente = ?", (cid,)).fetchone()["fim"]
+    inicio = max(agora_i, int(ultimo or 0))
+    con.execute("INSERT INTO periodos (id, cliente, plano, pagamento, inicio, fim, videos, orcamento_video_micro, "
+                "criado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (uuid.uuid4().hex, cid, plano["id"], pid, inicio, inicio + PERIODO_S, int(plano["videos_mes"]),
+                 int(plano["orcamento_video_micro"]), agora_i))
+    return {**dict(con.execute("SELECT * FROM pagamentos WHERE id = ?", (pid,)).fetchone()), "repetido": False}
+
+
+def encerrar_periodo(con: sqlite3.Connection, pagamento: str, estado: str, agora: Optional[float] = None) -> bool:
+    """Estorno ou contestação de um pagamento real: o período dele termina agora (o que já foi entregue fica; nada
+    novo começa) e o pagamento muda de estado. Devolve se havia período a encerrar."""
+    agora_i = _agora(agora)
+    con.execute("UPDATE pagamentos SET estado = ? WHERE id = ?", (estado, pagamento))
+    cur = con.execute("UPDATE periodos SET fim = ? WHERE pagamento = ? AND fim > ?", (agora_i, pagamento, agora_i))
+    return cur.rowcount > 0
 
 
 def conceder_videos(cid: str, plano: dict, videos: int, chave: str, motivo: str,

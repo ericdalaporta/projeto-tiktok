@@ -292,3 +292,73 @@ export interface PublishRequest {
   quando: string;
   consentimento: boolean;
 }
+
+/** Análise do perfil (Missão 7): só demonstração até a conexão oficial com o TikTok existir. */
+export interface ProfileGroup {
+  videos: number;
+  mediana_views: number;
+  engajamento_mediano_pct: number;
+  suficiente: boolean;
+}
+export interface ProfileRecommendation {
+  titulo: string;
+  porque: string;
+  confianca: "baixa" | "média" | "—";
+}
+export interface ProfileAnalysis {
+  suficiente: boolean;
+  motivo?: string;
+  videos?: number;
+  periodo_dias?: number;
+  mediana_views?: number;
+  engajamento_mediano_pct?: number;
+  por_semana?: number;
+  por_horario?: Record<string, ProfileGroup>;
+  por_duracao?: Record<string, ProfileGroup>;
+  destaques?: { id: string; titulo: string; views: number; vezes_a_mediana: number }[];
+  recomendacoes?: ProfileRecommendation[];
+  metodo?: string;
+}
+export interface ProfileResponse {
+  disponivel: boolean;
+  demonstracao: boolean;
+  aviso?: string;
+  motivo?: string;
+  analise?: ProfileAnalysis;
+}
+
+/** Radar de produtos (Missão 7): só demonstração até haver fonte de dados licenciada. */
+export interface RadarProduct {
+  id: string;
+  nome: string;
+  categoria: string;
+  categoria_nome: string;
+  preco: string;
+  preco_num: number;
+  comissao_pct: number;
+  avaliacao: number;
+  indice_vendas: number;
+  tendencia: "subindo" | "nova" | "estável" | "caindo";
+  demonstracao: boolean;
+}
+export interface RadarDetail extends RadarProduct {
+  modo_sugerido: ModeKey;
+  por_que: string;
+  ideias: string[];
+}
+export interface RadarSource {
+  id: string;
+  nome: string;
+  disponivel: boolean;
+  motivo: string;
+}
+export interface RadarResponse {
+  disponivel: boolean;
+  demonstracao: boolean;
+  aviso?: string;
+  motivo?: string;
+  fontes: RadarSource[];
+  categorias?: Record<string, string>;
+  ordens?: Record<string, string>;
+  produtos?: RadarProduct[];
+}

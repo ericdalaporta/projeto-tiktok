@@ -190,9 +190,9 @@ def passos(pagina) -> None:
         pagina.reload(wait_until="networkidle")
         modos = pagina.locator("[role=radio][data-mode]")
         assert sorted(modos.evaluate_all("els => els.map(e => e.dataset.mode)")) == sorted(
-            ["auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao"])
+            ["auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao", "moda"])
         assert pagina.locator("[role=radio][data-mode][aria-checked=true]").count() == 0
-        assert pagina.locator("[data-mode] >> text=Exemplo ilustrativo").count() == 6
+        assert pagina.locator("[data-mode] >> text=Exemplo ilustrativo").count() == 7
         assert tid("next").is_disabled()
         arquivo = pagina.locator("[data-testid=upload-photo] input[type=file]")
         arquivo.set_input_files(str(FIX / "nao_e_imagem.png"))

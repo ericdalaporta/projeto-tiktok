@@ -25,8 +25,9 @@ import direcao
 import financeiro
 import hospedagem
 import ias
-import planos
+import moda
 import piloto
+import planos
 import registro
 import simulador
 import vozes
@@ -530,22 +531,29 @@ async def _executar_piloto(request: Request):
     r = piloto.resumo(financeiro.teto_mensal_micro(), financeiro.ultimo_saldo("fal"), bool(ias.chave_de(cookies, "fal")))
     if not r["liberado"]:
         return error(403, "Piloto travado: " + "; ".join(t["trava"] for t in r["travas"] if not t["ok"]) + ".")
-    if str(body.get("confirmacao") or "").strip().replace(",", ".") != r["estimativa"]["teto_brl"]:
-        return error(402, f"Digite {r['estimativa']['teto_brl']} para confirmar o orçamento do piloto.")
+    modo = str(body.get("modo") or "pov_review")
+    if modo not in piloto.MODOS and modo != "moda":
+        return error(400, "Modo do piloto inválido.")
+    # a Etapa B (Moda) tem orçamento e confirmação próprios; o resto confirma o teto do piloto principal
+    teto = piloto.estimativa_moda()["teto_brl"] if modo == "moda" else r["estimativa"]["teto_brl"]
+    if str(body.get("confirmacao") or "").strip().replace(",", ".") != teto:
+        return error(402, f"Digite {teto} para confirmar o orçamento "
+                          + ("da Etapa B (Moda)." if modo == "moda" else "do piloto."))
     foto = str(body.get("foto") or "")
     if not criador._meu_arquivo(foto):
         return error(400, "Envie a foto do produto do piloto.")
-    fase = 2 if str(body.get("fase") or "1") == "2" else 1
+    fase = 2 if str(body.get("fase") or "1") == "2" and modo != "moda" else 1
     voz = str(body.get("voz") or piloto.VOZ_DO_ANUNCIO)
-    modo = str(body.get("modo") or "pov_review")
-    if modo not in piloto.MODOS:
-        return error(400, "Modo do piloto inválido.")
-    if fase == 2 and not comercial.aprovados():
-        return error(409, "A fase 2 (1080p) só roda depois que algum modelo 720p for aprovado em algum modo.")
-    narrado = piloto.narrado(modo)
+    if (fase == 2 or modo == "moda") and not comercial.aprovados():
+        return error(409, ("A Etapa B (Moda)" if modo == "moda" else "A fase 2 (1080p)")
+                     + " só roda depois que algum modelo 720p for aprovado em algum modo.")
+    narrado = piloto.narrado(modo) and modo != "moda"
+    pedido_extra = {"formato": modo, "embalagem": body.get("embalagem") or "", "referencia": body.get("referencia") or ""}
+    if modo == "moda":
+        pedido_extra.update(narracao=False, estilo_moda=body.get("estilo_moda") or "",
+                            texto_tela=body.get("texto_tela") or "", pessoa_moda=body.get("pessoa_moda") or "")
     try:
-        extras = comercial.opcoes_do_pedido({"formato": modo, "embalagem": body.get("embalagem") or "",
-                                              "referencia": body.get("referencia") or ""})
+        extras = comercial.opcoes_do_pedido(pedido_extra)
     except financeiro.Recusa as exc:
         return error(exc.status, exc.mensagem)
     if modo == "pov_unboxing" and not extras["embalagem"]:
@@ -556,11 +564,17 @@ async def _executar_piloto(request: Request):
         financeiro.definir("piloto_cliente", cid)
     rodada = uuid.uuid4().hex[:12]
     preparados, recusados = [], []
-    for item in piloto.anuncios_da_rodada(modo, fase):       # 1) monta tudo, sem reservar nada
+    rodada_itens = [piloto.anuncio_moda()] if modo == "moda" else piloto.anuncios_da_rodada(modo, fase)
+    for item in rodada_itens:                                # 1) monta tudo, sem reservar nada
         plano = piloto.plano_de_teste(item["resolucao"], item["cenas"])
-        opcoes = {**comercial.OPCOES_PADRAO, "formato": modo, "narracao": narrado, "legendas": narrado,
-                  "embalagem": extras["embalagem"], "referencia": extras["referencia"], "pipeline": item["pipeline"]}
-        qm = planos.QUADRO_POV_PADRAO if item["pipeline"] == "B" else ""
+        if modo == "moda":                                   # sem voz; legenda só com o texto na tela
+            opcoes = {**extras, "pipeline": item["pipeline"]}
+            qm = moda.QUADRO_MODELO
+        else:
+            opcoes = {**comercial.OPCOES_PADRAO, "formato": modo, "narracao": narrado, "legendas": narrado,
+                      "embalagem": extras["embalagem"], "referencia": extras["referencia"],
+                      "pipeline": item["pipeline"]}
+            qm = planos.QUADRO_POV_PADRAO if item["pipeline"] == "B" else ""
         prod = await comercial.montar_producao(plano, voz if narrado else "", cookies, sim=False, forcar=item["modelo"],
                                                opcoes=opcoes, forcar_quadro=qm)
         if not prod["ok"]:
@@ -582,10 +596,11 @@ async def _executar_piloto(request: Request):
                      plano_producao=prod["escolha"]["plano"],
                      producao={**prod["config"], "forcado": item["modelo"], "forcado_quadro": qm},
                      simulado=False, info=str(body.get("info") or "")[:600], opcoes=opcoes, narracao_ativa=narrado,
-                     legendas_ativas=narrado, estilo=direcao.ESTILO_DO_FORMATO[modo],
+                     legendas_ativas=opcoes["legendas"], estilo=direcao.ESTILO_DO_FORMATO[modo],
                      embalagem_img=extras["embalagem"] or None, referencia_img=extras["referencia"] or None,
                      piloto={"rodada": rodada, "fase": fase, "modo": modo, "pipeline": item["pipeline"],
-                             "resolucao": item["resolucao"], "cenas": item["cenas"]})
+                             "resolucao": item["resolucao"], "cenas": item["cenas"],
+                             **({"etapa": "B", "estilo_moda": opcoes["estilo_moda"]} if modo == "moda" else {})})
             ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
                                              json.dumps(prod["config"]))
             v["pedido"] = ped["id"]

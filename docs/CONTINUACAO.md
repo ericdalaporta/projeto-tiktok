@@ -1,6 +1,38 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** refinamento do produto — design premium e prontidão comercial. Branch `app-simples`.
+**Missão atual:** Missão 7 — confiabilidade, modo Moda, economia, descoberta, pagamentos e preparação comercial.
+Branch `app-simples`. Ponto de recuperação antes dela: `e40228d`. **Relatório: `docs/MISSAO_7_RELATORIO.md` (e `.pdf`).**
+- **Moda:** `docs/MODA.md`. **Piloto em etapas A–E e três orçamentos:** `docs/PILOTO.md` (topo).
+- **Fontes da pesquisa (datadas):** `docs/pesquisa/MISSAO_7_FONTES.md`. **Marketing:** `marketing/README.md`.
+- **Tabelas financeiras:** `python docs/relatorio/tabelas_missao7.py` (saem de `economia.py` e `piloto.py`).
+
+**Orçamento:** R$ 0 autorizado e R$ 0 gasto. Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
+
+## Checklist da Missão 7
+
+- [x] **P0:** fila de produção (global e por cliente, posição visível); carga de 25 simultâneos sem falha; e2e lento corrigido.
+- [x] **Piloto:** 10 defeitos corrigidos; etapa B (Moda) com confirmação própria; três orçamentos com depósito separado do consumo.
+- [x] **Moda:** 6 estilos, mulher/homem fictícios, foto real só com autorização, texto na tela, sem narração. Não validado (piloto).
+- [x] **Economia:** `economia.py` (arquiteturas de cenas, custo por modo, planos, R$ 79,99 × 20–60, Premium, afiliados).
+- [x] **Inteligência do criador e radar:** só demonstração rotulada; fontes reais bloqueadas (documentado).
+- [x] **Segurança:** SSRF no download de resultados (https, endereço público, redirecionamentos).
+- [x] **Asaas:** adaptador sandbox + webhook idempotente (duplicado/atrasado/inválido/fora de ordem); pagamento real desligado.
+- [x] **Marketing:** `marketing/promo.py` (telas reais + FFmpeg), roteiros, estratégia.
+- [ ] **Limite de taxa geral** (login/envio): pendente.
+- [ ] **Afiliados:** só proposta (relatório, seção 19).
+- [ ] **Hospedagem:** só plano (relatório, seção 16); nada provisionado.
+
+## Próximos passos (decisões do dono)
+
+1. Revogar a chave do fal exposta e criar outra (só no `.env`).
+2. Autorizar (ou não) o piloto **Equilibrado**: consumo esperado R$ 10,79, teto R$ 22,99, depósito mínimo US$ 10.
+3. Decidir o Premium: A (1080p, 12 × 20 s), B (1080p, 20 × 15 s, Runware) ou C ("HD" 720p, 60 × 20 s).
+4. Conta sandbox no Asaas; revisão jurídica (termos, privacidade, autorização de imagem).
+
+---
+
+## Histórico: missão anterior (refinamento do produto)
+
 Ponto de recuperação antes dela: `73753d3`. **Relatório completo: `docs/RELATORIO_GERAL.md` (e `.pdf`).**
 - **Sistema de design:** `docs/DESIGN_SYSTEM.md`. **Frontend:** `docs/FRONTEND.md`.
 - **Modos, POV, legendas e idioma:** `docs/POV.md`. **Mídia de exemplo e licenças:** `docs/MIDIA_EXEMPLOS.md`.

@@ -182,7 +182,7 @@ def main() -> int:
             base.close()
             paginas = {"inicio": "/", "meus-videos": "/meus-videos", "anuncio-pronto": f"/anuncio/{ids['pronto']}",
                        "produzindo": f"/anuncio/{ids['produzindo']}", "publicacoes": "/publicacoes",
-                       "configuracoes": "/configuracoes",
+                       "configuracoes": "/configuracoes", "radar": "/radar",
                        "erro-video-inexistente": "/anuncio/" + "0" * 32}
             for tela, (w, h, movel) in TELAS.items():
                 for tema in TEMAS:
@@ -247,6 +247,21 @@ def main() -> int:
                     pg.wait_for_selector("[data-testid=summary]")
                     pg.wait_for_timeout(800)
                     foto_de(pg, "criar-3-revisao")
+                    # Missão 7: a Moda (sem voz; estilo, quem veste, texto na tela)
+                    pg.get_by_role("button", name="Voltar").first.click()
+                    pg.get_by_role("button", name="Voltar").first.click()
+                    pg.locator("[data-mode=moda]").first.click()
+                    pg.wait_for_timeout(300)
+                    foto_de(pg, "criar-1-moda")
+                    pg.get_by_test_id("next").click()
+                    pg.wait_for_selector("[data-testid=fashion-options]")
+                    pg.locator("[data-style=lookbook]").first.click()
+                    pg.get_by_test_id("fashion-text").fill("Vestido midi · tecido leve")
+                    foto_de(pg, "criar-2-moda")
+                    pg.get_by_test_id("next").click()
+                    pg.wait_for_selector("[data-testid=summary]")
+                    pg.wait_for_timeout(800)
+                    foto_de(pg, "criar-3-moda")
                     rel["_erros_js"] = erros
                     if not movel and tema == "light" and tela in ("1440x900", "1920x1080"):
                         for aba in ABAS_LAB:

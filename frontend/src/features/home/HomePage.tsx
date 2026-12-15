@@ -8,6 +8,7 @@ import { AdThumb } from "@/components/media/Thumb";
 import { Button } from "@/components/ui/button";
 import { useAccount, useAds, usePublications } from "@/hooks/queries";
 import { formatDate, timeZone } from "@/lib/format";
+import { Discover } from "./Discover";
 
 function Onboarding() {
   const { t } = useTranslation();
@@ -170,6 +171,10 @@ export function HomePage() {
           )}
         </Section>
       )}
+
+      <Section title={t("insights.section")}>
+        <Discover />
+      </Section>
 
       <Section
         title={t("home.modesTitle")}

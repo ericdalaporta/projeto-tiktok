@@ -12,7 +12,17 @@ export const keys = {
   creator: (id: string) => ["criador", id] as const,
   preferences: ["preferencias"] as const,
   products: ["produtos"] as const,
+  profile: ["perfil"] as const,
+  radar: (p: Record<string, string>) => ["radar", p] as const,
 };
+
+export function useProfile() {
+  return useQuery({ queryKey: keys.profile, queryFn: api.profile, staleTime: 5 * 60_000 });
+}
+
+export function useRadar(p: { q: string; categoria: string; ordem: string }) {
+  return useQuery({ queryKey: keys.radar(p), queryFn: () => api.radar(p), staleTime: 60_000, placeholderData: (x) => x });
+}
 
 export function usePreferences() {
   return useQuery({ queryKey: keys.preferences, queryFn: api.preferences, staleTime: 60_000 });

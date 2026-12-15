@@ -15,3 +15,5 @@ packaging/MicrosoftEdgeWebview2Setup.exe
 web/painel/
 frontend/node_modules/
 frontend/dist/
+# capturas completas (PNG) ficam locais; a seleção em JPG é versionada
+docs/ui/capturas/missao7/*.png

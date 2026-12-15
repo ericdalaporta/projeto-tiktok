@@ -18,6 +18,30 @@ log = logging.getLogger("open-higgsfield")
 
 
 MAX_DOWNLOAD = 400 * 1024 * 1024      # a result bigger than this is refused (no provider here makes files this big)
+MAX_REDIRECTS = 3
+
+
+def _endereco_publico(host: str) -> bool:
+    """Missão 7 (SSRF): o link de resultado vem do provedor; se ele (ou um redirecionamento) apontar para a rede
+    interna — localhost, 10.x, 192.168.x, 169.254.x (metadados de nuvem) — o download é recusado. Confere TODOS os
+    endereços que o nome resolve."""
+    import ipaddress
+    import socket
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if not ip.is_global or ip.is_multicast:
+            return False
+    return bool(infos)
+
+
+async def _so_publico(request: httpx.Request) -> None:
+    """Gancho de cada pedido (o primeiro e cada redirecionamento): só https e só endereço público."""
+    if request.url.scheme != "https" or not await asyncio.to_thread(_endereco_publico, request.url.host):
+        raise ProviderError("O provedor devolveu um link que não é público; o resultado não foi baixado.", 502)
 
 
 async def keep(output: Output, fallback_ext: str, strict: bool = False) -> str:
@@ -30,7 +54,9 @@ async def keep(output: Output, fallback_ext: str, strict: bool = False) -> str:
     content, kind = b"", ""
     for attempt in range(1, 4):   # a freshly made file may take a moment to be there
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0), follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=15.0), follow_redirects=True,
+                                         max_redirects=MAX_REDIRECTS,
+                                         event_hooks={"request": [_so_publico]}) as client:
                 async with client.stream("GET", output.url) as response:
                     response.raise_for_status()
                     if int(response.headers.get("content-length") or 0) > MAX_DOWNLOAD:

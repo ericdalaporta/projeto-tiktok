@@ -166,6 +166,105 @@ def estimativa() -> dict:
             "fora_do_piloto": [{"modelo": registro.VIDEO[m]["nome"], "motivo": mot} for m, mot in CANDIDATOS_1080P_BLOQUEADOS]}
 
 
+# ── Etapa B: Moda (só depois que algum 720p for aprovado na fase 1) ─────────────────────────
+# Um anúncio de 10 s por estilo, em UMA tomada contínua do LongCat (o Mischief não gera 10 s num pedido), com o
+# quadro de referência (a peça vestida por uma pessoa adulta fictícia). Sem narração, sem voz, sem reconhecimento.
+MODA_MODELO = MODELOS[0]
+MODA_ESTILOS = ("espelho", "celular", "pose", "apresentacao", "lookbook", "demonstracao")
+
+
+def anuncio_moda() -> dict:
+    return {"modelo": MODA_MODELO, "pipeline": "B", "cenas": 1, "resolucao": "720p"}
+
+
+def custo_moda() -> dict:
+    """UM anúncio de Moda do piloto: pior caso da tomada (+1 refeita) e o quadro de referência; e o esperado."""
+    import moda
+    p = plano_de_teste("720p", 1)
+    c = planos.custo_previsto(p, MODA_MODELO, narracao=False, quadro_modelo=moda.QUADRO_MODELO)
+    esperado = registro.custo_clipe(MODA_MODELO, p["duracao_s"])["usd"] + registro.custo_quadro(moda.QUADRO_MODELO, 2)
+    return {"usd": c["video_usd"] + c["uma_cena_usd"] + c["quadros_usd"], "esperado_usd": esperado,
+            "quadros_usd": c["quadros_usd"]}
+
+
+def estimativa_moda(estilos=MODA_ESTILOS) -> dict:
+    """O orçamento da Etapa B, separado do piloto principal (tem confirmação própria no laboratório)."""
+    c = custo_moda()
+    n = len(estilos)
+    total, esperado = c["usd"] * n, c["esperado_usd"] * n
+    teto = total * FOLGA
+    brl = (teto * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
+    return {"estilos": list(estilos), "anuncios": n, "por_anuncio_usd": str(c["usd"].quantize(D("0.0001"))),
+            "quadro_usd": str(c["quadros_usd"].quantize(D("0.0001"))),
+            "total_usd": str(total.quantize(D("0.0001"))), "esperado_usd": str(esperado.quantize(D("0.0001"))),
+            "teto_usd": str(teto.quantize(D("0.0001"))), "teto_brl": str(brl), "modelo": MODA_MODELO,
+            "detalhe": "1 anúncio de 10 s por estilo, uma tomada contínua 720p + 1 refeita, quadro de referência "
+                       "(até 3 imagens); sem narração"}
+
+
+# ── três orçamentos para o fundador escolher (nenhum executado) ─────────────────────────
+def orcamentos() -> list[dict]:
+    """Mínimo, equilibrado (núcleo + Moda) e ampliado. Cada um separa o DEPÓSITO (recarga mínima do fal, que fica como
+    saldo) do CONSUMO previsto (esperado e teto com folga), e diz quantos anúncios, quadros e falas entram."""
+    est = estimativa()
+    itens = est["itens"]
+    um = lambda i: D(i["usd"])                                       # noqa: E731
+    esp = lambda i: D(i["esperado_usd"])                             # noqa: E731
+    moda_c = custo_moda()
+
+    def montar(nome, filtro, estilos_moda, repeticoes, perguntas, incerteza):
+        sel = [i for i in itens if filtro(i)]
+        anuncios = [i for i in sel if i["tipo"].startswith("anúncio")]
+        teto = sum((um(i) for i in sel), D(0)) + moda_c["usd"] * len(estilos_moda)
+        esperado = sum((esp(i) for i in sel), D(0)) + moda_c["esperado_usd"] * len(estilos_moda)
+        # regeneração: anúncios inteiros repetidos (além da cena refeita que já está no teto de cada um)
+        media = (sum((um(i) for i in anuncios), D(0)) / len(anuncios)) if anuncios else D(0)
+        teto += media * repeticoes
+        esperado += media * repeticoes / 2
+        teto_folga = teto * FOLGA
+        conv = COTACAO_REF * (1 + SPREAD_CARTAO)
+        quadros = sum((D(i["usd"]) for i in sel if i["tipo"] == "anúncio com quadro POV"), D(0))
+        return {"nome": nome, "anuncios": len(anuncios) + len(estilos_moda) + repeticoes,
+                "anuncios_moda": len(estilos_moda), "repeticoes": repeticoes,
+                "narracoes": sum(1 for i in sel if i["tipo"] == "narração"),
+                "previas_voz": sum(1 for i in sel if i["tipo"] == "prévia de voz"),
+                "voz_usd": str(sum((um(i) for i in sel if i["tipo"] in ("narração", "prévia de voz")), D(0))
+                               .quantize(D("0.0001"))),
+                "anuncios_com_quadro_usd": str((quadros + moda_c["usd"] * len(estilos_moda)).quantize(D("0.0001"))),
+                "tem_1080p": any(i["fase"] == 2 for i in sel),
+                "esperado_usd": str(esperado.quantize(D("0.0001"))),
+                "esperado_brl": str((esperado * conv).quantize(D("0.01"), rounding=ROUND_CEILING)),
+                "teto_usd": str(teto_folga.quantize(D("0.0001"))),
+                "teto_brl": str((teto_folga * conv).quantize(D("0.01"), rounding=ROUND_CEILING)),
+                "deposito_usd": str(DEPOSITO_MINIMO_USD),
+                "deposito_brl": str((DEPOSITO_MINIMO_USD * conv).quantize(D("0.01"), rounding=ROUND_CEILING)),
+                "deposito_cobre": teto_folga <= DEPOSITO_MINIMO_USD, "provedor": "fal (todos os itens)",
+                "perguntas": perguntas, "incerteza": incerteza}
+
+    nucleo = lambda i: i["fase"] == 1 and i["tipo"] != "prévia de voz"   # noqa: E731
+    return [
+        montar("Mínimo",
+               lambda i: i["fase"] == 1 and (i["id"].startswith(("pov_review:", "cinematico:")) and
+                                             i["tipo"] in ("anúncio", "narração")
+                                             or i["tipo"] == "prévia de voz" and i["id"] in ("julia", "gui")),
+               (), 0,
+               ["LongCat ou Mischief dão movimento natural em 720p?", "O produto continua igual?",
+                "A narração Eleven v4 Turbo soa natural em pt-BR?"],
+               "alta: 4 anúncios em 2 modos não aprovam os outros modos, nem o quadro POV, nem a Moda"),
+        montar("Equilibrado (núcleo + Moda)",
+               lambda i: nucleo(i) or i["tipo"] == "prévia de voz", ("espelho", "celular", "pose", "lookbook"), 1,
+               ["Tudo do mínimo, nos 4 modos", "O quadro POV preparado vale o custo?",
+                "A Moda preserva cor, estampa e forma da peça?", "A pessoa fictícia parece real e coerente?",
+                "Qual voz das 8 é a mais natural?"],
+               "média: 1 anúncio por combinação; refação real medida em ~15 anúncios"),
+        montar("Ampliado",
+               lambda i: True, MODA_ESTILOS, 3,
+               ["Tudo do equilibrado", "1080p nativo (LTX) justifica um Premium?", "Os 6 estilos de Moda",
+                "Repetição de 3 anúncios para medir a variação entre tentativas"],
+               "média-baixa para 720p; o 1080p continua com 1 amostra só"),
+    ]
+
+
 def reserva_da_rodada(modo: str, fase: int = 1) -> int:
     """O que uma rodada reserva no razão ao mesmo tempo (todos os anúncios dela entram na fila juntos)."""
     return sum(custo_do_anuncio(i)["reserva_micro"] for i in anuncios_da_rodada(modo, fase))
@@ -222,7 +321,7 @@ def resumo(teto_mensal_micro: int, saldo_fal: dict | None, tem_chave: bool) -> d
                           "O quadro POV preparado vale o custo extra?",
                           "Algum 1080p nativo justifica o Premium?"],
             "modos": MODOS, "candidatos_1080p": [registro.resumo_video(m) for m, _ in CANDIDATOS_1080P],
-            "criterios": CRITERIOS}
+            "criterios": CRITERIOS, "moda": estimativa_moda(), "orcamentos": orcamentos()}
 
 
 def evidencia(ledger_pedidos: list[dict], carregar) -> dict[str, set]:

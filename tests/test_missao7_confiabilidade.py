@@ -6,6 +6,7 @@ import json
 import os
 import unittest
 from decimal import Decimal
+from decimal import Decimal as D
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -15,6 +16,7 @@ import comercial
 import criador
 import financeiro
 import geradores
+import moda
 import piloto
 import planos
 import registro
@@ -145,6 +147,55 @@ class RotaDoPiloto(Base):
         cid = financeiro.config("piloto_cliente")
         self.assertEqual(financeiro.resumo_cliente(cid)["videos_total"], 3)
         criador._running.pop("piloto", None)
+
+    def test_etapa_b_moda_confirmacao_propria_aprovacao_e_um_anuncio_mudo(self):
+        financeiro.definir("teto_mensal_micro", str(financeiro.usd_micro("10")))
+        chamadas = []
+
+        async def prod(*a, **k):
+            chamadas.append({**k, "voz": a[1]})
+            return await self._prod_ok(*a, **k)
+        ps = self._liberar() + [patch.object(comercial, "montar_producao", prod)]
+        for p in ps:
+            p.start()
+        try:
+            corpo = {"foto": self.foto(), "modo": "moda", "estilo_moda": "lookbook", "pessoa_moda": "homem"}
+            # o teto do piloto principal não confirma a Etapa B
+            r = self.c.post("/api/lab/piloto/executar", json={**corpo, "confirmacao": piloto.estimativa()["teto_brl"]})
+            self.assertEqual(r.status_code, 402, r.text)
+            ok = {**corpo, "confirmacao": piloto.estimativa_moda()["teto_brl"]}
+            r = self.c.post("/api/lab/piloto/executar", json=ok)      # sem 720p aprovado: ainda não
+            self.assertEqual(r.status_code, 409, r.text)
+            financeiro.definir("modelos_aprovados", json.dumps({piloto.MODA_MODELO: {"modos": ["pov_review"]}}))
+            r = self.c.post("/api/lab/piloto/executar", json=ok)
+        finally:
+            for p in ps:
+                p.stop()
+        self.assertEqual(r.status_code, 200, r.text)
+        anuncios = r.json()["anuncios"]
+        self.assertEqual([(a["modelo"], a["pipeline"]) for a in anuncios], [(piloto.MODA_MODELO, "B")])
+        k = chamadas[0]
+        self.assertEqual(k["forcar_quadro"], moda.QUADRO_MODELO)
+        self.assertEqual(k["voz"], "")                                  # Moda: nenhuma voz
+        self.assertEqual((k["opcoes"]["formato"], k["opcoes"]["narracao"], k["opcoes"]["estilo_moda"],
+                          k["opcoes"]["pessoa_moda"]), ("moda", False, "lookbook", "homem"))
+        v = criador.carregar(anuncios[0]["video"])
+        self.assertEqual((v["piloto"]["etapa"], v["piloto"]["cenas"], v["narracao_ativa"]), ("B", 1, False))
+        criador._running.pop("piloto", None)
+
+    def test_orcamentos_separam_deposito_de_consumo(self):
+        o = {x["nome"]: x for x in piloto.orcamentos()}
+        self.assertEqual(len(o), 3)
+        minimo, equilibrado, ampliado = o["Mínimo"], o["Equilibrado (núcleo + Moda)"], o["Ampliado"]
+        self.assertLess(D(minimo["teto_usd"]), D(equilibrado["teto_usd"]))
+        self.assertLess(D(equilibrado["teto_usd"]), D(ampliado["teto_usd"]))
+        self.assertGreater(equilibrado["anuncios_moda"], 0)
+        self.assertEqual(minimo["anuncios_moda"], 0)
+        self.assertTrue(ampliado["tem_1080p"] and not equilibrado["tem_1080p"])
+        for x in o.values():
+            self.assertLess(D(x["esperado_usd"]), D(x["teto_usd"]))
+            self.assertEqual(x["deposito_usd"], "10")                   # o depósito não é consumo
+            self.assertEqual(x["deposito_cobre"], D(x["teto_usd"]) <= 10)
 
     def test_unboxing_sem_embalagem_recusado_antes_de_tudo(self):
         ps = self._liberar()
@@ -331,6 +382,24 @@ class FalaSemDesperdicio(unittest.TestCase):
                 patch.object(visao, "importa_sem_travar", return_value=True), \
                 patch.object(visao.subprocess, "run", side_effect=AssertionError("não devia baixar")):
             self.assertIsNone(visao.tempos_das_palavras(Path("a.wav"), "olá mundo"))
+
+
+
+class ScriptsDoLaboratorio(unittest.TestCase):
+    """Missão 7: uma edição do lab.js deixou um parêntese a mais e o laboratório inteiro parou de carregar, sem
+    nenhum teste perceber. Agora a sintaxe de cada script do laboratório é conferida (precisa do Node)."""
+
+    def test_sintaxe(self):
+        import shutil
+        import subprocess
+        raiz = Path(__file__).resolve().parent.parent
+        node = shutil.which("node") or next((str(x) for x in (raiz / ".venv/node/node.exe", raiz / ".venv/node/node")
+                                             if x.exists()), None)
+        if not node:
+            self.skipTest("Node não encontrado")
+        for js in sorted((raiz / "web/laboratorio").glob("*.js")):
+            r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, f"{js.name}: {r.stderr[-400:]}")
 
 
 if __name__ == "__main__":

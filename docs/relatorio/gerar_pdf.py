@@ -1,4 +1,5 @@
-"""Gera docs/RELATORIO_GERAL.pdf a partir de docs/RELATORIO_GERAL.md (imagens e diagramas embutidos).
+"""Gera o PDF de um relatório Markdown de docs/ (padrão: RELATORIO_GERAL.md), com imagens e diagramas embutidos.
+    <venv>/python docs/relatorio/gerar_pdf.py [MISSAO_7_RELATORIO.md]
 
 Precisa de um ambiente separado com `markdown` e `playwright` (não são dependências do app):
     <venv>/python docs/relatorio/gerar_pdf.py
@@ -13,8 +14,9 @@ import markdown
 from playwright.sync_api import sync_playwright
 
 DOCS = Path(__file__).resolve().parents[1]
-MD = DOCS / "RELATORIO_GERAL.md"
-PDF = DOCS / "RELATORIO_GERAL.pdf"
+MD = DOCS / (sys.argv[1] if len(sys.argv) > 1 else "RELATORIO_GERAL.md")
+PDF = MD.with_suffix(".pdf")
+TITULO = MD.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip()
 
 CSS = """
 @page { size: A4; margin: 16mm 14mm 18mm; }
@@ -51,7 +53,7 @@ def embutir(html: str) -> str:
 
 def main() -> int:
     corpo = markdown.markdown(MD.read_text(encoding="utf-8"), extensions=["tables", "fenced_code", "sane_lists"])
-    html = f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório geral</title><style>{CSS}</style><body>{embutir(corpo)}</body></html>'
+    html = f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>{TITULO}</title><style>{CSS}</style><body>{embutir(corpo)}</body></html>'
     with sync_playwright() as p:
         nav = p.chromium.launch(channel="msedge")
         pg = nav.new_page()
@@ -59,7 +61,7 @@ def main() -> int:
         pg.pdf(path=str(PDF), format="A4", print_background=True, display_header_footer=True,
                header_template="<span></span>",
                footer_template='<div style="font-size:8px;color:#676D78;width:100%;text-align:center">'
-                               'Relatório geral — Cenara · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',
+                               f'{TITULO} · <span class="pageNumber"></span>/<span class="totalPages"></span></div>',
                margin={"top": "16mm", "bottom": "18mm", "left": "14mm", "right": "14mm"})
         nav.close()
     print(PDF, PDF.stat().st_size // 1024, "KB")

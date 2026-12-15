@@ -205,7 +205,7 @@ function secModelos() {
             h("button", { class: "botao pequeno", disabled: !prova.length && !ja.length,
               title: prova.length ? "" : "Só depois de um anúncio real entregue no piloto, por modo",
               onclick: () => acao(() => api(`/api/lab/modelos/${m.id}/aprovar`, { method: "POST", body: ja.length ? { aprovado: false } : { aprovado: true, modos: prova } }), "Salvo.") },
-              ja.length ? "Retirar aprovação" : "Aprovar nos modos testados")]; })()))))),
+              ja.length ? "Retirar aprovação" : "Aprovar nos modos testados")]; })())))),
     h("p", { class: "mini" }, "Marca d'água: o fal não anuncia nestes endpoints (conferir no piloto). Latência: não medida (sem geração real). Fonte: tabela pública de cada modelo no fal."));
 }
 function cartaoAnuncio(a) {
@@ -395,7 +395,35 @@ function secPiloto() {
     h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, h("label", { class: "mini" }, "Foto do produto ", arquivo),
       h("label", { class: "mini" }, "Embalagem (POV Unboxing) ", arqEmb), modo, fase, voz, conf,
       h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, embalagem, modo: modo.value, fase: fase.value, voz: voz.value, confirmacao: conf.value } }), "Rodada iniciada.") },
-        p.liberado ? "Executar a rodada" : "Travado")));
+        p.liberado ? "Executar a rodada" : "Travado")),
+    secPilotoModa(p, () => foto),
+    secOrcamentos(p.orcamentos || []));
+}
+
+// Etapa B (Moda): um anúncio de 10 s por estilo, confirmação e orçamento próprios; só depois de um 720p aprovado.
+function secPilotoModa(p, foto) {
+  const m = p.moda; if (!m) return "";
+  const estilo = h("select", { "aria-label": "Estilo da Moda" }, m.estilos.map((x) => h("option", { value: x }, x)));
+  const quem = h("select", { "aria-label": "Quem veste" }, h("option", { value: "mulher" }, "mulher"), h("option", { value: "homem" }, "homem"));
+  const conf = h("input", { type: "text", placeholder: `digite ${m.teto_brl}`, "aria-label": "Confirmação do teto da Moda em reais" });
+  return h("div", { class: "cartao", style: "margin-top:12px" },
+    h("h3", {}, "Etapa B · Moda", h("small", {}, ` ${m.anuncios} anúncios · esperado ${usd(m.esperado_usd)} · teto ${usd(m.teto_usd)} ≈ R$ ${m.teto_brl}`)),
+    h("p", { class: "mini" }, m.detalhe + ". Use uma foto de peça de roupa (a mesma foto do produto acima)."),
+    h("div", { class: "linha-botoes" }, estilo, quem, conf,
+      h("button", { class: "botao pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto: foto(), modo: "moda", estilo_moda: estilo.value, pessoa_moda: quem.value, confirmacao: conf.value } }), "Anúncio de Moda iniciado.") },
+        p.liberado ? "Executar 1 estilo" : "Travado")));
+}
+
+// Três orçamentos para o fundador escolher: depósito (fica como saldo) separado do consumo previsto.
+function secOrcamentos(os) {
+  if (!os.length) return "";
+  return h("div", { class: "cartao", style: "margin-top:12px" }, h("h3", {}, "Orçamentos do piloto (escolha do fundador)"),
+    tabela(["Orçamento", "Anúncios", "Moda", "1080p", "Esperado", "Teto", "Depósito fal", "Incerteza"], os.map((o) => h("tr", {},
+      h("td", {}, o.nome, h("div", { class: "mini" }, o.perguntas.join(" · "))), h("td", { class: "n" }, String(o.anuncios)),
+      h("td", { class: "n" }, String(o.anuncios_moda)), h("td", {}, o.tem_1080p ? "sim" : "não"),
+      h("td", { class: "n" }, `${usd(o.esperado_usd)} ≈ R$ ${o.esperado_brl}`), h("td", { class: "n" }, `${usd(o.teto_usd)} ≈ R$ ${o.teto_brl}`),
+      h("td", { class: "n" }, `US$ ${o.deposito_usd} ≈ R$ ${o.deposito_brl}`), h("td", { class: "mini" }, o.incerteza)))),
+    h("p", { class: "mini" }, "O depósito é a recarga mínima do fal: o que não for consumido fica como saldo. Nenhum orçamento foi executado."));
 }
 
 carregar().catch((e) => { tela.replaceChildren(h("div", { class: "msg erro" }, e.message)); });

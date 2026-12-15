@@ -8,8 +8,11 @@ import type {
   CreatorInfo,
   DuplicateDraft,
   Preferences,
+  ProfileResponse,
   Publication,
   PublishRequest,
+  RadarDetail,
+  RadarResponse,
   TikTokAccount,
   TikTokState,
   SavedProduct,
@@ -105,6 +108,13 @@ export const api = {
   rate: (id: string, body: { estrelas: number; problemas: string[]; comentario: string }) =>
     request<Ad>("POST", `/anuncios/${encodeURIComponent(id)}/avaliacao`, body),
   products: () => request<{ produtos: SavedProduct[] }>("GET", "/produtos"),
+  profile: () => request<ProfileResponse>("GET", "/perfil/analise"),
+  radar: (p: { q?: string; categoria?: string; ordem?: string }) => {
+    const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString();
+    return request<RadarResponse>("GET", qs ? `/radar?${qs}` : "/radar");
+  },
+  radarProduct: (id: string) =>
+    request<{ disponivel: boolean; demonstracao: boolean; aviso?: string; produto: RadarDetail }>("GET", `/radar/${encodeURIComponent(id)}`),
   preferences: () => request<{ preferencias: Preferences }>("GET", "/preferencias"),
   savePreferences: (p: Preferences) => request<{ preferencias: Preferences }>("PUT", "/preferencias", p),
 

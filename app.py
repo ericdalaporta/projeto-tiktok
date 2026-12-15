@@ -27,7 +27,10 @@ import hospedagem
 import hub_routes
 import laboratorio
 import library
+import pagamentos
+import perfil
 import publicacao
+import radar
 from common import cookie_key, error, key_required
 from providers import ProviderError
 
@@ -173,6 +176,9 @@ app.include_router(hub_routes.router)
 app.include_router(criador.router)
 app.include_router(comercial.router)
 app.include_router(publicacao.router)
+app.include_router(pagamentos.router)
+app.include_router(perfil.router)
+app.include_router(radar.router)
 app.include_router(laboratorio.router)
 
 
@@ -213,6 +219,7 @@ async def root(request: Request, vid: str = ""):
 @app.get("/meu-plano")
 @app.get("/minha-conta")
 @app.get("/publicacoes")
+@app.get("/radar")
 @app.get("/anuncio/{vid}")
 async def cliente_paginas(vid: str = ""):
     if hospedagem.ATIVO:                       # o site não tem a área do cliente (ela fica só no computador)

@@ -5,6 +5,29 @@ O piloto responde se os modelos baratos servem para anúncios de verdade. Está 
 > **Redesenhado em 2026-12-15** para os planos de 720p/1080p e os modos de criação. A versão anterior (480p, três
 > modelos, US$ 2 de depósito) está no histórico do git.
 
+## Missão 7: piloto em etapas e três orçamentos (não executado)
+
+O piloto foi reorganizado em **etapas independentes**; cada uma tem confirmação própria no laboratório e só roda se a
+anterior aprovar. Valores gerados por `docs/relatorio/tabelas_missao7.py` (a partir de `piloto.orcamentos()`).
+
+| Etapa | O que testa | Onde |
+|---|---|---|
+| A — núcleo 720p | LongCat × Mischief nos 4 modos (a fase 1 abaixo) | Piloto → "Executar" |
+| B — Moda | 1 estilo por vez, pessoa fictícia, sem narração, 10 s 720p, pipeline B (`piloto.estimativa_moda()`: até US$ 0,262 por anúncio) | Piloto → "Piloto da Moda" (exige um 720p aprovado na etapa A) |
+| C — voz e legendas | 8 prévias de voz e as narrações da etapa A; legendas são locais (grátis) | junto da etapa A |
+| D — Premium 1080p | 1 clipe por candidato 1080p (fase 2 abaixo) | só depois de A |
+| E — validação comercial | 5–10 testadores com vídeos já gerados; **sem nova inferência** | fora do app |
+
+| Orçamento | Anúncios (Moda) | Repetições | 1080p | Esperado | Teto | Depósito | Incerteza |
+|---|---|---|---|---|---|---|---|
+| Mínimo | 4 (0) | 0 | não | R$ 2,88 (US$ 0,51) | R$ 5,40 (US$ 0,97) | US$ 10 ≈ R$ 55,89 | alta: 4 anúncios em 2 modos não aprovam os outros modos, o quadro POV nem a Moda |
+| **Equilibrado (núcleo + Moda)** — recomendado | 15 (4) | 1 | não | R$ 10,79 (US$ 1,93) | R$ 22,99 (US$ 4,11) | US$ 10 ≈ R$ 55,89 | média: 1 anúncio por combinação; refação real medida em ~15 anúncios |
+| Ampliado | 20 (6) | 3 | sim | R$ 17,49 (US$ 3,13) | R$ 41,86 (US$ 7,49) | US$ 10 ≈ R$ 55,89 | média-baixa para 720p; o 1080p continua com 1 amostra só |
+
+**Depósito ≠ consumo.** O fal exige uma recarga mínima (US$ 10 ≈ R$ 55,89 com IOF/câmbio); o que o piloto
+**consome** é o "esperado" (teto no pior caso). O restante do depósito fica como saldo na conta do fal, não é gasto.
+Nenhuma etapa foi executada: gasto real desta missão = R$ 0.
+
 ## Perguntas que ele responde
 
 1. Qual modelo 720p (LongCat ou Mischief 1) dá movimento natural e preserva o produto?

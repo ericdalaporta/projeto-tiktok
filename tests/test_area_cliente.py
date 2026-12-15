@@ -5,6 +5,7 @@ pedido duplicado, falha que devolve o vídeo, produção real indisponível sem 
 quem não está no computador. Banco, prévias e configuração em pastas temporárias."""
 import asyncio
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -280,7 +281,10 @@ class DefeitoFatal(Base):
     def test_defeito_que_continua_nao_e_entregue_e_o_gasto_tem_limite(self):
         fim, enviados, _ = self._rodar("sempre_a_mesma")
         cenas_ia = sum(1 for c in criador.carregar(fim["id"])["roteiro"]["cenas"] if criador.precisa_clipe(c))
-        self.assertEqual(len(enviados), cenas_ia + comercial.REFAZER_DEFEITO)          # refeita uma vez, não mais
+        # refeita uma vez, não mais. Com a fila de produção (Missão 7), uma cena que ainda esperava a vez quando o
+        # defeito virou fatal não chega a ser enviada — e não deve: o teto é exato, o piso depende do tempo.
+        self.assertLessEqual(len(enviados), cenas_ia + comercial.REFAZER_DEFEITO)
+        self.assertGreaterEqual(len(enviados), 1 + comercial.REFAZER_DEFEITO)          # a cena ruim foi refeita
         self._falhou_sem_entregar(fim)
 
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
@@ -612,6 +616,14 @@ class Separacao(Base):
         for caminho in ("/", "/criar", "/meus-videos", "/configuracoes", "/meu-plano", "/minha-conta", "/publicacoes",
                         "/anuncio/" + "b" * 32):
             r = self.c.get(caminho)
+            self.assertEqual(r.status_code, 200, caminho)
+            self.assertIn("/painel/assets/" if construido else "npm run build", r.text)
+        # toda rota do React (frontend/src/app/router.tsx) abre direto pelo endereço (a /radar faltou uma vez)
+        rotas = re.findall(r'path: "(/[^"*]*)"', (Path(__file__).resolve().parents[1] / "frontend" / "src" / "app" /
+                                                   "router.tsx").read_text(encoding="utf-8"))
+        self.assertIn("/radar", rotas)
+        for caminho in rotas:
+            r = self.c.get(caminho.replace(":id", "b" * 32))
             self.assertEqual(r.status_code, 200, caminho)
             self.assertIn("/painel/assets/" if construido else "npm run build", r.text)
         r = self.c.get("/videos", follow_redirects=False)
