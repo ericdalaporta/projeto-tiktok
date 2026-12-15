@@ -1,0 +1,83 @@
+# Publicação no TikTok: o que existe, o que é simulação e o que falta
+
+**Estado:** a publicação é uma **SIMULAÇÃO** completa.
+- **Não existe:** nenhuma conta real conectada, nenhum OAuth do TikTok configurado, nenhum post enviado.
+- **Nunca é pedido:** senha ou cookie do TikTok.
+- **Nunca é usado:** automação de navegador.
+- **Rótulos na tela:** "Simulado", "Conta de demonstração" e "Publicada (simulação)".
+- **Código:** `publicacao.py` (fila, regras e rotas `/api/c/tiktok*` e `/api/c/publicacoes`),
+  `frontend/src/components/publishing/PublishPanel.tsx` e `frontend/src/features/publishing/PublishingPage.tsx`.
+- **Testes:** `tests/test_publicacao.py` e `tests/test_area_cliente.py::test_publicacoes_do_cliente_sao_simulacao_rotulada`.
+  O fluxo completo está no passo 12 do teste de ponta a ponta.
+
+## Fontes oficiais consultadas (públicas)
+
+- Content Posting API: https://developers.tiktok.com/products/content-posting-api/
+- Primeiros passos: https://developers.tiktok.com/docs/en/content-posting-api-get-started
+- Direct Post: https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post
+- Upload para a caixa de entrada: https://developers.tiktok.com/docs/en/content-posting-api-reference-upload-video
+- Informações do criador: https://developers.tiktok.com/docs/en/content-posting-api-reference-query-creator-info
+- Status do post: https://developers.tiktok.com/docs/en/content-posting-api-reference-get-video-status
+- Transferência de mídia: https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide
+- Diretrizes de compartilhamento: https://developers.tiktok.com/docs/en/content-sharing-guidelines
+- Tokens: https://developers.tiktok.com/doc/oauth-user-access-token-management e
+  https://developers.tiktok.com/docs/en/oauth-refresh-a-user-access-token
+- Organizações: https://developers.tiktok.com/doc/working-with-organizations
+- TikTok Shop Partner Center: https://partner.tiktokshop.com/docv2
+
+## Dois tipos de post (diferentes de verdade)
+
+| | Post comum | Post com produto (âncora do TikTok Shop) |
+|---|---|---|
+| API | Content Posting API | TikTok Shop Partner API (afiliado/criador) |
+| Endpoint | `POST /v2/post/publish/video/init/` (Direct Post, escopo `video.publish`) ou `/v2/post/publish/inbox/video/init/` (rascunho na caixa de entrada, escopo `video.upload`) | `POST /affiliate_creator/202607/videos` (escopo `creator.video.write`) |
+| Autorização | app de desenvolvedor TikTok + revisão do app | outro cadastro (Partner Center), outra revisão |
+| No app hoje | simulado de ponta a ponta | **bloqueado e rotulado**: "Produto vinculado — Indisponível: exige a API do TikTok Shop" |
+
+- **Escopos no Brasil:** não está confirmado que os escopos de criador/afiliado estejam disponíveis para o Brasil.
+  O TikTok Shop abriu no Brasil em 8 de maio de 2025.
+- **A simulação não finge vínculo de produto:** `GET /api/c/tiktok` devolve
+  `loja: {disponivel: false, simulada: true}`.
+
+## Regras da documentação que a tela já segue
+
+- **Nome:** apelido da conta visível antes de publicar (`creator_info`).
+- **Privacidade:** **sem valor padrão**. As opções vêm de `privacy_level_options` (aqui: Todo mundo, Amigos,
+  Seguidores, Só eu). Sem escolha, o botão fica desligado.
+- **Interações:** comentários, dueto e costura começam **desligados**; ficam bloqueados quando a conta não permite.
+- **Divulgação comercial:**
+  - desligada por padrão;
+  - ligada, exige "Sua marca" ou "Conteúdo de marca";
+  - conteúdo de marca não pode ser "Só eu";
+  - o texto da declaração muda conforme a escolha.
+- **Consentimento:** caixa explícita, com a declaração de uso de músicas e o aviso "pode levar alguns minutos".
+- **Rótulo de IA:** aplicado sempre e mostrado na tela. O post leva "Vídeo criado com IA."; na integração real, enviar também `is_aigc: true`, campo que a fila simulada ainda não usa.
+- **Limites:**
+  - app não auditado: só `SELF_ONLY` e no máximo 5 usuários por 24 h;
+  - cerca de 15 posts por dia por conta;
+  - `init` limitado a 6 por minuto por token;
+  - título com até 2.200 unidades UTF-16.
+- **Agendamento:**
+  - a API **não tem parâmetro de agendamento**, então quem agenda é a nossa fila;
+  - a hora é mostrada no fuso do navegador ("Horários em America/Sao_Paulo") e enviada em UTC;
+  - data sem fuso é recusada;
+  - o limite é de 30 dias.
+- **Falhas:** novas tentativas em 1, 5 e 15 minutos; depois o post fica "Falhou".
+- **"Confira no TikTok":** estado incerto, quando o envio pode ter ocorrido. Nunca há reenvio automático.
+
+## Tokens (para quando houver OAuth real)
+
+- **Validade:** o access token dura 2 h e o refresh token 180 dias. Um exemplo oficial contradiz isso; conferir na
+  hora da implementação.
+- **Onde guardar:** no servidor, nunca no navegador. O banco simulado não guarda token nenhum.
+
+## O que falta para publicar de verdade (decisões do dono, nada autorizado)
+
+1. Criar o app no TikTok for Developers, com a empresa como organização, e pedir os escopos `user.info.basic`,
+   `video.upload` e `video.publish`.
+2. Hospedar o app com HTTPS e domínio verificado; implementar a URL de retorno do OAuth.
+3. Passar na auditoria do app. Antes dela, tudo sai como "Só eu".
+4. Implementar o envio real com `PULL_FROM_URL` (domínio verificado) ou `FILE_UPLOAD`.
+5. Para âncora de produto: cadastro no TikTok Shop Partner Center e confirmação de disponibilidade no Brasil.
+
+Até lá, `publicacao.REAL = False`. Uma publicação "Publicada (simulação)" **nunca** é apresentada como post real.

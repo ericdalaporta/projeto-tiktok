@@ -38,7 +38,7 @@ class MaosPorFormato(unittest.TestCase):
 
     def test_pov_mantem_as_maos_e_faz_elas_entrarem_pela_borda(self):
         c = [cena()]
-        mud = direcao.ajustar_cenas(c, BAIXO, "", "isolado", "pov_demonstracao")
+        mud = direcao.ajustar_cenas(c, BAIXO, "", "isolado", "pov_review")
         self.assertTrue(c[0]["movimento"].startswith(direcao.POV_ENTRADA))
         self.assertIn("picks up", c[0]["movimento"])
         self.assertNotIn("only the camera moves", c[0]["movimento"])
@@ -46,12 +46,12 @@ class MaosPorFormato(unittest.TestCase):
 
     def test_pov_com_maos_ja_na_foto_nao_muda_nada(self):
         c = [cena()]
-        self.assertEqual(direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_demonstracao"), [])
+        self.assertEqual(direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_review"), [])
         self.assertEqual(c[0]["movimento"], PEGA)
 
     def test_risco_alto_em_pov_segura_sem_girar_mas_com_maos(self):
         c = [cena("The hand rotates the product to reveal the back side.")]
-        direcao.ajustar_cenas(c, ALTO, "", "isolado", "pov_demonstracao")
+        direcao.ajustar_cenas(c, ALTO, "", "isolado", "pov_review")
         self.assertEqual(c[0]["movimento"], direcao.POV_ACAO["outro"])            # mãos, não câmera
         c = [cena("The hand rotates the product to reveal the back side.")]
         direcao.ajustar_cenas(c, ALTO, "", "isolado")                             # estilo antigo: só câmera
@@ -63,7 +63,7 @@ class MaosPorFormato(unittest.TestCase):
         direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_unboxing")
         self.assertEqual(c[0]["movimento"], abrir)
         c = [cena(abrir)]
-        direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_demonstracao")           # fora do unboxing: conteúdo inventado
+        direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_review")           # fora do unboxing: conteúdo inventado
         self.assertNotEqual(c[0]["movimento"], abrir)
         c = [cena("The hand pours the serum on the palm.")]
         direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "pov_unboxing")
@@ -71,21 +71,21 @@ class MaosPorFormato(unittest.TestCase):
 
     def test_vitrine_nunca_pede_maos(self):
         c = [cena()]
-        direcao.ajustar_cenas(c, BAIXO, "", "sobre_superficie", "vitrine")
+        direcao.ajustar_cenas(c, BAIXO, "", "sobre_superficie", "cinematico")
         self.assertEqual(c[0]["movimento"], direcao.SO_CAMERA["outro"])
         c = [cena()]
-        direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "vitrine")
+        direcao.ajustar_cenas(c, BAIXO, "", "na_mao", "cinematico")
         self.assertEqual(c[0]["movimento"], direcao.VITRINE["com_mao"])
 
 
 class FormatoAmbienteLimites(unittest.TestCase):
     def test_automatico_vira_um_formato_de_verdade(self):
         p = {"nome": "Mouse sem fio", "apresentacao": "isolado"}
-        self.assertEqual(direcao.formato_efetivo("auto", p, BAIXO)["chave"], "pov_demonstracao")
+        self.assertEqual(direcao.formato_efetivo("auto", p, BAIXO)["chave"], "pov_review")
         self.assertEqual(direcao.formato_efetivo("auto", p, BAIXO, embalagem=True)["chave"], "pov_unboxing")
-        self.assertEqual(direcao.formato_efetivo("auto", {**p, "apresentacao": "vestido"}, BAIXO)["chave"], "vitrine")
+        self.assertEqual(direcao.formato_efetivo("auto", {**p, "apresentacao": "vestido"}, BAIXO)["chave"], "cinematico")
         liquido = {"nivel": "alto", "motivos": ["liquido", "transparente", "texto"]}
-        self.assertEqual(direcao.formato_efetivo("auto", p, liquido)["chave"], "vitrine")
+        self.assertEqual(direcao.formato_efetivo("auto", p, liquido)["chave"], "cinematico")
         self.assertEqual(direcao.formato_efetivo("pov_unboxing", p, liquido)["chave"], "pov_unboxing")   # pedido é pedido
 
     def test_ambiente_que_nao_combina_e_trocado_com_aviso(self):
@@ -109,7 +109,7 @@ class FormatoAmbienteLimites(unittest.TestCase):
             self.assertTrue(any(p["tipo"] == "alegacao" for p in probs), fala)
 
 
-def projeto(formato="pov_demonstracao", **extra):
+def projeto(formato="pov_review", **extra):
     v = criador.novo("/files/x.png")
     v.update(estilo=direcao.ESTILO_DO_FORMATO.get(formato, formato), duracao=15,
              produto={"nome": "Garrafa térmica", "aparencia": "garrafa azul fosca", "apresentacao": "isolado"},
@@ -134,7 +134,7 @@ class Pedidos(unittest.TestCase):
         self.assertNotIn("enters from the bottom edge", t)        # o quadro POV já traz as mãos
 
     def test_prompt_de_video_vitrine_e_antigo(self):
-        v = projeto("vitrine")
+        v = projeto("cinematico")
         t = criador.prompt_video(v, v["roteiro"]["cenas"][0], 0, self.o)
         self.assertIn("No hands and no people", t)
         v = projeto("maos")                                     # estilo antigo do estúdio: a regra de antes
@@ -161,8 +161,8 @@ class Pedidos(unittest.TestCase):
         self.assertIn("SEM NARRAÇÃO", t)
         self.assertNotIn("a narração define o tamanho", t)
         with patch.object(criador, "entendimento", lambda v: {"risco": BAIXO}):
-            t = criador.prompt_roteiro(projeto("vitrine"))
-        self.assertIn("FORMATO: VITRINE", t)
+            t = criador.prompt_roteiro(projeto("cinematico"))
+        self.assertIn("FORMATO: CINEMATOGRÁFICO", t)
         self.assertIn("a narração define o tamanho", t)
 
     def test_varias_referencias_no_pedido_de_imagem(self):
@@ -248,7 +248,7 @@ class FluxoPOV(Base):
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
     def test_narrado_sem_legenda_continua_funcionando(self):
         self.preparar()
-        a = self.criar("clique-pov-2", voz="julia", formato="vitrine", legendas=False).json()
+        a = self.criar("clique-pov-2", voz="julia", formato="cinematico", legendas=False).json()
         fim = self.esperar(a["id"])
         self.assertEqual(fim["estado"], "pronto", fim)
         v = criador.carregar(a["id"])
@@ -276,7 +276,7 @@ class FluxoPOV(Base):
         self.preparar()
         original = comercial.opcoes_do_pedido
         with patch.object(comercial, "opcoes_do_pedido", lambda b: {**original(b), "pipeline": "C"}):
-            a = self.criar("clique-pov-c", formato="pov_demonstracao", narracao=False).json()
+            a = self.criar("clique-pov-c", formato="pov_review", narracao=False).json()
             fim = self.esperar(a["id"])
         self.assertEqual(fim["estado"], "pronto", fim)
         v = criador.carregar(a["id"])

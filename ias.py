@@ -445,7 +445,13 @@ def pedido_quadro(esq: dict, prompt: str, imagem) -> dict:
     return _completar(esq, entrada)
 
 
-def pedido_voz(esq: dict, texto: str, voz: str, estilo: str = "") -> dict:
+IDIOMA_VOZ = {  # idioma do vídeo → (padrão do valor completo no enum, código curto)
+    "pt-BR": (r"pt-BR|Brazil", r"pt|Portuguese"), "en": (r"en-US|English \(US\)|American", r"en|English"),
+    "es": (r"es-419|es-MX|Latin|Mexic", r"es|Spanish"),
+}
+
+
+def pedido_voz(esq: dict, texto: str, voz: str, estilo: str = "", idioma: str = "pt-BR") -> dict:
     c = esq["campos"]
     campo = "text" if "text" in c else "prompt" if "prompt" in c else None
     if not campo:
@@ -460,12 +466,13 @@ def pedido_voz(esq: dict, texto: str, voz: str, estilo: str = "") -> dict:
         if not spec:
             continue
         if spec.get("enum"):
-            valor = next((v for v in spec["enum"] if re.search(r"pt-BR|Brazil", str(v), re.I)), None) or \
-                next((v for v in spec["enum"] if re.fullmatch(r"pt|Portuguese", str(v), re.I)), None)
+            longo, curto = IDIOMA_VOZ.get(idioma, IDIOMA_VOZ["pt-BR"])
+            valor = next((v for v in spec["enum"] if re.search(longo, str(v), re.I)), None) or \
+                next((v for v in spec["enum"] if re.fullmatch(curto, str(v), re.I)), None)
             if valor is not None:
                 entrada[k] = valor
         elif "string" in spec.get("tipos", []):
-            entrada[k] = "pt"
+            entrada[k] = {"en": "en", "es": "es"}.get(idioma, "pt")
     if estilo and "style_instructions" in c:
         entrada["style_instructions"] = estilo
     if c.get("output_format", {}).get("enum") and "url" in c["output_format"]["enum"]:

@@ -594,15 +594,54 @@ class Separacao(Base):
         self.assertEqual(self.c.get("/laboratorio/estudio/configuracoes").status_code, 200)
 
     def test_paginas_do_cliente_e_enderecos_antigos(self):
-        for caminho in ("/", "/criar", "/meus-videos", "/meu-plano", "/minha-conta", "/anuncio/" + "b" * 32):
+        import app as aplicativo
+        construido = aplicativo.PAINEL.is_file()
+        for caminho in ("/", "/criar", "/meus-videos", "/meu-plano", "/minha-conta", "/publicacoes",
+                        "/anuncio/" + "b" * 32):
             r = self.c.get(caminho)
             self.assertEqual(r.status_code, 200, caminho)
-            self.assertIn("/cliente/cliente.js", r.text)
+            self.assertIn("/painel/assets/" if construido else "npm run build", r.text)
         r = self.c.get("/videos", follow_redirects=False)
         self.assertEqual((r.status_code, r.headers["location"]), (307, "/laboratorio/estudio/videos"))
-        js = self.c.get("/cliente/cliente.js").text.lower()
-        for p in ("fal.ai", "fal-ai", "elevenlabs", "longcat", "us$", "/api/lab", "/api/v/"):
-            self.assertNotIn(p, js)
+        self.assertEqual(self.c.get("/cliente/cliente.js").status_code, 404)     # a interface antiga saiu
+        if construido:                          # o pacote do cliente não fala de provedor, modelo, custo nem laboratório
+            pasta = aplicativo.PAINEL.parent / "assets"
+            js = " ".join(f.read_text(encoding="utf-8", errors="ignore") for f in pasta.glob("*.js")).lower()
+            for p in ("fal.ai", "fal-ai", "elevenlabs", "longcat", "kling", "us$", "/api/lab", "/api/v/", "laboratorio"):
+                self.assertNotIn(p, js, p)
+            ativo = sorted(pasta.glob("*.js"))[0].name
+            r = self.c.get(f"/painel/assets/{ativo}")
+            self.assertIn("immutable", r.headers["cache-control"])
+
+    def test_prontidao_do_fal_e_verdadeira_e_so_para_o_dono(self):
+        """Sem chave: nada é dado como configurado, autenticado, com saldo, testado ou aprovado; publicação real não."""
+        fora = TestClient(aplicativo.app, client=("203.0.113.9", 4000), base_url="http://127.0.0.1")
+        self.assertEqual(fora.get("/api/lab/prontidao").status_code, 403)
+        self.assertEqual(fora.post("/api/lab/prontidao/conferir-chave").status_code, 403)
+        with patch.object(ias, "chave_de", lambda *a, **k: ""):
+            p = self.lab("GET", "/api/lab/prontidao")
+        itens = {i["chave"]: i for i in p["itens"]}
+        self.assertEqual(list(itens), ["configurado", "autenticado", "com_saldo", "preparado", "testado", "aprovado"])
+        for chave in ("configurado", "autenticado", "com_saldo", "preparado", "testado", "aprovado"):
+            self.assertFalse(itens[chave]["ok"], chave)
+            self.assertTrue(itens[chave]["evidencia"], chave)
+        self.assertIn("desconhecido", itens["com_saldo"]["evidencia"])     # saldo nunca lido não vira "tem saldo"
+        self.assertFalse(p["publicacao_real"])
+
+    def test_publicacoes_do_cliente_sao_simulacao_rotulada(self):
+        self.preparar()
+        t = self.cliente("GET", "/api/c/tiktok").json()
+        self.assertFalse(t["real"])
+        self.assertEqual((t["loja"]["disponivel"], t["loja"]["simulada"]), (False, True))
+        self.assertNotIn("PUBLIC_TO_EVERYONE", [p.get("padrao") for p in t["privacidades"] if isinstance(p, dict)])
+        vazio = self.cliente("GET", "/api/c/publicacoes").json()
+        self.assertEqual((vazio["publicacoes"], vazio["real"]), ([], False))
+        conta = self.cliente("POST", "/api/c/tiktok/contas", json={"apelido": "loja_demo", "simulada": True})
+        self.assertEqual(conta.status_code, 200, conta.text)
+        lista = self.cliente("GET", "/api/c/publicacoes").json()
+        self.assertEqual(len(lista["contas"]), 1)
+        fora = TestClient(aplicativo.app, client=("203.0.113.9", 4000), base_url="http://127.0.0.1")
+        self.assertEqual(fora.get("/api/c/publicacoes").status_code, 401)        # sem a sessão do cliente, nada
 
     def test_recusa_do_razao_vira_mensagem_simples_e_pagamento_repetido_nao_concede_de_novo(self):
         self.preparar()

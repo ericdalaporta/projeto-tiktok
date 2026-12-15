@@ -60,9 +60,9 @@ ETAPAS = (("analise", "Analisando seu produto"), ("roteiro", "Criando seu roteir
           ("narracao", "Preparando a narração"), ("quadros", "Preparando as cenas em primeira pessoa"),
           ("cenas", "Gerando o vídeo"), ("legendas", "Adicionando as legendas"), ("montagem", "Finalizando seu anúncio"))
 OPCOES_PADRAO = {"formato": "auto", "narracao": True, "legendas": True, "ambiente": "auto", "audio": "ambiente",
-                 "embalagem": "", "pipeline": ""}
-SEM_UNBOXING = ("Para o POV Unboxing agora, envie uma foto da embalagem (em “Mais opções”) ou escolha POV "
-                "Demonstração.")
+                 "embalagem": "", "pipeline": "", "idioma": "pt-BR", "estilo_legenda": "padrao"}
+SEM_UNBOXING = ("Para o POV Unboxing agora, envie uma foto da embalagem ou escolha POV Review.")
+SEM_QUADRO = {"cinematico", "demonstracao"}      # modos sem o quadro POV preparado (sem custo de imagem)
 
 
 def etapas_de(v: dict) -> list[tuple[str, str]]:
@@ -74,7 +74,8 @@ def etapas_de(v: dict) -> list[tuple[str, str]]:
         fora |= {"narracao", "legendas"}
     elif not criador.com_legendas(v):
         fora.add("legendas")
-    if not (v.get("producao") or {}).get("quadro_modelo") or o.get("formato") == "vitrine":
+    modo = (v.get("formato") or {}).get("chave") or direcao.chave_formato(o.get("formato") or "auto")
+    if not (v.get("producao") or {}).get("quadro_modelo") or modo in SEM_QUADRO:
         fora.add("quadros")
     return [(e, t) for e, t in ETAPAS if e not in fora]
 AVISO_IA = ("Este anúncio foi criado com inteligência artificial. Ao publicar no TikTok, ative o rótulo "
@@ -209,7 +210,8 @@ async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[boo
     # POV: o primeiro quadro com as mãos já preparadas (pipeline B) quando o plano tem o modelo de imagem pronto;
     # sem ele, as mãos são criadas direto pelo modelo de vídeo (pipeline A), e o cliente é avisado
     quadro_pov, qm = None, p.get("quadro_pov_modelo") or ""
-    if opc["formato"] != "vitrine" and qm and opc["pipeline"] != "A":
+    opc["formato"] = direcao.chave_formato(opc["formato"])
+    if opc["formato"] not in SEM_QUADRO and qm and opc["pipeline"] != "A":
         if sim:
             quadro_pov = simulacao.opcao_quadro(qm)
         else:
@@ -220,6 +222,9 @@ async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[boo
         out["motivo"] = "formato: POV Unboxing sem foto da embalagem e sem modelo de quadro POV pronto"
         out["mensagem"] = SEM_UNBOXING
         return out
+    if narrada and opc["idioma"] != "pt-BR":
+        out["avisos"].append(f"A pronúncia da voz em {direcao.IDIOMAS[opc['idioma']][0]} ainda não foi validada por "
+                             "nós; a prévia é em português.")
     if opc["formato"] in direcao.POV | {"auto"} and not quadro_pov:
         out["avisos"].append("As mãos em primeira pessoa são criadas direto pela IA de vídeo (sem quadro preparado): "
                              "podem sair menos naturais.")
@@ -283,7 +288,7 @@ def definir_formato(v: dict, escolha: dict) -> None:
     avisos = [x for x in (ef["aviso"], amb["aviso"]) if x] + list(escolha.get("avisos") or [])
     avisos += direcao.limitacoes(ef["chave"], v.get("produto") or {}, risco, bool(v.get("embalagem_img")),
                                  bool(escolha.get("quadro_pov")))
-    if ef["chave"] == "vitrine":                     # o aviso das mãos criadas pelo vídeo não vale sem mãos
+    if ef["chave"] not in direcao.POV:               # o aviso das mãos em primeira pessoa só vale nos modos POV
         avisos = [a for a in avisos if not a.startswith("As mãos em primeira pessoa")]
     v["avisos"] = list(dict.fromkeys(avisos))
 
@@ -453,13 +458,15 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
 
 
 def _legenda_do_post(v: dict) -> None:
+    """O texto do post no idioma do vídeo, sempre com a linha de IA desse idioma e as hashtags fixas dele."""
     r = v["roteiro"]
+    _, _, _, _, linha_ia, fixas = direcao.IDIOMAS[direcao.idioma(v)]
     texto = (r.get("legenda_post") or v["produto"].get("nome") or "").strip()
-    if LINHA_IA.lower() not in texto.lower():
-        texto = f"{texto}\n\n{LINHA_IA}".strip()
+    if linha_ia.lower() not in texto.lower():
+        texto = f"{texto}\n\n{linha_ia}".strip()
     r["legenda_post"] = texto[:2000]
     tags = [h for h in r.get("hashtags") or [] if h.startswith("#")]
-    for extra in ("#tiktokshop", "#achadinhos"):
+    for extra in fixas:
         if extra not in tags:
             tags.append(extra)
     r["hashtags"] = tags[:8]
@@ -503,7 +510,12 @@ def anuncio_para_cliente(v: dict) -> dict:
             "estilo_legenda": criador.edicao(v)["legenda"], "estilos_legenda": criador.LEGENDAS,
             "voz": {"id": v.get("voz_id"), "nome": voz.get("nome", "")}, "estilo": v.get("estilo_cliente") or "auto",
             "formato": (v.get("formato") or {}).get("nome") or
-                       direcao.FORMATOS.get((v.get("opcoes") or {}).get("formato") or "", ("",))[0],
+                       direcao.FORMATOS.get(direcao.chave_formato((v.get("opcoes") or {}).get("formato") or ""),
+                                            ("",))[0],
+            "modo": (v.get("formato") or {}).get("chave") or
+                    direcao.chave_formato((v.get("opcoes") or {}).get("formato") or "auto"),
+            "modo_pedido": direcao.chave_formato((v.get("opcoes") or {}).get("formato") or "auto"),
+            "idioma": direcao.idioma(v),
             "narracao": criador.com_narracao(v), "legendas": criador.com_legendas(v), "sem_som": criador.som(v) == "mudo",
             "ambiente": direcao.AMBIENTES.get(((v.get("formato") or {}).get("ambiente")) or
                                               (v.get("opcoes") or {}).get("ambiente") or "auto", ("",))[0],
@@ -549,7 +561,12 @@ async def conta(request: Request):
         c = financeiro.criar_cliente("Cliente de demonstração", simulado=True)
     dados = {"conta": _resumo(c), "planos": [planos.para_cliente(p) for p in planos.todos().values()],
              "demonstracao": simulado(), "estilos": {k: {"nome": n, "descricao": d} for k, (n, _, d) in ESTILOS.items()},
-             "formatos": {k: {"nome": n, "descricao": d} for k, (n, d) in direcao.FORMATOS.items()},
+             "formatos": {k: {"nome": n, "descricao": d, "precisa_narracao": k in direcao.PRECISA_NARRACAO,
+                              "maos": "nenhuma" if k in direcao.SEM_MAOS_FORMATO else "pov" if k in direcao.POV
+                              else "lateral" if k == "demonstracao" else "automatico"}
+                          for k, (n, d) in direcao.FORMATOS.items()},
+             "idiomas": {k: x[0] for k, x in direcao.IDIOMAS.items()},
+             "estilos_legenda": criador.LEGENDAS,
              "ambientes": {k: n for k, (n, _) in direcao.AMBIENTES.items()},
              "aviso_conta": "Conta simulada para demonstração local: não há login nem cobrança de verdade."}
     resposta = JSONResponse(dados)
@@ -601,9 +618,17 @@ async def envio(file: UploadFile):
 def opcoes_do_pedido(body: dict) -> dict:
     """As escolhas independentes do cliente: formato, narração, legendas, ambiente, som e (opcional) a foto da
     embalagem. Valor desconhecido = recusa (nada é trocado em silêncio)."""
-    formato = str(body.get("formato") or "auto")
+    formato = direcao.chave_formato(str(body.get("formato") or "auto"))
     if formato not in direcao.FORMATOS:
-        raise financeiro.Recusa(400, "Formato inválido.")
+        raise financeiro.Recusa(400, "Modo inválido.")
+    lingua = str(body.get("idioma") or "pt-BR")
+    if lingua not in direcao.IDIOMAS:
+        raise financeiro.Recusa(400, "Idioma do vídeo inválido.")
+    estilo_legenda = str(body.get("estilo_legenda") or "padrao")
+    if estilo_legenda not in criador.LEGENDAS:
+        raise financeiro.Recusa(400, "Estilo de legenda inválido.")
+    if formato in direcao.PRECISA_NARRACAO and body.get("narracao") is False:
+        raise financeiro.Recusa(400, "O UGC Review precisa de narração: ligue a narração ou escolha outro modo.")
     ambiente = str(body.get("ambiente") or "auto")
     if ambiente not in direcao.AMBIENTES:
         raise financeiro.Recusa(400, "Ambiente inválido.")
@@ -617,7 +642,7 @@ def opcoes_do_pedido(body: dict) -> dict:
             raise financeiro.Recusa(400, "A foto da embalagem não foi encontrada. Envie de novo.")
     return {"formato": formato, "narracao": body.get("narracao") is not False,
             "legendas": body.get("legendas") is not False, "ambiente": ambiente, "audio": audio,
-            "embalagem": embalagem, "pipeline": ""}
+            "embalagem": embalagem, "pipeline": "", "idioma": lingua, "estilo_legenda": estilo_legenda}
 
 
 def _validar_pedido(c: dict, body: dict) -> tuple[dict, dict]:
@@ -629,6 +654,8 @@ def _validar_pedido(c: dict, body: dict) -> tuple[dict, dict]:
     voz = str(body.get("voz") or "")
     if opcoes["narracao"] and voz not in {x["id"] for x in vozes.para_cliente(vozes_dev())}:
         raise financeiro.Recusa(400, "Escolha uma voz.")
+    if opcoes["narracao"] and opcoes["idioma"] not in vozes.idiomas(voz):
+        raise financeiro.Recusa(400, "Esta voz não fala o idioma escolhido para o vídeo. Escolha outra voz.")
     r = financeiro.resumo_cliente(c["id"])
     p = planos.plano(r["plano"]) if r["plano"] else None
     if not p:
@@ -663,7 +690,8 @@ async def resumo_criacao(request: Request):
             "plano": p["nome"], "voz": voz["nome"] if voz and opcoes["narracao"] else "",
             "videos_restantes": r["videos_restantes"], "pode_criar": bool(prod.get("ok")) and r["videos_restantes"] > 0,
             "motivo": motivo, "avisos": prod.get("avisos") or [], "demonstracao": simulado(),
-            "formato": direcao.FORMATOS[opcoes["formato"]][0], "narracao": opcoes["narracao"],
+            "formato": direcao.FORMATOS[opcoes["formato"]][0], "modo": opcoes["formato"],
+            "idioma": opcoes["idioma"], "estilo_legenda": opcoes["estilo_legenda"], "narracao": opcoes["narracao"],
             "legendas": opcoes["legendas"], "ambiente": direcao.AMBIENTES[opcoes["ambiente"]][0],
             "sem_som": opcoes["audio"] == "mudo"}
 
@@ -715,7 +743,8 @@ async def criar_anuncio(request: Request):
     v.update(id=vid, cliente=c["id"], duracao=p["duracao_s"],
              estilo=direcao.ESTILO_DO_FORMATO.get(opcoes["formato"], "auto"), opcoes=opcoes,
              narracao_ativa=opcoes["narracao"], legendas_ativas=opcoes["legendas"], audio=opcoes["audio"],
-             ambiente=opcoes["ambiente"], embalagem_img=opcoes["embalagem"] or None,
+             ambiente=opcoes["ambiente"], embalagem_img=opcoes["embalagem"] or None, idioma=opcoes["idioma"],
+             edicao={**v.get("edicao", {}), "legenda": opcoes["estilo_legenda"]},
              info=" ".join(x for x in partes if x)[:1500], voz=vinfo.get("genero") or v["voz"], voz_id=voz_id,
              voz_provedor=vinfo.get("voz") or "", plano_producao=prod["escolha"]["plano"], producao=prod["config"],
              simulado=prod["simulado"], fornecido={k: x for k, x in fornecido.items() if x},

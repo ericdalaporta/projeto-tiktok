@@ -1,0 +1,257 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Cenara — design tokens (docs/DESIGN_SYSTEM.md).
+   Superfícies neutras em camadas, um único acento (brasa), bordas finas, sombras discretas.
+   O tema escuro é desenhado à parte (não é a inversão do claro). */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --radius: 0.75rem;
+
+  /* superfícies */
+  --background: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f2f2ef;
+  --surface-3: #ebebe7;
+  --foreground: #121214;
+  --muted-foreground: #63636b;
+  --subtle-foreground: #74747c;
+  --border: rgb(18 18 20 / 0.09);
+  --border-strong: rgb(18 18 20 / 0.16);
+
+  /* acento: brasa. --brand para preenchimentos com texto branco (contraste AA), --brand-ink para texto */
+  --brand: #c4410f;
+  --brand-hover: #ad3a0d;
+  --brand-foreground: #ffffff;
+  --brand-ink: #b23b0d;
+  --brand-soft: #fbe9e1;
+  --brand-ring: rgb(196 65 15 / 0.35);
+
+  /* estados */
+  --success: #1f7a4d;
+  --success-soft: #e3f3ea;
+  --warning: #9a5b00;
+  --warning-soft: #fbf0dc;
+  --danger: #c22b2b;
+  --danger-soft: #fbe5e5;
+  --info: #2a5db0;
+  --info-soft: #e5edfa;
+
+  /* sombras (camadas) */
+  --shadow-xs: 0 1px 2px rgb(18 18 20 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(18 18 20 / 0.04), 0 2px 6px rgb(18 18 20 / 0.05);
+  --shadow-md: 0 1px 3px rgb(18 18 20 / 0.05), 0 8px 24px rgb(18 18 20 / 0.08);
+  --shadow-lg: 0 2px 6px rgb(18 18 20 / 0.06), 0 24px 48px rgb(18 18 20 / 0.12);
+
+  /* nomes do shadcn/ui ligados aos tokens */
+  --card: var(--surface);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface);
+  --popover-foreground: var(--foreground);
+  --primary: #121214;
+  --primary-foreground: #fafaf9;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--surface-2);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --input: var(--border-strong);
+  --ring: var(--brand-ring);
+
+  /* movimento */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0c0c0e;
+  --surface: #141417;
+  --surface-2: #1b1b1f;
+  --surface-3: #232328;
+  --foreground: #f2f2f0;
+  --muted-foreground: #a1a1aa;
+  --subtle-foreground: #898992;
+  --border: rgb(255 255 255 / 0.075);
+  --border-strong: rgb(255 255 255 / 0.13);
+
+  --brand: #ff6a33;
+  --brand-hover: #ff7e4d;
+  --brand-foreground: #1a0a03;
+  --brand-ink: #ff8a5c;
+  --brand-soft: rgb(255 106 51 / 0.12);
+  --brand-ring: rgb(255 106 51 / 0.4);
+
+  --success: #4cc38a;
+  --success-soft: rgb(76 195 138 / 0.12);
+  --warning: #f0b252;
+  --warning-soft: rgb(240 178 82 / 0.12);
+  --danger: #ff6b6b;
+  --danger-soft: rgb(255 107 107 / 0.12);
+  --info: #7aa7ff;
+  --info-soft: rgb(122 167 255 / 0.12);
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.03);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-lg: 0 24px 64px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.05);
+
+  --primary: #f2f2f0;
+  --primary-foreground: #121214;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 3px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --ease-out: var(--ease-out);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv11", "ss01";
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--brand-soft);
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand-ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .hairline {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .glass {
+    background: color-mix(in oklab, var(--surface) 78%, transparent);
+    backdrop-filter: saturate(1.6) blur(16px);
+    -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  }
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Toque (celular, tablet): alvos de pelo menos 40 px nos controles compactos; no mouse, nada muda. */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="dropdown-menu-trigger"],
+  [data-slot="select-trigger"],
+  [data-slot="dialog-trigger"],
+  [data-slot="popover-trigger"],
+  [role="tab"],
+  button[data-lang],
+  button[aria-pressed] {
+    min-height: 2.5rem;
+  }
+  /* o interruptor continua com o desenho compacto, mas a área de toque cresce */
+  [data-slot="switch"] {
+    position: relative;
+  }
+  [data-slot="switch"]::after {
+    content: "";
+    position: absolute;
+    inset: -11px -6px;
+  }
+  [data-slot="button"][data-size^="icon"],
+  [data-slot="dropdown-menu-trigger"][data-size^="icon"] {
+    min-width: 2.5rem;
+  }
+  .touch-link {
+    min-height: 2.5rem;
+  }
+}

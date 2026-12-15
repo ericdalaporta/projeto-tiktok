@@ -404,7 +404,8 @@ def criar(cliente: str, conta_id: str, video_id: str, arquivo_url: str, duracao_
 def publica(r: dict) -> dict:
     meta = json.loads(r["metadados"])
     return {"id": r["id"], "conta": r["conta"], "video": r["video"], "estado": r["estado"],
-            "estado_nome": ESTADOS.get(r["estado"], r["estado"]), "agendado": _iso(r["agendado"]),
+            "estado_nome": ESTADOS.get(r["estado"], r["estado"]) + (" (simulação)" if r["estado"] == "publicada" else ""),
+            "agendado": _iso(r["agendado"]), "criado": _iso(r.get("criado")),
             "publicado_em": _iso(r.get("publicado_em")), "erro": r["erro"], "tentativas": r["tentativas"],
             "legenda": meta["legenda"], "hashtags": meta["hashtags"], "privacidade": meta["privacidade"],
             "privacidade_nome": PRIVACIDADES.get(meta["privacidade"], ""), "comercial": meta["comercial"],
@@ -418,6 +419,17 @@ def do_video(cliente: str, video_id: str) -> list[dict]:
     try:
         rows = con.execute("SELECT * FROM publicacoes WHERE cliente = ? AND video = ? ORDER BY criado DESC",
                            (cliente, video_id)).fetchall()
+    finally:
+        con.close()
+    return [publica(dict(r)) for r in rows]
+
+
+def do_cliente(cliente: str, limite: int = 200) -> list[dict]:
+    """Todas as publicações do cliente (a página Publicações), da mais recente para a mais antiga."""
+    con = _abrir()
+    try:
+        rows = con.execute("SELECT * FROM publicacoes WHERE cliente = ? ORDER BY criado DESC LIMIT ?",
+                           (cliente, int(limite))).fetchall()
     finally:
         con.close()
     return [publica(dict(r)) for r in rows]
@@ -580,7 +592,18 @@ def _erro(exc: Exception):
 async def estado_tiktok(request: Request):
     c = _cliente(request)
     return {"real": REAL, "contas": contas(c["id"]), "declaracao": DECLARACAO, "declaracao_marca": DECLARACAO_MARCA,
-            "aviso": "Simulação: nada é publicado no TikTok. A integração oficial depende da aprovação do app."}
+            "aviso": "Simulação: nada é publicado no TikTok. A integração oficial depende da aprovação do app.",
+            "privacidades": PRIVACIDADES, "posts_por_dia": POSTS_POR_DIA,
+            # post comum (Content Posting API) e post com produto (TikTok Shop, affiliate_creator) são integrações
+            # diferentes: a âncora de produto aqui é só simulação
+            "loja": {"disponivel": False, "simulada": True,
+                     "motivo": "Vincular produto exige a API do TikTok Shop (outra autorização), ainda não conectada."}}
+
+
+@router.get(API + "/publicacoes")
+async def todas(request: Request):
+    c = _cliente(request)
+    return {"publicacoes": do_cliente(c["id"]), "contas": contas(c["id"]), "real": REAL}
 
 
 @router.post(API + "/tiktok/contas")

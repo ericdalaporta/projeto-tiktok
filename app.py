@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 import comercial
@@ -177,8 +177,20 @@ app.include_router(laboratorio.router)
 
 
 # ── pages ────────────────────────────────────────────────────────────────────────────────
+PAINEL = WEB / "painel" / "index.html"       # a área do cliente (React, frontend/ → npm run build)
+SEM_PAINEL = ("<!doctype html><meta charset=utf-8><title>Cenara</title><body style=\"font:15px system-ui;"
+              "padding:40px\"><h1>Painel não compilado</h1><p>Rode <code>npm ci &amp;&amp; npm run build</code> na pasta "
+              "<code>frontend</code> (veja docs/FRONTEND.md) e recarregue.</p>")
+
+
 def page(name: str) -> FileResponse:
     return FileResponse(WEB / name, headers={"Cache-Control": "no-store"})
+
+
+def painel():
+    if not PAINEL.is_file():
+        return HTMLResponse(SEM_PAINEL, status_code=200, headers={"Cache-Control": "no-store"})
+    return FileResponse(PAINEL, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
@@ -188,21 +200,24 @@ def page(name: str) -> FileResponse:
 @app.get("/ias")
 @app.get("/configuracoes")
 async def root(request: Request, vid: str = ""):
-    """App local: a área do cliente (criar vídeo, meus vídeos, meu plano, minha conta); o estúdio técnico de antes
-    mora em /laboratorio/estudio (os endereços antigos levam até lá). Site (TSS_WEB=1): o aplicativo de sempre."""
+    """App local: a área do cliente (criar vídeo, meus vídeos, publicações, meu plano, conta); o estúdio técnico de
+    antes mora em /laboratorio/estudio (os endereços antigos levam até lá). Site (TSS_WEB=1): o aplicativo de sempre."""
     if hospedagem.ATIVO:
         return page("app/index.html")
     if request.url.path in ("/", "/criar"):
-        return page("cliente/index.html")
+        return painel()
     return RedirectResponse("/laboratorio/estudio" + request.url.path, status_code=307)
 
 
 @app.get("/meus-videos")
 @app.get("/meu-plano")
 @app.get("/minha-conta")
+@app.get("/publicacoes")
 @app.get("/anuncio/{vid}")
 async def cliente_paginas(vid: str = ""):
-    return page("cliente/index.html")
+    if hospedagem.ATIVO:                       # o site não tem a área do cliente (ela fica só no computador)
+        return error(404, "Not found")
+    return painel()
 
 
 @app.get("/{path:path}")
@@ -210,6 +225,8 @@ async def static(path: str):
     target = (WEB / path).resolve()
     if WEB.resolve() not in target.parents or not target.is_file():
         return error(404, "Not found")
+    if path.startswith("painel/assets/"):     # nomes com hash do conteúdo: podem ficar no cache para sempre
+        return FileResponse(target, headers={"Cache-Control": "public, max-age=31536000, immutable"})
     return FileResponse(target, headers={"Cache-Control": "no-cache"})   # always check for a newer copy, so a deploy shows at once
 
 

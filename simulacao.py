@@ -139,9 +139,31 @@ def analise(nome: str, info: str) -> str:
                        "observacoes": "análise simulada (sem IA)"}, ensure_ascii=False)
 
 
-def roteiro(nome: str, n: int) -> str:
+FALAS = {  # roteiro simulado em cada idioma do vídeo (sem IA): só para a demonstração local
+    "en": (["Take a look at {nome}! You can see every detail up close.",
+            "Notice the finish and the shape, just like in the photo.",
+            "It's the kind of product that catches your eye right away.",
+            "Here it is from a few angles so you can see what it's like.",
+            "If you like it, it's right here in this video's cart."], "Look at this detail", "{nome} up close.",
+           ["#tiktokshop", "#tiktokmademebuyit"]),
+    "es": (["¡Mira {nome}! Se ve cada detalle de cerca.",
+            "Fíjate en el acabado y la forma, tal como en la foto.",
+            "Es el tipo de producto que llama la atención de inmediato.",
+            "Aquí lo ves desde varios ángulos para que sepas cómo es.",
+            "Si te gustó, está aquí en el carrito de este video."], "Mira este detalle", "{nome} de cerca.",
+           ["#tiktokshop", "#hallazgos"]),
+}
+
+
+def roteiro(nome: str, n: int, idioma: str = "pt-BR") -> str:
     nome = (nome or "este produto").strip()[:60]
-    falas = [f"Olha só {nome}! Dá para ver cada detalhe de pertinho.",
+    if idioma in FALAS:
+        modelos, gancho, legenda, tags = FALAS[idioma]
+        falas = [f.format(nome=nome) for f in modelos]
+    else:
+        gancho, legenda, tags = "Olha esse detalhe", "{nome} em detalhes.", ["#tiktokshop", "#achadinhos"]
+        falas = None
+    falas = falas or [f"Olha só {nome}! Dá para ver cada detalhe de pertinho.",
              "Repara no acabamento e no formato, do jeito que aparece na foto.",
              "É o tipo de produto que chama atenção logo de primeira.",
              "Mostrei de vários ângulos para você ver como ele é.",
@@ -150,7 +172,7 @@ def roteiro(nome: str, n: int) -> str:
               "quadro": "produto", "enquadramento": "close-up", "camera": "push_in", "cena": "",
               "movimento": "The camera slowly moves around the product on the table."} for i in range(n)]
     return json.dumps({"estilo": "maos", "estrategia": "apresentação", "alternativas": [], "angulo": "detalhes visíveis",
-                       "ganchos_considerados": [], "titulo": nome, "gancho": "Olha esse detalhe",
+                       "ganchos_considerados": [], "titulo": nome, "gancho": gancho,
                        "continuidade": "Same table and daylight in every scene.", "cenas": cenas,
-                       "legenda_post": f"{nome} em detalhes.", "hashtags": ["#tiktokshop", "#achadinhos"]},
+                       "legenda_post": legenda.format(nome=nome), "hashtags": tags},
                       ensure_ascii=False)

@@ -300,8 +300,9 @@ async def quadro(cookies: dict, o: dict, produto, prompt: str, parar: Callable[[
 
 
 async def voz(cookies: dict, o: dict, texto_: str, genero: str, estilo: str, parar: Callable[[], bool],
-              nome: str = "") -> tuple[Output, float]:
-    """`nome`: a voz exata escolhida na biblioteca (sem troca); vazio, a voz do gênero no estúdio."""
+              nome: str = "", idioma: str = "pt-BR") -> tuple[Output, float]:
+    """`nome`: a voz exata escolhida na biblioteca (sem troca); vazio, a voz do gênero no estúdio. `idioma`: o idioma
+    do vídeo (pt-BR, en, es), enviado ao modelo quando ele recebe o idioma."""
     pid = o["provider_id"]
     key = ias.chave_de(cookies, pid)
     if not key:
@@ -312,6 +313,6 @@ async def voz(cookies: dict, o: dict, texto_: str, genero: str, estilo: str, par
         from providers import gemini
         modelo = gemini.modelo_tts(os.environ.get("GEMINI_TTS_MODEL", ""))
         return await PROVIDERS["gemini"].speech(key, modelo, nome, texto_, style=estilo), 0.0
-    entrada = ias.pedido_voz(o["esquema"], texto_, nome, estilo)
+    entrada = ias.pedido_voz(o["esquema"], texto_, nome, estilo, idioma)
     url, tipo = ias.arquivo_do_resultado(await fal(key, o["esquema"], entrada, parar))
     return Output(url=url, content_type=tipo or "audio/mpeg"), ias.custo_voz(o, len(texto_))

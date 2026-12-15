@@ -71,7 +71,7 @@ class Vozes(unittest.TestCase):
         self.assertEqual(len(lista), 12)                              # as de desenvolvimento ficam de fora
         self.assertEqual(len(vozes.para_cliente(desenvolvimento_autorizado=True)), 14)
         for v in lista:
-            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "previa", "previa_teste"})
+            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "previa", "previa_teste", "idiomas"})
             texto = str(v).lower()
             for proibido in ("eleven", "fal", "gemini", "modelo", "usd", "custo", "provedor"):
                 self.assertNotIn(proibido, texto, v)

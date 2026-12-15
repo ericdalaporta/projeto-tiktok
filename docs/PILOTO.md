@@ -132,3 +132,31 @@ Assista a cada anúncio **no celular, em tela cheia, com som**, duas vezes. Dê 
 - O LongCat agora pede a duração exata da cena em quadros (antes, até 0,25 s a menos).
 - O pedido aos modelos vai todo em inglês quando a análise traz a descrição em inglês. Nenhum modelo reescreve o pedido.
 - Detalhes em `docs/AUDITORIA_PRE_PILOTO.md`.
+
+## Mudanças da reconstrução do produto (modos, idioma e prontidão do fal)
+
+- **Prontidão:** o laboratório tem a aba **Prontidão para publicar** (`GET /api/lab/prontidao`), com seis estados
+  separados e a evidência de cada um. Hoje, sem `FAL_KEY` neste computador:
+
+  | Estado | Situação |
+  |---|---|
+  | Configurado | não |
+  | Autenticado | não testável |
+  | Com saldo | desconhecido; o saldo nunca foi lido e não é presumido |
+  | Preparado tecnicamente | os modelos estão ativos e com preço conferido, mas falta a chave |
+  | Testado na prática | não |
+  | Aprovado para produção comercial | não |
+
+- **Conferências gratuitas** (só leitura, sem inferência, a chave nunca aparece):
+  - "Conferir chave (grátis)": consulta de status de um pedido inexistente na fila;
+  - "Ler saldo (grátis)": API de cobrança do fal. A resposta HTTP é guardada (`fal_billing_status`), porque a chave
+    pode não ter permissão de leitura de cobrança.
+- **Modos:** o piloto continua com o formato das rodadas anteriores. Para comparar os modos (`docs/POV.md`), rode uma
+  rodada por modo com o mesmo produto:
+  - POV Review e Cinematográfico primeiro (o Cinematográfico não tem custo de quadro);
+  - depois POV Unboxing, com a foto da embalagem.
+  - O quadro POV (FLUX.2 Flash Edit, ~US$ 0,010–0,020 por cena) só entra quando o modelo for aprovado. Até lá, o
+    pipeline é o A (mãos criadas direto pelo modelo de vídeo).
+- **Idioma:** o piloto avalia só pt-BR. Inglês e espanhol estão implementados (roteiro, voz, legendas e post), mas a
+  pronúncia não foi ouvida. Avaliar exige prévias reais pagas, que não foram autorizadas.
+- **Gasto autorizado:** continua R$ 0. Nada desta mudança gerou gasto.

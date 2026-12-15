@@ -176,7 +176,7 @@ async def video(cookies, o, imagem, prompt, negativo, segundos, parar, tarefa=No
         if ao_enviar:
             ao_enviar({"prov": o["provider_id"], "id": f"falso-{time.time_ns()}"})
     inicio = time.time()                            # "video_espera" > 0 segura a geração até o teste soltar
-    while float(controle().get("video_espera") or 0) > 0 and time.time() - inicio < 120:
+    while float(controle().get("video_espera") or 0) > 0 and time.time() - inicio < float(controle().get("video_espera_max") or 120):
         if parar():
             raise ProviderError("Produção interrompida.", 499)
         await asyncio.sleep(0.2)
@@ -216,6 +216,22 @@ async def verificar(cookies=None, forcar=False):
 geradores.texto, geradores.texto_gemini, geradores.voz = texto, texto_gemini, voz
 geradores.video, geradores.quadro, geradores.saldo_magichour = video, quadro, saldo_magichour
 ias.verificar = verificar
+
+import simulacao  # noqa: E402
+
+_video_simulado = simulacao.video
+
+
+async def video_simulado(o, imagem, segundos):
+    """A produção SIMULADA também respeita "video_espera" (as capturas mostram um vídeo em produção)."""
+    inicio = time.time()
+    while float(controle().get("video_espera") or 0) > 0 and \
+            time.time() - inicio < float(controle().get("video_espera_max") or 120):
+        await asyncio.sleep(0.2)
+    return await _video_simulado(o, imagem, segundos)
+
+
+simulacao.video = video_simulado
 ias.chave = lambda cookies, pid: {"tem": True, "estado": "nao_testada", "mensagem": ""}
 
 

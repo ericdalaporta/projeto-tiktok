@@ -12,3 +12,5 @@ packaging/ffmpeg
 .env
 .github
 docs
+frontend/node_modules
+web/painel

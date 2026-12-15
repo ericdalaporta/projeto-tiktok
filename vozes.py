@@ -169,6 +169,16 @@ def catalogo() -> list[dict]:
     return [item(v) for v in VOZES]
 
 
+# idiomas que cada provedor aceita pelos modelos multilíngues (pela documentação pública; nenhuma pronúncia foi
+# validada por ouvido ainda: o laboratório registra a validação). A prévia é sempre a frase em português.
+IDIOMAS_DO_PROVEDOR = {"elevenlabs": ("pt-BR", "en", "es"), "gemini": ("pt-BR", "en", "es")}
+
+
+def idiomas(vid: str) -> tuple:
+    v = VOZES.get(vid) or {}
+    return IDIOMAS_DO_PROVEDOR.get(v.get("provedor") or "", ())
+
+
 def para_cliente(desenvolvimento_autorizado: bool = False) -> list[dict]:
     """Só as vozes visíveis com prévia; nada de provedor, modelo ou nome técnico."""
     out = []
@@ -178,7 +188,7 @@ def para_cliente(desenvolvimento_autorizado: bool = False) -> list[dict]:
             continue
         out.append({"id": vid, "nome": i["nome"], "descricao": i["descricao"], "genero": i["genero"],
                     "estilo": i["estilo"], "previa": f"/api/c/vozes/{vid}/previa",
-                    "previa_teste": i["previa"]["origem"] == "teste"})
+                    "previa_teste": i["previa"]["origem"] == "teste", "idiomas": list(idiomas(vid))})
     return out
 
 

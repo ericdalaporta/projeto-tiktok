@@ -1,83 +1,139 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** auditoria pré-piloto, antes de qualquer investimento: defeitos, qualidade, experiência, dinheiro, segurança e desempenho. Branch `app-simples`.
-- Relatório completo, notas e decisão GO/NO-GO: `docs/AUDITORIA_PRE_PILOTO.md`.
-- Visão geral: `docs/PRODUTO.md`.
-- Piloto (agora com rubrica e critérios de aceite): `docs/PILOTO.md`.
-- Legado retirado: `docs/LEGADO.md`.
-- Concorrentes: `docs/MERCADO.md`.
+**Missão atual:** reconstrução do produto (frontend, marca, experiência e modos de criação). Branch `app-simples`.
+Ponto de recuperação antes dela: `37afbff`.
+- **Sistema de design e referências:** `docs/DESIGN_SYSTEM.md`.
+- **Frontend:** pilha, versões, comandos, Windows e Docker em `docs/FRONTEND.md`.
+- **Modos A–F, mãos, pipelines e idioma do vídeo:** `docs/POV.md`.
+- **Publicação no TikTok (simulada) e o que falta:** `docs/TIKTOK_INTEGRACAO.md`.
+- **Piloto e prontidão do fal:** `docs/PILOTO.md`.
+- **Visão geral:** `docs/PRODUTO.md`. **Auditoria anterior:** `docs/AUDITORIA_PRE_PILOTO.md`.
 
-**Próximo marco:** validação audiovisual real (o piloto), **não** mais software.
+**Vídeo aprovado de referência:** `data/files/d3b119ea55a84f8e933c46e6f8195a26.mp4`, sha256 `46703db4…44e3`.
+Conferido nesta missão, sem alteração. Não alterar nem apagar.
 
-**Vídeo aprovado de referência:** `data/files/d3b119ea55a84f8e933c46e6f8195a26.mp4`, sha256 `46703db4…44e3`. Conferido nesta missão. Não alterar nem apagar.
-
-**Orçamento:** R$ 0 de gasto real autorizado e R$ 0 gasto nesta auditoria. Magic Hour: 90 créditos promocionais preservados. O piloto (≈ US$ 0,58 por rodada, US$ 2 de depósito sugerido) está preparado e travado; não é autorização de gasto.
+**Orçamento:** R$ 0 de gasto real autorizado e R$ 0 gasto nesta missão.
+- Nenhuma compra de crédito, fonte, template ou assinatura.
+- Nenhuma inferência paga.
+- Os créditos promocionais da Magic Hour estão preservados.
 
 ## Checklist desta missão
 
-- [x] **Dinheiro (P0):**
-  - autorização de gasto virou reserva atômica (cenas em paralelo não passam pela mesma folga);
-  - a imagem paga da cena passa pela autorização;
-  - os anúncios do piloto na fila contam como "em produção".
-- [x] **Portão de defeito fatal:**
-  - clipe preto, de uma cor só, parado, incompleto ou ilegível não é entregue;
-  - uma cena refeita por pedido, reservada no orçamento;
-  - calibrado em clipes sintéticos e nos 10 vídeos reais guardados, sem falso positivo.
-- [x] **Planos:** a resolução virou regra; o cliente lê "cenas de IA criadas em 480p e ampliadas" (nada de Full HD); Wan 2.2 Turbo saiu do Premium (pedido impossível, aposentadoria em 04/01/2027).
-- [x] **Dados não confiáveis:** ordens escritas no print ou na descrição saem antes do roteiro e não apoiam alegações.
-- [x] **Pedidos aos modelos:**
-  - validação offline contra o esquema (Mischief, LongCat, Wan, Hailuo);
-  - LongCat com a duração exata;
-  - reescrita do provedor desligada;
-  - identidade do produto em inglês;
-  - exemplos em `docs/validacao/EXEMPLOS_PROMPTS.md`.
-- [x] **Voz:** `fala.py` diz valores, unidades e porcentagens por extenso; roteiro e legenda não mudam.
-- [x] **Categorias:** sondagem com 36 produtos reais; capinha e eletrodomésticos corrigidos.
-- [x] **Celular:**
-  - menu em quatro abas e alvos de 44 px;
-  - capturas antes/depois em 4 tamanhos (`docs/ui/capturas.py`, `docs/auditoria/capturas/`).
-- [x] **Desempenho medido:** ≈80 MB, servidor pronto em ≈2 s, 50–70 req/s nas rotas do cliente; gargalos e arquitetura mínima por escala.
-- [x] **Validação:**
-  - 291 testes de unidade;
-  - área do cliente 14/14;
-  - estúdio 22/22;
-  - `verificar_controles` com 0 pontos;
-  - hash do vídeo aprovado conferido.
-- [ ] **Aberto (antes de hospedar):** `keep()` só com https público, varredura de pedidos presos e autenticação real.
-- [ ] **Aberto (medir no piloto):** pronúncia real, duração final (até +2,5 s) e fidelidade de cada modelo.
+- [x] **Área do cliente nova:**
+  - React 19 + TypeScript estrito + Vite + Tailwind 4 + shadcn/ui (Radix) + Motion + Lucide + TanStack Query +
+    React Router + react-i18next;
+  - versões exatas e lockfile;
+  - mesma origem (`/painel/`);
+  - a interface antiga (`web/cliente/`) saiu.
+- [x] **Marca provisória Cenara:**
+  - símbolo e nome desenhados (`docs/marca/`), configurável por `VITE_BRAND_NAME`;
+  - não é liberação de marca.
+- [x] **Sistema de design:**
+  - neutro com um acento ("brasa") e Inter local;
+  - Claro/Escuro/Sistema sem flash;
+  - movimento reduzido;
+  - alvos de toque de 40 px em telas de toque.
+- [x] **Navegação:**
+  - barra lateral no computador; barra superior e 5 abas no celular;
+  - faixa de demonstração e selos de simulação;
+  - nada de provedor, modelo, custo ou laboratório para o cliente.
+- [x] **Visão geral:** botão principal, franquia real, em produção, projetos recentes, modos, publicações e primeiros
+  passos quando vazio.
+- [x] **Seis modos** com comportamento próprio (roteiro, câmera, mãos, quadro) e ilustração original:
+  - POV Unboxing, POV Review, UGC Review, Cinematográfico, Demonstração e Automático;
+  - o Automático explica a escolha sem nome de modelo.
+- [x] **Criação em 4 etapas:**
+  - foto obrigatória (arrastar, colar ou escolher, com progresso e validação);
+  - embalagem e detalhes opcionais;
+  - narração liga/desliga, com biblioteca de vozes (prévia, gênero, idioma);
+  - legendas liga/desliga, com 5 estilos e amostra;
+  - idioma do vídeo;
+  - revisão sem custo e um botão só.
+  - Saíram recorte manual, ambiente, som de fundo e formato (sempre 9:16).
+- [x] **Idiomas:**
+  - app em pt-BR/en/es, persistido;
+  - idioma do vídeo separado (padrão pt-BR): roteiro, voz, legendas e post;
+  - trocar o app não muda o vídeo.
+- [x] **Biblioteca e vídeo pronto:**
+  - miniaturas, busca, filtros e páginas;
+  - player, baixar, texto do post e hashtags, estilo da legenda, gerar de novo e publicar ou agendar.
+- [x] **Publicação:**
+  - fundações mantidas;
+  - fuso mostrado;
+  - post comum separado do post com produto (bloqueado e rotulado);
+  - nunca simula sucesso real; `GET /api/c/publicacoes` novo.
+- [x] **Produção:**
+  - toda opção chega ao backend e é validada;
+  - narração desligada: sem voz e sem reconhecimento de fala;
+  - legendas desligadas: sem trilha;
+  - quadro POV com autorização financeira;
+  - falha não consome a franquia.
+- [x] **Prontidão do fal** (`/api/lab/prontidao`): seis estados verdadeiros, com evidência, e conferências gratuitas
+  de chave e saldo.
+- [x] **Laboratório em 9 abas:** Visão geral, Provedores, Biblioteca de vozes, Modelos de vídeo, Avaliação de
+  qualidade, Experimentos do piloto, Controles financeiros, Simulador comercial e Prontidão para publicar. Nenhuma
+  função foi retirada.
+- [x] **Capturas:**
+  - 5 tamanhos × claro/escuro, com estados de vazio, carregando, erro, em produção e envio inválido;
+  - passada de refinamento;
+  - seleção em `docs/ui/capturas/` (só a ilustração sintética da garrafa).
+- [x] **Testes:**
+  - backend (ver "Como verificar");
+  - frontend com vitest;
+  - ponta a ponta do cliente refeito para o React;
+  - Docker e Windows compilam e testam o frontend.
+- [ ] **Aberto:** qualidade real de cada modo, pronúncia em inglês e espanhol, OAuth real do TikTok e âncora do TikTok
+  Shop. Tudo depende de autorização e gasto.
 
 ## Próximos passos (decisões do dono)
 
-1. Autorizar (ou não) o piloto. A sequência está em `docs/PILOTO.md`, seção "O que o dono faz":
-   - conta fal sem recarga automática;
-   - depósito de US$ 2;
-   - `FAL_KEY` no `.env`;
-   - teto mensal de US$ 1,20;
-   - `PILOTO_AUTORIZADO=1`.
-2. Gerar e ouvir as 4 prévias reais; aprovar as vozes naturais.
-3. Rodar o piloto, avaliar lado a lado e aprovar só o que passou.
-4. Simular com o medido e só então decidir franquia e preço.
-5. Só depois: contas de verdade, cobrança e hospedagem (`docs/COMERCIAL.md`, seção 3).
+1. Autorizar (ou não) o piloto, conforme `docs/PILOTO.md`. Hoje não há `FAL_KEY` neste computador.
+2. Se autorizar: conferir a chave e ler o saldo pela aba **Prontidão para publicar** (grátis) antes de qualquer
+   geração.
+3. Rodar o piloto por modo (POV Review, Cinematográfico, POV Unboxing) e aprovar só o que passar.
+4. Decidir nome e marca definitivos (busca de anterioridade com profissional).
+5. Só depois: contas reais, cobrança, hospedagem e o app do TikTok (`docs/TIKTOK_INTEGRACAO.md`).
 
 ## Como verificar
 
 ```
 python -m unittest discover -s tests          # com o ffmpeg no PATH
-python docs/auditoria/verificar_controles.py
-<venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente (provedores falsos)
+cd frontend && npm ci && npm test && npm run build
+<venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente (React, provedores falsos)
 <venv com playwright>/python tests/e2e/fluxo.py <python do app> 8797     # estúdio técnico
-<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta>   # capturas em 4 tamanhos
+<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta>   # 5 tamanhos × claro/escuro
+python docs/auditoria/verificar_controles.py
 python docs/pesquisa/precos_fal.py            # preços e licenças de novo (só leitura, sem chave)
 ```
 
 ## Bloqueios
 
-- **Sem `FAL_KEY` neste computador.** A produção real está indisponível; a área do cliente funciona com a produção simulada (ligada no laboratório).
+- **Sem `FAL_KEY` neste computador.**
+  - A produção real está indisponível.
+  - A área do cliente funciona com a produção simulada, ligada no laboratório.
 - **Nenhum modelo nem voz está aprovado.** Aprovar exige teste real (piloto) e prévia real.
-- **Mínimo de recarga da conta** só se confirma no painel do fal.
+- **Sem pacote compilado** (`npm run build`), a área do cliente mostra só um aviso. O pacote não vai para o git.
 - **Playwright** fica num ambiente isolado, com o Edge do sistema; não é dependência do app.
 
 ## Missões anteriores (resumo)
+
+### Motor POV e publicação simulada (`37afbff`)
+
+- POV como modo de produção: quadro preparado (pipeline B), encadeamento (C) e mãos pela borda.
+- Componentes independentes: narração e legendas desligáveis.
+- Fundação da publicação no TikTok (fila, regras de UX, simulação).
+
+### Auditoria pré-piloto (`0b7d68e`)
+
+- **Dinheiro:**
+  - reserva atômica;
+  - imagem paga autorizada;
+  - anúncios do piloto contam como "em produção".
+- **Portão de defeito fatal:** uma cena refeita por pedido.
+- **Planos:** resolução como regra; o Premium sem o Wan 2.2 Turbo.
+- **Dados do print:** tratados como não confiáveis.
+- **Validação offline dos pedidos aos modelos.** Números por extenso na voz.
+- **Desempenho medido:** relatório em `docs/AUDITORIA_PRE_PILOTO.md`.
 
 ### Retirada do legado e piloto (`fb6d32c`)
 

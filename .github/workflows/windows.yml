@@ -21,6 +21,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Área do cliente (React)
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+
       - name: Dependências
         run: |
           python -m pip install --upgrade pip

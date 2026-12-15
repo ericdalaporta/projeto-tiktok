@@ -3,6 +3,16 @@
 #   docker run -p 127.0.0.1:8080:8080 --env-file .env -v tss-dados:/data tiktok-shop-studio
 # HOSTS_PERMITIDOS (no .env) lista os domínios aceitos; os outros recebem 403.
 # As chaves das IAs e os limites de gasto vêm das variáveis de ambiente (veja .env.example).
+
+# 1) a área do cliente (React + TypeScript): checagem de tipos, testes e build em web/painel
+FROM node:26-slim AS painel
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm test && npm run build
+
+# 2) o app
 FROM python:3.12-slim
 
 # VISAO=1 inclui a camada de visão local opcional (OpenCV, ONNX, Whisper e Tesseract; imagem maior e
@@ -17,6 +27,7 @@ COPY requirements.txt requirements-visao.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && if [ "$VISAO" = "1" ]; then pip install --no-cache-dir -r requirements-visao.txt; fi
 COPY . .
+COPY --from=painel /src/web/painel /app/web/painel
 RUN mkdir /data && chown app /data
 
 USER app

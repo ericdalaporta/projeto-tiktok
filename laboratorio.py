@@ -353,12 +353,15 @@ async def ler_saldo(request: Request):
     chave = ias.chave_de(dict(request.cookies), "fal")
     if not chave:
         return error(409, "Sem FAL_KEY no servidor: saldo desconhecido.")
+    r = None
     try:
         async with httpx.AsyncClient(timeout=30) as c:
             r = await c.get(FAL_SALDO, params={"expand": "credits"}, headers={"Authorization": f"Key {chave}"})
         dados = r.json() if r.status_code == 200 else {}
     except (httpx.HTTPError, ValueError):
         dados = {}
+    financeiro.definir("fal_billing_status", json.dumps({"status": r.status_code if r is not None else 0,
+                                                                  "em": int(time.time())}))
     cred = dados.get("credits") or {}
     valor = cred.get("current_balance")
     if valor is None:
@@ -464,3 +467,93 @@ async def executar_piloto(request: Request):
     if fila:                     # um anúncio por vez; o primeiro prepara leitura, roteiro e narração para todos
         criador._iniciar("piloto", comercial.produzir_piloto(fila, cookies))
     return {"ok": True, "anuncios": [{k: x for k, x in c.items() if k != "pedido"} for c in criados]}
+
+
+# ── prontidão do fal (P12): seis estados, cada um com a evidência; nada de inferência para testar ────────────
+PUBLICACAO_PRONTIDAO = [  # o que falta para publicar de verdade no TikTok (docs/TIKTOK_INTEGRACAO.md)
+    ("App registrado no TikTok for Developers (Login Kit + Content Posting API)", False),
+    ("Escopos video.publish e video.upload aprovados", False),
+    ("Auditoria do app (sem ela: só SELF_ONLY e até 5 usuários em 24 h)", False),
+    ("OAuth oficial e tokens cifrados no servidor", False),
+    ("Domínio verificado para PULL_FROM_URL (ou envio por partes FILE_UPLOAD)", False),
+    ("API do TikTok Shop (affiliate_creator) para post com produto — escopos no Brasil não confirmados", False),
+    ("Fila, consentimento por hash, limites e novas tentativas (simulados e testados)", True),
+]
+
+
+def prontidao(cookies: dict) -> dict:
+    """Configurado / Autenticado / Com saldo / Preparado tecnicamente / Testado na prática / Aprovado para produção
+    comercial, com a evidência de cada um. Só dados guardados (nenhuma chamada de rede aqui)."""
+    tem = bool(ias.chave_de(cookies, "fal"))
+    k = ias.chave(cookies, "fal")
+    saldo = financeiro.ultimo_saldo("fal")
+    try:
+        billing = json.loads(financeiro.config("fal_billing_status", "{}"))
+    except ValueError:
+        billing = {}
+    pesq = comercial.pesquisa()
+    aprov, test = comercial.aprovados(), _testados()
+    chave_ok = True if k["estado"] == "validada" else False if k["estado"] == "recusada" else None
+    estados = {mid: registro.estado(mid, pesq, aprov, test, saldo, chave_ok) for mid in registro.VIDEO}
+    tecnicos = [m for m, e in estados.items() if all(e[x]["ok"] for x in ("disponivel", "preco_conferido", "uso_comercial"))]
+    vozes_fal = {mid: pesq.get(registro.VOZ[mid].get("endpoint", mid)) or {} for mid in registro.VOZ}
+    vozes_ativas = [m for m, x in vozes_fal.items() if x.get("estado") == "active"]
+    valor = None
+    if saldo:
+        try:
+            valor = float(saldo["valor"])
+        except (TypeError, ValueError):
+            valor = None
+    reais = [p for p in financeiro.painel()["pedidos"] if not p["simulado"] and p["estado"] == "entregue"]
+    bs = billing.get("status")
+
+    def item(chave, ok, evidencia, pendente=""):
+        return {"chave": chave, "ok": ok, "evidencia": evidencia, "pendente": pendente}
+
+    itens = [
+        item("configurado", tem, "FAL_KEY presente no servidor (o valor nunca é mostrado)" if tem else "sem FAL_KEY no servidor",
+             "" if tem else "colocar a chave no .env do servidor"),
+        item("autenticado", chave_ok is True,
+             {"validada": "a chave passou na conferência gratuita (consulta de status de um pedido inexistente)",
+              "recusada": "o fal recusou a chave na conferência gratuita",
+              "nao_testada": "a chave ainda não foi conferida", "sem_chave": "sem chave"}[k["estado"]],
+             "" if chave_ok else "usar “Conferir chave (grátis)” abaixo"),
+        item("com_saldo", bool(valor and valor > 0),
+             (f"saldo lido em {time.strftime('%d/%m/%Y %H:%M', time.localtime(saldo['lido']))}: {saldo['valor']} "
+              f"{saldo['unidade']}" if saldo else "saldo nunca lido (desconhecido, não presumido)")
+             + (f"; leitura de cobrança respondeu HTTP {bs}" if bs else ""),
+             "" if valor and valor > 0 else "ler o saldo (grátis); permissão de leitura de cobrança pode faltar à chave"
+             if bs in (401, 403) else "ler o saldo (grátis) — nenhuma compra autorizada"),
+        item("preparado", bool(tecnicos) and tem,
+             f"{len(tecnicos)} de {len(estados)} modelos de vídeo ativos, com preço conferido e licença comercial; "
+             f"{len(vozes_ativas)} de {len(vozes_fal)} endpoints de voz ativos; preços de {registro.CONFERIDO}"
+             + ("" if registro.preco_recente() else " (vencidos: conferir de novo)"),
+             "" if tecnicos else "rodar a conferência pública de preços (docs/pesquisa/precos_fal.py)"),
+        item("testado", bool(test), f"{len(test)} modelo(s) com chamada real bem-sucedida; {len(reais)} anúncio(s) real(is) "
+                                    "entregue(s)", "" if test else "piloto real ainda não executado (gasto autorizado: zero)"),
+        item("aprovado", bool(aprov & set(m for m, e in estados.items() if e["pronto_para_producao"])),
+             f"{len(aprov)} modelo(s) aprovado(s) pelo dono", "aprovação só depois do piloto e da avaliação dos vídeos"),
+    ]
+    return {"itens": itens, "conferido": registro.CONFERIDO, "publicacao": [
+        {"requisito": r, "ok": ok} for r, ok in PUBLICACAO_PRONTIDAO], "publicacao_real": False}
+
+
+@router.get(API + "/prontidao")
+async def ver_prontidao(request: Request):
+    _exigir(request)
+    return prontidao(dict(request.cookies))
+
+
+@router.post(API + "/prontidao/conferir-chave")
+async def conferir_chave(request: Request):
+    """A conferência gratuita da chave do fal (a mesma da página de conexões): consulta o status de um pedido que não
+    existe. Nenhuma geração, nenhum custo. O resultado fica guardado; a chave nunca volta na resposta."""
+    _exigir(request)
+    import hub_routes
+    from providers import PROVIDERS
+    key, source = ias.key_source(dict(request.cookies), "fal")
+    if not key:
+        return error(409, "Sem FAL_KEY no servidor.")
+    ok, mensagem = await hub_routes._check(PROVIDERS["fal"], key)
+    hub_routes._record(PROVIDERS["fal"], source, ok, mensagem)
+    return {"ok": ok, "mensagem": mensagem[:200]}

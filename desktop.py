@@ -158,6 +158,8 @@ def _teste(base: str) -> int:
     for rota in ("/criar", "/app/app.js", "/api/v/estado"):
         with urllib.request.urlopen(base + rota, timeout=60) as r:
             assert r.status == 200, rota
+            if rota == "/criar":                # a área do cliente compilada (frontend/) foi para o pacote
+                assert b"/painel/assets/" in r.read(), "painel do cliente não compilado"
             if rota == "/api/v/estado":
                 estado = json.load(r)
                 assert estado["ffmpeg"], "ffmpeg não encontrado no pacote"

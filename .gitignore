@@ -12,3 +12,6 @@ dist/
 packaging/ffmpeg/
 packaging/MicrosoftEdgeWebview2Setup.exe
 *-instalador.exe
+web/painel/
+frontend/node_modules/
+frontend/dist/

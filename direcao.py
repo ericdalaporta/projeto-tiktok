@@ -295,17 +295,47 @@ SO_CAMERA = {
 
 # ── formato de produção: o que o cliente escolhe ─────────────────────────────────────────
 # POV é um modo de produção, não uma frase a mais no pedido: as mãos de quem filma entram DE PROPÓSITO (primeira pessoa,
-# só mãos e antebraços), com a mesma trava de identidade do produto. "vitrine" é o oposto: nunca pede mãos.
-FORMATOS = {
-    "auto": ("Automático", "O app escolhe o formato que mais combina com o seu produto."),
-    "pov_unboxing": ("POV Unboxing", "Como se você abrisse a caixa: só mãos e braços, em primeira pessoa."),
-    "pov_demonstracao": ("POV Demonstração", "Suas mãos mostrando o produto de perto, em primeira pessoa."),
-    "vitrine": ("Vitrine", "O produto em destaque, sem mãos: câmera suave e luz natural."),
+# só mãos e antebraços), com a mesma trava de identidade do produto. "cinematico" é o oposto: nunca pede mãos.
+FORMATOS = {  # chave: (nome, explicação para o cliente) — os seis modos de criação (docs/POV.md)
+    "auto": ("Automático", "Escolhemos o modo que deixa o seu produto mais fiel e explicamos o porquê."),
+    "pov_unboxing": ("POV Unboxing", "Em primeira pessoa, só mãos e antebraços abrindo a embalagem e revelando o "
+                                     "produto."),
+    "pov_review": ("POV Review", "Em primeira pessoa, as mãos examinam o produto de perto e mostram os detalhes reais."),
+    "ugc_review": ("UGC Review", "Conversa direta com quem assiste: gancho forte, fala natural e o produto na mão da "
+                                 "câmera, sem rosto."),
+    "cinematico": ("Cinematográfico", "Luz de estúdio, câmera lenta e controlada, planos macro. Sem mãos."),
+    "demonstracao": ("Demonstração", "Mãos mostram, passo a passo, só as funções que você informou."),
 }
-POV = {"pov_unboxing", "pov_demonstracao"}
-# o estilo do roteiro de cada formato (os estilos antigos do estúdio continuam valendo para roteiros antigos)
-ESTILO_DO_FORMATO = {"pov_unboxing": "pov_unboxing", "pov_demonstracao": "pov_demo", "vitrine": "vitrine"}
-FORMATO_DO_ESTILO = {e: f for f, e in ESTILO_DO_FORMATO.items()}
+LEGADO_FORMATO = {"pov_demonstracao": "pov_review", "vitrine": "cinematico"}   # nomes de antes, aceitos e convertidos
+POV = {"pov_unboxing", "pov_review", "ugc_review"}   # as mãos de quem filma entram de propósito (primeira pessoa)
+SEM_MAOS_FORMATO = {"cinematico"}                    # nunca pede mãos
+MAOS_ENTRAM = POV | {"demonstracao"}                 # sem mão na foto, as mãos entram pela borda (nunca surgem do nada)
+PRECISA_NARRACAO = {"ugc_review"}                    # UGC sem fala não é UGC: recusado em vez de ignorado
+# o estilo do roteiro de cada modo (os estilos antigos do estúdio continuam valendo para roteiros antigos)
+ESTILO_DO_FORMATO = {"pov_unboxing": "pov_unboxing", "pov_review": "pov_review", "ugc_review": "ugc_review",
+                     "cinematico": "premium", "demonstracao": "demo"}
+FORMATO_DO_ESTILO = {**{e: f for f, e in ESTILO_DO_FORMATO.items()}, "pov_demo": "pov_review", "vitrine": "cinematico"}
+
+
+def chave_formato(k: str) -> str:
+    return LEGADO_FORMATO.get(k or "auto", k or "auto")
+
+
+# idioma do vídeo (roteiro, narração, legendas e texto do post): independente do idioma do aplicativo
+IDIOMAS = {  # chave: (nome, nome para o pedido do roteiro, código do reconhecimento de fala, chamada para o carrinho,
+             #         linha de IA do post, hashtags fixas)
+    "pt-BR": ("Português (Brasil)", "português do Brasil", "pt", "Confira no carrinho deste vídeo.",
+              "Vídeo criado com IA.", ("#tiktokshop", "#achadinhos")),
+    "en": ("English (US)", "inglês dos Estados Unidos", "en", "Check it out in this video's cart.",
+           "Video made with AI.", ("#tiktokshop", "#tiktokmademebuyit")),
+    "es": ("Español (Latinoamérica)", "espanhol da América Latina", "es", "Míralo en el carrito de este video.",
+           "Video creado con IA.", ("#tiktokshop", "#hallazgos")),
+}
+
+
+def idioma(v: dict) -> str:
+    return v.get("idioma") if v.get("idioma") in IDIOMAS else "pt-BR"
+
 
 AMBIENTES = {  # chave: (nome para o cliente, cenário em inglês para os modelos)
     "auto": ("Automático", ""),
@@ -342,18 +372,19 @@ def ambiente(produto: dict, pedido: str = "auto") -> dict:
 
 
 def formato_efetivo(pedido: str, produto: dict, risco: dict, embalagem: bool = False) -> dict:
-    """{chave, aviso}: "auto" vira um formato de verdade. POV Demonstração para o que se segura na mão; Unboxing só
-    quando há foto da embalagem; Vitrine quando o produto é delicado demais para mãos (risco alto com líquido,
-    transparência ou conectores) ou é vestido no corpo de alguém."""
-    if pedido in POV or pedido == "vitrine":
+    """{chave, aviso}: "auto" vira um modo de verdade, com o motivo em uma frase simples (sem nome de modelo).
+    Cinematográfico quando o produto é delicado demais para mãos (risco alto com líquido, transparência ou
+    conectores) ou é vestido no corpo; POV Unboxing quando há foto da embalagem; senão POV Review."""
+    pedido = chave_formato(pedido)
+    if pedido in FORMATOS and pedido != "auto":
         return {"chave": pedido, "aviso": ""}
     m = set(risco.get("motivos") or [])
     if produto.get("apresentacao") == "vestido" or (risco.get("nivel") == "alto" and m & {"liquido", "transparente",
                                                                                            "conectores"}):
-        return {"chave": "vitrine", "aviso": "Escolhemos Vitrine: este produto fica mais fiel sem mãos."}
+        return {"chave": "cinematico", "aviso": "Escolhemos Cinematográfico: este produto fica mais fiel sem mãos."}
     if embalagem:
-        return {"chave": "pov_unboxing", "aviso": ""}
-    return {"chave": "pov_demonstracao", "aviso": ""}
+        return {"chave": "pov_unboxing", "aviso": "Escolhemos POV Unboxing: você enviou a foto da embalagem."}
+    return {"chave": "pov_review", "aviso": "Escolhemos POV Review: mãos mostrando de perto os detalhes reais."}
 
 
 # mãos em primeira pessoa (POV): quem assiste é quem segura. Sempre as mesmas mãos em todas as cenas.
@@ -378,9 +409,9 @@ def acao_segura(apresentacao: str, formato: str = "") -> str:
     """A ação de reserva quando a ação pedida arriscaria o produto: em POV, mãos que seguram sem girar (entrando pela
     borda se a foto não tem mão); em Vitrine, só a câmera; nos estilos antigos, a regra de antes."""
     sem = apresentacao in SEM_MAOS
-    if formato in POV:
+    if formato in MAOS_ENTRAM:
         return POV_ACAO["vestido" if apresentacao == "vestido" else "outro"] if sem else SEGURA
-    if formato == "vitrine":
+    if formato in SEM_MAOS_FORMATO:
         return VITRINE["outro" if sem else "com_mao"]
     return SEGURA if not sem else SO_CAMERA["vestido" if apresentacao == "vestido" else "outro"]
 
@@ -391,11 +422,11 @@ def acao_para_apresentacao(movimento: str, apresentacao: str, formato: str = "")
     - POV: as mãos são o formato. Sem mão na foto, elas ENTRAM pela borda (nada de mão surgindo no meio do quadro);
     - Vitrine: nunca pede mãos."""
     mov = movimento or ""
-    if formato == "vitrine":
+    if formato in SEM_MAOS_FORMATO:
         return acao_segura(apresentacao, formato) if _MAOS.search(mov) else None
     if apresentacao not in SEM_MAOS or not _MAOS.search(mov):
         return None
-    if formato in POV:
+    if formato in MAOS_ENTRAM:
         return None if re.search(r"\benters?\b|\bfrom the (bottom|edge)", mov, re.I) else \
             POV_ENTRADA + mov[:1].lower() + mov[1:]
     return SO_CAMERA["vestido" if apresentacao == "vestido" else "outro"]
@@ -406,7 +437,7 @@ def limitacoes(formato: str, produto: dict, risco: dict, embalagem: bool, quadro
     cliente. Nunca é desculpa para trocar de formato em silêncio."""
     out = []
     ap = produto.get("apresentacao") or ""
-    if formato in POV:
+    if formato in MAOS_ENTRAM:
         if not quadro_pov and ap in SEM_MAOS:
             out.append("Na foto não há mãos: a IA cria as mãos entrando no quadro, o que pode sair menos natural.")
         if risco.get("nivel") == "alto":
@@ -416,8 +447,10 @@ def limitacoes(formato: str, produto: dict, risco: dict, embalagem: bool, quadro
             out.append("Não mostramos o líquido ou a textura saindo da embalagem (a foto não mostra).")
     if formato == "pov_unboxing" and not embalagem:
         out.append("Sem foto da embalagem: usamos uma caixa simples e lisa, sem marca, não a embalagem oficial.")
-    if formato == "vitrine" and ap == "na_mao":
+    if formato in SEM_MAOS_FORMATO and ap == "na_mao":
         out.append("A mão da foto fica parada; só a câmera se move.")
+    if formato == "demonstracao" and not (produto.get("caracteristicas") or []):
+        out.append("Sem funções informadas: mostramos o produto de perto, sem demonstrar funções.")
     return out
 
 
@@ -445,9 +478,11 @@ def ajustar_cenas(cenas: list, risco: dict, objetos_visiveis: str = "", apresent
         if not motivo and (troca := acao_para_apresentacao(mov, apresentacao, formato)):
             c.setdefault("movimento_original", mov)
             c["movimento"] = troca
-            descricao = (f"Ação da cena {i} sem mãos: no formato Vitrine só a câmera se move." if formato == "vitrine"
-                         else f"Ação da cena {i}: as mãos em primeira pessoa entram pela borda do quadro (na foto o "
-                              f"produto está {APRESENTACOES[apresentacao]})." if formato in POV
+            descricao = (f"Ação da cena {i} sem mãos: no modo Cinematográfico só a câmera se move."
+                         if formato in SEM_MAOS_FORMATO
+                         else f"Ação da cena {i}: as mãos {'em primeira pessoa ' if formato in POV else ''}"
+                              f"entram pela borda do quadro (na foto o "
+                              f"produto está {APRESENTACOES[apresentacao]})." if formato in MAOS_ENTRAM
                          else f"Ação da cena {i} sem mãos: na foto o produto está "
                               f"{APRESENTACOES[apresentacao]} e a IA teria de inventar mãos.")
             mudancas.append({"tipo": "acao_ajustada", "gravidade": "info", "cena": i, "descricao": descricao})
@@ -552,6 +587,18 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
     (r"textura|absorve|sensorial|cheiro|fragrancia|perfuma\b|nao deixa (a pele )?oleos", "grave",
      "textura, cheiro ou efeito não informado"),
     (r"link na bio|link da bio|chama no direct|whatsapp|no privado", "grave", "chamada fora do carrinho do TikTok Shop"),
+    # inglês e espanhol (vídeos em outro idioma): as mesmas classes de risco, cobertura menor (docs/POV.md)
+    (r"\b(discount|sale|coupon|free shipping|descuento|oferta|cupon|envio gratis)\b", "grave", "oferta ou desconto"),
+    (r"\b(limited time|last units|only today|selling out|ultimas unidades|solo hoy|tiempo limitado)\b", "grave",
+     "escassez ou urgência"),
+    (r"\b(i use|i've been using|i tested|my skin|my hair|changed my life|i bought|just arrived|my order|"
+     r"lo uso|lo probe|mi piel|mi cabello|me cambio la vida|lo compre|me llego|acaba de llegar)\b", "grave",
+     "experiência pessoal ou depoimento"),
+    (r"\b(clinically|dermatologist|proven|scientifically|clinicamente|dermatologo|comprobado|cientificamente)\b",
+     "grave", "alegação técnica ou clínica"),
+    (r"\b(best on the market|number one|#1|the best|el mejor|numero uno)\b", "grave", "superlativo sem prova"),
+    (r"\b(waterproof|durable|unbreakable|impermeable|duradero|irrompible)\b", "grave", "benefício não informado"),
+    (r"link in (my )?bio|dm me|link en (la|mi) bio|mandame (un )?md", "grave", "chamada fora do carrinho do TikTok Shop"),
     (r"\b(lento|lenta|travando|trava tudo|esquenta(ndo)?|sem bateria|pele seca|cabelo seco|dor nas costas)\b", "aviso",
      "problema que sugere uma solução não informada"),
     (r"facil de (usar|limpar|lavar|montar)|super pratic|cabe tudo|cabe muita coisa|super leve", "aviso",
@@ -709,20 +756,21 @@ _VAZIAS = set("a o as os um uma de da do das dos e em no na nos nas com para por
 CHAMADA = "Confira no carrinho deste vídeo."
 
 
-def corrigir_roteiro(roteiro: dict, problemas: list[dict]) -> list[str]:
+def corrigir_roteiro(roteiro: dict, problemas: list[dict], lingua: str = "pt-BR") -> list[str]:
     """Correções seguras e locais: chamada para o carrinho no lugar de "link na bio", texto na tela repetido apagado e
     frase com número ou alegação sem apoio removida quando a cena tem outra frase. Devolve o que mudou."""
     feitas = []
     cenas = roteiro.get("cenas") or []
-    fora = re.compile(r"link (na|da) bio|direct|whats\s?app|no privado|\bdm\b", re.I)
+    fora = re.compile(r"link (na|da|in|en (la|mi)) bio|direct|whats\s?app|no privado|\bdm\b|\bmd\b", re.I)
     for c in cenas:
         frases = _frases(c.get("narracao") or "")
-        novas = [CHAMADA if fora.search(norm(f)) else f for f in frases]
+        chamada = IDIOMAS.get(lingua, IDIOMAS["pt-BR"])[3]
+        novas = [chamada if fora.search(norm(f)) else f for f in frases]
         if novas != frases:
             c["narracao"] = " ".join(dict.fromkeys(novas))
             feitas.append("chamada trocada para o carrinho do vídeo")
         if fora.search(norm(c.get("texto_tela") or "")):
-            c["texto_tela"] = "No carrinho"
+            c["texto_tela"] = {"en": "In the cart", "es": "En el carrito"}.get(lingua, "No carrinho")
             feitas.append("chamada trocada para o carrinho do vídeo")
     vistos = set()
     for c in cenas:

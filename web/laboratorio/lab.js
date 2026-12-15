@@ -42,11 +42,56 @@ async function acao(fn, ok) {
   try { await fn(); if (ok) avisar(ok); await carregar(); } catch (e) { avisar(e.message); }
 }
 
+// abas: cada uma reúne as seções de antes (nenhuma função saiu); a aba fica no endereço (#aba)
+const ABAS = {
+  visao: () => [topo(), secProntidao(true)],
+  provedores: () => [secProvedores(), secProntidao(false)],
+  vozes: () => [secVozes()],
+  modelos: () => [secModelos()],
+  qualidade: () => [secQualidade()],
+  piloto: () => [secPiloto()],
+  financeiro: () => [secClientes()],
+  comercial: () => [secEstrategias(), secSimulador()],
+  publicacao: () => [secPublicacao()],
+};
+const aba = () => (ABAS[location.hash.slice(1)] ? location.hash.slice(1) : "visao");
+let P = null;
+
 async function carregar() {
   const y = window.scrollY;
-  D = await api("/api/lab/painel");
-  tela.replaceChildren(topo(), secProvedores(), secModelos(), secVozes(), secEstrategias(), secSimulador(), secClientes(), secPiloto());
+  [D, P] = await Promise.all([api("/api/lab/painel"), api("/api/lab/prontidao")]);
+  const a = aba();
+  document.querySelectorAll("[data-aba]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.aba === a)));
+  tela.replaceChildren(...ABAS[a]());
   window.scrollTo(0, y);
+}
+document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.aba; }));
+window.addEventListener("hashchange", () => { window.scrollTo(0, 0); carregar(); });
+
+// ── prontidão do fal: seis estados com evidência (sem inferência para testar) ─────────────────
+const NOMES_PRONTIDAO = { configurado: "Configurado", autenticado: "Autenticado", com_saldo: "Com saldo",
+  preparado: "Preparado tecnicamente", testado: "Testado na prática", aprovado: "Aprovado para produção comercial" };
+function secProntidao(resumo) {
+  return h("section", { id: "prontidao" }, h("h2", {}, "Prontidão do fal.ai", h("small", {}, `preços conferidos em ${P.conferido}; nada aqui gera vídeo, voz ou imagem`)),
+    h("div", { class: "kpis" }, P.itens.map((i) => h("div", {}, h("dt", {}, NOMES_PRONTIDAO[i.chave]),
+      h("dd", {}, h("span", { class: "etiqueta " + (i.ok ? "ok" : "erro") }, i.ok ? "sim" : "não")),
+      resumo ? "" : h("p", { class: "mini" }, i.evidencia), resumo || !i.pendente ? "" : h("p", { class: "mini" }, "Falta: " + i.pendente)))),
+    resumo ? "" : h("div", { class: "linha-botoes" },
+      h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/prontidao/conferir-chave", { method: "POST" }), "Chave conferida (consulta gratuita).") }, "Conferir chave (grátis)"),
+      h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/saldo/fal", { method: "POST" }), "Saldo lido.") }, "Ler saldo (grátis)")));
+}
+
+// ── prontidão de publicação no TikTok ──────────────────────────────────────────────────────────
+function secPublicacao() {
+  return h("section", { id: "publicacao" }, h("h2", {}, "Prontidão de publicação", h("small", {}, "publicação real desligada; a área do cliente só simula")),
+    h("ul", { class: "travas" }, P.publicacao.map((r) => h("li", { class: r.ok ? "ok" : "nao" }, (r.ok ? "✓ " : "✗ ") + r.requisito))),
+    h("p", { class: "mini" }, "Detalhes, limites e fontes oficiais em docs/TIKTOK_INTEGRACAO.md. Nenhuma conta real foi conectada e nada foi publicado."));
+}
+
+// ── avaliação de qualidade: os anúncios lado a lado (antes ficava dentro de Modelos) ─────────────
+function secQualidade() {
+  return h("section", { id: "qualidade" }, h("h2", {}, "Avaliação de qualidade", h("small", {}, "anúncios terminados lado a lado, com as medidas locais e a sua nota")),
+    D.anuncios.length ? h("div", { class: "lado" }, D.anuncios.map(cartaoAnuncio)) : h("p", { class: "suave" }, "Nenhum anúncio de cliente ainda."));
 }
 
 // ── topo: configuração e dinheiro (separados: receita simulada, gasto simulado, gasto real, saldo, pendências) ──
@@ -86,7 +131,7 @@ function pendRemotas(f) { return f.pendencias.filter((p) => p.provedor !== "auto
 // ── A. provedores ───────────────────────────────────────────────────────────────────────
 function secProvedores() {
   const CH = { validada: ["validada", "ok"], nao_testada: ["não testada", "demo"], recusada: ["recusada", "erro"], sem_chave: ["sem chave", ""] };
-  return h("section", { id: "provedores" }, h("h2", {}, "A. Provedores", h("small", {}, "uma conta paga principal (fal.ai); as outras são alternativas administrativas, sem troca automática")),
+  return h("section", { id: "provedores" }, h("h2", {}, "Provedores", h("small", {}, "uma conta paga principal (fal.ai); as outras são alternativas administrativas, sem troca automática")),
     tabela(["Provedor", "Papel", "Uso", "Chave", "Saldo (último lido)", ""], D.provedores.map((p) => h("tr", {},
       h("td", {}, h("strong", {}, p.nome), p.obrigatorio ? h("div", { class: "mini" }, "obrigatório para produção") : ""),
       h("td", {}, p.papel), h("td", {}, p.uso),
@@ -98,7 +143,7 @@ function secProvedores() {
 // ── B. modelos de vídeo e comparação lado a lado ───────────────────────────────────────────
 function secModelos() {
   const etapas = (e) => h("div", { class: "etapas" }, D.etapas.map((k, i) => h("span", { class: e[k].ok ? "ok" : "", title: `${D.rotulos[k]}: ${e[k].motivo}` }, String(i + 1))));
-  return h("section", { id: "modelos" }, h("h2", {}, "B. Modelos de vídeo", h("small", {}, "8 etapas: " + D.etapas.map((k, i) => `${i + 1} ${D.rotulos[k].toLowerCase()}`).join(" · "))),
+  return h("section", { id: "modelos" }, h("h2", {}, "Modelos de vídeo", h("small", {}, "8 etapas: " + D.etapas.map((k, i) => `${i + 1} ${D.rotulos[k].toLowerCase()}`).join(" · "))),
     tabela(["Modelo", "Resolução nativa", "Preço publicado", "US$/s (clipe 5 s)", "Clipe 10 s", "Durações", "Etapas", "Planos", ""],
       D.modelos.map((m) => h("tr", {},
         h("td", {}, h("strong", {}, m.nome), h("div", { class: "mini" }, m.endpoint), m.faixa_economica ? h("span", { class: "etiqueta ok" }, "faixa econômica") : "",
@@ -113,9 +158,7 @@ function secModelos() {
           title: m.estado.testado.ok ? "" : "Só depois de um teste real (piloto)",
           onclick: () => acao(() => api(`/api/lab/modelos/${m.id}/aprovar`, { method: "POST", body: { aprovado: !m.estado.aprovado.ok } }), "Salvo.") },
           m.estado.aprovado.ok ? "Retirar aprovação" : "Aprovar"))))),
-    h("p", { class: "mini" }, "Marca d'água: o fal não anuncia nestes endpoints (conferir no piloto). Latência: não medida (sem geração real). Fonte: tabela pública de cada modelo no fal."),
-    h("h3", { style: "margin-top:20px" }, "Anúncios terminados lado a lado"),
-    D.anuncios.length ? h("div", { class: "lado" }, D.anuncios.map(cartaoAnuncio)) : h("p", { class: "suave" }, "Nenhum anúncio de cliente ainda."));
+    h("p", { class: "mini" }, "Marca d'água: o fal não anuncia nestes endpoints (conferir no piloto). Latência: não medida (sem geração real). Fonte: tabela pública de cada modelo no fal."));
 }
 function cartaoAnuncio(a) {
   const prod = a.producao || {};
@@ -142,7 +185,7 @@ function cartaoAnuncio(a) {
 
 // ── C. vozes ────────────────────────────────────────────────────────────────────────────
 function secVozes() {
-  return h("section", { id: "vozes" }, h("h2", {}, "C. Vozes", h("small", {}, `frase das prévias: “${D.frase}”`)),
+  return h("section", { id: "vozes" }, h("h2", {}, "Biblioteca de vozes", h("small", {}, `frase das prévias: “${D.frase}”`)),
     tabela(["Voz", "No provedor", "Estado", "Prévia", "Notas (0–5)", "Ações"], D.vozes.map((v) => {
       const notas = ["pronuncia", "naturalidade", "emocao"].map((k) => h("input", { type: "number", min: "0", max: "5", value: v.notas[k] ?? "", "data-k": k }));
       return h("tr", {},
@@ -176,7 +219,7 @@ async function gerarPrevia(v) {
 
 // ── D. estratégias (planos e a produção que cada um usaria agora) ─────────────────────────
 function secEstrategias() {
-  return h("section", { id: "estrategias" }, h("h2", {}, "D. Estratégias de produção", h("small", {}, "1 clipe por cena de IA; só as cenas necessárias para o mínimo gerado; sem troca automática para modelo mais caro")),
+  return h("section", { id: "estrategias" }, h("h2", {}, "Estratégias de produção por plano", h("small", {}, "1 clipe por cena de IA; só as cenas necessárias para o mínimo gerado; sem troca automática para modelo mais caro")),
     h("div", { class: "planos" }, D.planos.map((p) => {
       const campos = { preco_centavos: p.preco_centavos, videos_mes: p.videos_mes, duracao_s: p.duracao_s, min_generativo_s: p.min_generativo_s,
         orcamento_video_usd: p.orcamento_video_usd };
@@ -214,7 +257,7 @@ function secSimulador() {
   });
   const usarPlano = (p) => { const s = p.simulacao && p.simulacao.entrada; if (s) { ULTIMA_SIM = p.simulacao; carregar(); } };
   const r = ULTIMA_SIM;
-  return h("section", { id: "simulador" }, h("h2", {}, "E. Simulador de planos", h("small", {}, "margem de contribuição estimada; hipóteses até o piloto real")),
+  return h("section", { id: "simulador" }, h("h2", {}, "Simulador de planos", h("small", {}, "margem de contribuição estimada; hipóteses até o piloto real")),
     h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, D.planos.map((p) => h("button", { class: "botao pequeno", onclick: () => usarPlano(p) }, "Carregar " + p.nome))),
     h("div", { class: "cartao", style: "margin-bottom:10px" }, h("h3", {}, "Medido no piloto (razão real)"),
       D.medicoes_piloto.length ? tabela(["Modelo", "Entregues / falhas", "Cenas cobradas / de IA", "Gasto em vídeo", ""], D.medicoes_piloto.map((m) => h("tr", {},
@@ -251,7 +294,7 @@ function secSimulador() {
 function secClientes() {
   const f = D.financeiro;
   const nome = h("input", { type: "text", placeholder: "Nome do cliente simulado", "aria-label": "Nome do cliente simulado" });
-  return h("section", { id: "clientes" }, h("h2", {}, "F. Clientes simulados", h("small", {}, "pagamentos simulados; franquia, reservas e gastos no razão")),
+  return h("section", { id: "clientes" }, h("h2", {}, "Clientes, pedidos e razão", h("small", {}, "pagamentos simulados; franquia, reservas e gastos no razão")),
     h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, nome,
       h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/clientes", { method: "POST", body: { nome: nome.value || "Cliente simulado" } }), "Cliente criado.") }, "Criar cliente")),
     tabela(["Cliente", "Plano", "Vídeos", "Pago (simulado)", "Reservado", "Gasto simulado", "Gasto real", ""], f.clientes.map((c) => {

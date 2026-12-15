@@ -823,7 +823,8 @@ def alinhar_palavras(roteiro: list[str], ditas: list[tuple[str, float]]) -> tupl
     return [round(float(t), 3) for t in inicio], len(conhecidos) / max(1, len(a))
 
 
-def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float = 0.85) -> Optional[dict]:
+def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float = 0.85,
+                        idioma: str = "pt") -> Optional[dict]:
     """Início de cada palavra do texto na narração. None sem o Faster-Whisper; {"ok": False} quando o reconhecimento
     não bate com o texto (a legenda então usa o método de sempre)."""
     if os.environ.get("VISAO_LEGENDAS") == "0" or getattr(sys, "frozen", False) \
@@ -833,7 +834,8 @@ def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float
     with PESADO:
         try:
             r = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), "--fala", str(audio), ffmpeg,
-                                WHISPER, str(MODELOS / "whisper")], input=texto.encode("utf-8"), capture_output=True,
+                                WHISPER, str(MODELOS / "whisper"), idioma if idioma in ("pt", "en", "es") else "pt"],
+                               input=texto.encode("utf-8"), capture_output=True,
                                timeout=900)
         except (OSError, subprocess.TimeoutExpired):
             return None
@@ -849,7 +851,7 @@ def tempos_das_palavras(audio, texto: str, ffmpeg: str = "ffmpeg", minimo: float
     return {"ok": fracao >= minimo, "inicios": inicios, "reconhecidas": round(fracao, 2), "modelo": f"whisper-{WHISPER}"}
 
 
-def _trabalhador_fala(audio: str, ffmpeg: str, modelo: str, pasta: str) -> None:
+def _trabalhador_fala(audio: str, ffmpeg: str, modelo: str, pasta: str, idioma: str = "pt") -> None:
     import json
     from faster_whisper import WhisperModel
     pcm = subprocess.run([ffmpeg, "-v", "error", "-i", audio, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
@@ -859,11 +861,11 @@ def _trabalhador_fala(audio: str, ffmpeg: str, modelo: str, pasta: str) -> None:
                      cpu_threads=max(1, min(4, (os.cpu_count() or 2) // 2)))
     roteiro = " ".join(sys.stdin.buffer.read().decode("utf-8").split())   # roteiro como contexto, numa linha só
     # (com quebras de linha o decodificador ficou ~4x mais lento nos testes)
-    segs, _ = m.transcribe(som, language="pt", word_timestamps=True, beam_size=5, vad_filter=False,
+    segs, _ = m.transcribe(som, language=idioma, word_timestamps=True, beam_size=5, vad_filter=False,
                            initial_prompt=roteiro or None)
     print(json.dumps([[w.word.strip(), round(w.start, 3)] for s in segs for w in (s.words or [])], ensure_ascii=False))
 
 
-if __name__ == "__main__" and len(sys.argv) == 6 and sys.argv[1] == "--fala":
+if __name__ == "__main__" and len(sys.argv) in (6, 7) and sys.argv[1] == "--fala":
     sys.stdout.reconfigure(encoding="utf-8")
     _trabalhador_fala(*sys.argv[2:])
