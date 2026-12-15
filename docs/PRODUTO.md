@@ -49,7 +49,7 @@ Planos experimentais (`planos.py`, editáveis no laboratório):
 |---|---|---|---|---|---|---|---|
 | Essencial | R$ 59,90 | 60 | 15 s | 10 s | Boa (480p nativo) | LongCat 480p, Mischief 480p | US$ 0,25 |
 | Pro | R$ 99,90 | 60 | 20 s | 15 s | Aprimorada (720p) | LongCat 720p, Mischief 720p | US$ 0,45 |
-| Premium | R$ 149,90 | 60 | 25 s | 20 s | Superior (720p, voz v4) | LongCat 720p, Wan 2.2 Turbo, Mischief 720p | US$ 0,80 |
+| Premium | R$ 149,90 | 60 | 25 s | 20 s | Superior (720p, voz v4) | LongCat 720p, Mischief 720p | US$ 0,80 |
 
 **Produção simulada** (ligada no laboratório): o mesmo caminho, com vídeo e voz locais de `simulacao.py`. O clipe leva a faixa "SIMULAÇÃO" e a narração são bipes. No razão entra o preço de tabela do modelo que seria usado, marcado como simulado. Nunca aparece como desempenho de provedor.
 
@@ -63,7 +63,7 @@ Fonte: página pública de cada modelo no fal (`publicEndpointBilling`) e a API 
 | Mischief 1 480p | `tbc/mischief-1/image-to-video` | US$ 0,005/s | 0,005 | 3 ou 5 s | 480p | cena de 4 s paga 5 s |
 | LongCat Distilled 720p | `.../720p` | US$ 0,01/s a 30 qps | 0,010 | livre | 720p | |
 | Mischief 1 720p | `tbc/mischief-1/image-to-video` | US$ 0,01/s | 0,010 | 3 ou 5 s | 720p | modelo novo |
-| Wan 2.2 A14B Turbo | `fal-ai/wan/v2.2-a14b/image-to-video/turbo` | US$ 0,10 por vídeo (720p) | 0,020 | fixa (5 s suposto) | 720p | duração não exposta no esquema |
+| Wan 2.2 A14B Turbo | `fal-ai/wan/v2.2-a14b/image-to-video/turbo` | US$ 0,10 por vídeo (720p) | 0,020 | fixa | 720p | **fora dos planos**: o esquema não expõe duração nem quadros (o app não monta o pedido); aposentadoria anunciada para 2027-01-04 |
 | Hailuo 02 Fast | `fal-ai/minimax/hailuo-02-fast/image-to-video` | US$ 0,017/s (o fal diz "estimado") | 0,017 | 6 ou 10 s | 512p | |
 | LTX 2.3 22B Distilled | `fal-ai/ltx-2.3-22b/distilled/image-to-video` | US$ 0,001205 por megapixel | ≈0,027 | livre | 720p | gera áudio por padrão (o app desliga) |
 | Wan 2.6 Flash | `wan/v2.6/image-to-video/flash` | US$ 0,05/s | 0,05 | 5, 10, 15 s | 720p | |

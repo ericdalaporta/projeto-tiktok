@@ -136,15 +136,66 @@ class Orcamento(Base):
     def test_autorizar_gasto_respeita_o_reservado_e_as_pendencias(self):
         self.pagar()
         p = self.reservar(orcamento=100_000)
-        financeiro.autorizar_gasto(p["id"], 60_000)
-        financeiro.abrir_pendencia(p["id"], "fal", "m", "req-1", 60_000)
+        aut = financeiro.autorizar_gasto(p["id"], 60_000)
+        financeiro.abrir_pendencia(p["id"], "fal", "m", "req-1", 60_000, autorizacao=aut)   # troca reserva → pendência
+        self.assertEqual([x["id_provedor"] for x in financeiro.painel()["pendencias"]], ["req-1"])
         with self.assertRaises(financeiro.Recusa):            # 60k pendente + 60k novo > 100k
             financeiro.autorizar_gasto(p["id"], 60_000)
         financeiro.registrar_gasto(p["id"], self.c, "cena", "fal", "m", 55_000, "informado", False, id_provedor="req-1")
         self.assertEqual(financeiro.painel()["pendencias"], [])  # o gasto fecha a pendência do mesmo pedido no provedor
-        financeiro.autorizar_gasto(p["id"], 45_000)
+        aut = financeiro.autorizar_gasto(p["id"], 45_000)
         with self.assertRaises(financeiro.Recusa):
             financeiro.autorizar_gasto(p["id"], 45_001)
+        financeiro.liberar_autorizacao(aut)
+        financeiro.autorizar_gasto(p["id"], 45_000)
+
+    def test_autorizacoes_simultaneas_nao_passam_pela_mesma_folga(self):
+        """Cenas em paralelo do mesmo pedido: antes, cada uma só CONFERIA a folga e todas passavam juntas."""
+        self.pagar()
+        p = self.reservar(orcamento=100_000)
+        ok, recusas, porta = [], [], threading.Barrier(8)
+
+        def cena():
+            porta.wait()
+            try:
+                ok.append(financeiro.autorizar_gasto(p["id"], 30_000))
+            except financeiro.Recusa:
+                recusas.append(1)
+        th = [threading.Thread(target=cena) for _ in range(8)]
+        for t in th:
+            t.start()
+        for t in th:
+            t.join()
+        self.assertEqual((len(ok), len(recusas)), (3, 5))   # 3 × 30k cabem em 100k; a 4ª não
+        self.assertEqual(len(set(ok)), 3)
+
+    def test_gasto_registrado_fecha_a_reserva_e_conta_no_lugar_dela(self):
+        self.pagar()
+        p = self.reservar(orcamento=100_000)
+        aut = financeiro.autorizar_gasto(p["id"], 90_000)
+        financeiro.registrar_gasto(p["id"], self.c, "narracao", "elevenlabs", "v", 20_000, "tabela", False,
+                                   autorizacao=aut)
+        self.assertEqual(financeiro.painel()["pendencias"], [])
+        financeiro.autorizar_gasto(p["id"], 80_000)          # 20k gasto + 80k = 100k: cabe exatamente
+
+    def test_chamada_interrompida_mantem_a_reserva(self):
+        """Sem registro nem liberação (processo caiu no meio): a reserva continua contando. Falha fechada."""
+        self.pagar()
+        p = self.reservar(orcamento=100_000)
+        financeiro.autorizar_gasto(p["id"], 70_000)
+        with self.assertRaises(financeiro.Recusa):
+            financeiro.autorizar_gasto(p["id"], 40_000)
+        pend = financeiro.painel()["pendencias"]
+        self.assertEqual((pend[0]["provedor"], pend[0]["estimado_micro"]), (financeiro.AUTORIZACAO, 70_000))
+
+    def test_liberar_reserva_vazia_ou_repetida_nao_falha(self):
+        self.pagar()
+        p = self.reservar(orcamento=100_000)
+        aut = financeiro.autorizar_gasto(p["id"], 10_000)
+        financeiro.liberar_autorizacao("")
+        financeiro.liberar_autorizacao(aut)
+        financeiro.liberar_autorizacao(aut)
+        self.assertEqual(financeiro.painel()["pendencias"], [])
 
     def test_gasto_depois_de_terminado_nao_e_autorizado(self):
         self.pagar()

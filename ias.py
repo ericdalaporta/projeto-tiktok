@@ -298,6 +298,7 @@ def esquema_de(openapi: dict) -> dict:
 # ── montagem do pedido pelo esquema ────────────────────────────────────────────────────────
 CAMPOS_IMAGEM = ("image_url", "start_image_url", "first_frame_url", "first_frame_image_url", "input_image_url")
 CAMPOS_AUDIO = ("generate_audio", "audio", "with_audio", "enable_audio")
+CAMPOS_REESCRITA = ("enable_prompt_expansion", "prompt_optimizer", "prompt_expansion", "expand_prompt")
 
 
 def _numero(valor) -> Optional[float]:
@@ -328,11 +329,14 @@ def duracoes(esq: dict) -> list[tuple[float, object]]:
 
 
 def segundos_de_clipe(esq: dict, quer: float) -> tuple[float, object]:
-    """A menor duração aceita que cobre a cena (ou a maior que existe)."""
+    """A menor duração aceita que cobre a cena (ou a maior que existe). A folga de 0,25 s (a montagem desacelera um
+    pouco) vale só para durações fixas (3, 5, 6 s...): em quadros (LongCat) dá para pedir a cena exata, e pedir menos
+    deixaria o clipe mais curto que a cena que a estimativa de custo conta."""
     opcoes = duracoes(esq)
     if not opcoes:
         raise Incompativel("o modelo não informa a duração do vídeo")
-    return next((o for o in opcoes if o[0] >= quer - 0.25), opcoes[-1])
+    folga = 0.25 if "duration" in esq["campos"] else 0.0
+    return next((o for o in opcoes if o[0] >= quer - folga - 1e-9), opcoes[-1])
 
 
 def _escolher_enum(valores: list, preferidos: list[str]) -> Optional[object]:
@@ -405,6 +409,9 @@ def pedido_video(esq: dict, prompt: str, imagem: str, segundos: float, negativo:
     for k in CAMPOS_AUDIO:
         if "boolean" in (c.get(k) or {}).get("tipos", []):
             entrada[k] = False                  # a narração é nossa; áudio do modelo custa mais
+    for k in CAMPOS_REESCRITA:
+        if "boolean" in (c.get(k) or {}).get("tipos", []):
+            entrada[k] = False                  # o pedido já é a direção final: o provedor não reescreve (nem inventa)
     if negativo and "negative_prompt" in c:
         entrada["negative_prompt"] = negativo
     return _completar(esq, entrada), cobrado

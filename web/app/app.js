@@ -586,7 +586,7 @@ function confirmarCusto(p) {
   });
 }
 
-const ESTADO_CENA = { "na fila": "na fila", gerando: "gerando com IA", salvando: "salvando o clipe", revisando: "revisando a qualidade (grátis)", pronta: "pronta", falhou: "falhou" };
+const ESTADO_CENA = { "na fila": "na fila", gerando: "gerando com IA", salvando: "salvando o clipe", revisando: "revisando a qualidade (grátis)", pronta: "pronta", falhou: "falhou", "com defeito": "com defeito (preto, parado ou incompleto: refaça a cena)" };
 
 function telaProgresso() {
   const v = S.video, j = v.job || {};
@@ -648,7 +648,7 @@ function telaResultado() {
           h("button", { class: "botao", onclick: () => baixar(`/api/v/videos/${v.id}/legendas.srt`, nome.replace(".mp4", ".srt")) }, "Legendas (.srt)"))),
       h("div", { class: "dados" },
         h("div", { class: "cartao" }, h("h3", {}, "Texto para a publicação"),
-          h("textarea", { rows: 5, readonly: true }, post),
+          h("textarea", { rows: 5, readonly: true, "aria-label": "Legenda do post" }, post),
           h("div", { class: "linha-botoes", style: "margin-top:10px" },
             h("button", { class: "botao pequeno", onclick: () => navigator.clipboard.writeText(post).then(() => avisar("Texto copiado.")) }, "Copiar texto"),
             h("a", { class: "botao pequeno", href: "/criar", "data-link": true, onclick: () => { S.video = null; } }, "Criar outro vídeo"))),

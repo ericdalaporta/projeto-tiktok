@@ -71,9 +71,10 @@ VIDEO: dict[str, dict] = {
         "unidade": "vídeo (720p, duração fixa)", "resolucao": "720p", "max_s": 5.0,
         "parametros": {"resolution": "720p", "aspect_ratio": "9:16"},
         "vertical": "sim (aspect_ratio 9:16)", "referencia": "imagem inicial e, opcional, imagem final",
-        "notas": "Preço por vídeo (US$ 0,05 em 480p, 0,075 em 580p, 0,10 em 720p). O esquema não expõe a duração: "
-                 "os 5 s são uma suposição a confirmar no piloto.",
-        "limites": "Duração real por vídeo não confirmada; cobrança por vídeo inteiro mesmo se a cena usar menos."},
+        "notas": "Preço por vídeo (US$ 0,05 em 480p, 0,075 em 580p, 0,10 em 720p). O esquema não expõe duração "
+                 "nem quadros: o app não consegue montar o pedido (fora dos planos). O fal marca aposentadoria em "
+                 "2027-01-04.",
+        "limites": "Incompatível com o app (sem duração no esquema); aposentadoria anunciada."},
     "fal-ai/minimax/hailuo-02-fast/image-to-video": {
         "nome": "Hailuo 02 Fast (512p)", "criador": "MiniMax",
         "cobranca": {"tipo": "segundo", "preco": "0.017", "duracoes": [6, 10]},

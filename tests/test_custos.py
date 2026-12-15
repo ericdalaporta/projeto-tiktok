@@ -31,16 +31,17 @@ class Video(unittest.TestCase):
     def test_longcat_em_quadros(self):
         entrada, cobrado = ias.pedido_video(LONGCAT, "hand grabs the bottle", "https://x/p.png", 3.0)
         self.assertEqual(entrada["image_url"], "https://x/p.png")
-        # 15 qps; aceita até 0,25 s a menos (a montagem desacelera o clipe ou corta para a foto do produto)
-        self.assertEqual(entrada["num_frames"], 42)
+        # 15 qps; em quadros a cena é pedida exata (a folga de 0,25 s é só para durações fixas): movimento em
+        # velocidade real e o mesmo número de segundos que a estimativa de custo conta
+        self.assertEqual(entrada["num_frames"], 45)
         self.assertNotIn("duration", entrada)
-        self.assertAlmostEqual(cobrado, 2.8)
+        self.assertAlmostEqual(cobrado, 3.0)
 
     def test_custo_cena_longcat(self):
         o = opcao("fal-ai/longcat-video/distilled/image-to-video/480p", esquema=LONGCAT)
         segundos, usd = ias.custo_cena(o, 3.0)
-        self.assertAlmostEqual(segundos, 2.8)
-        self.assertAlmostEqual(usd, 0.014)
+        self.assertAlmostEqual(segundos, 3.0)
+        self.assertAlmostEqual(usd, 0.015)
 
     def test_duracao_fixa_runware(self):
         o = opcao("minimax:h3@lite", duracoes=[float(s) for s in ias.DURACOES_FIXAS["runware"]])

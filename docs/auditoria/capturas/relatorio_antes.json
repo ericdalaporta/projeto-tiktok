@@ -1,0 +1,603 @@
+{
+ "telas": {
+  "1920x1080": {
+   "criar": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<input type=\"number\" min=\"0\" step=\"0.5\" value=\"0.000000\" style=\"width: 110px;\">",
+     "<input type=\"text\" placeholder=\"observação\" value=\"\" style=\"\">",
+     "<input type=\"text\" placeholder=\"Nome do cliente simulado\" style=\"\">",
+     "<select><option value=\"essencial\">Essencial</option><option value=\"pro\">Pro</option><optio",
+     "<select><option value=\"julia\">julia</option><option value=\"sara\">sara</option><option valu",
+     "<input type=\"text\" placeholder=\"digite 3.22\" style=\"\">"
+    ]
+   },
+   "editor": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<textarea rows=\"5\" readonly=\"\" style=\"\">Garrafa térmica azul de 500 ml.\n\nVídeo criado com "
+    ]
+   },
+   "criar-com-foto": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "1366x768": {
+   "criar": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<input type=\"number\" min=\"0\" step=\"0.5\" value=\"0.000000\" style=\"width: 110px;\">",
+     "<input type=\"text\" placeholder=\"observação\" value=\"\" style=\"\">",
+     "<input type=\"text\" placeholder=\"Nome do cliente simulado\" style=\"\">",
+     "<select><option value=\"essencial\">Essencial</option><option value=\"pro\">Pro</option><optio",
+     "<select><option value=\"julia\">julia</option><option value=\"sara\">sara</option><option valu",
+     "<input type=\"text\" placeholder=\"digite 3.22\" style=\"\">"
+    ]
+   },
+   "editor": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<textarea rows=\"5\" readonly=\"\" style=\"\">Garrafa térmica azul de 500 ml.\n\nVídeo criado com "
+    ]
+   },
+   "criar-com-foto": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "390x844": {
+   "criar": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=",
+     "68×36 <button class=\"botao pequeno\">Copiar</button>",
+     "68×36 <button class=\"botao pequeno\">Copiar</button>",
+     "67×36 <button class=\"botao perigo pequeno\">Excluir</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 413,
+    "largura_tela": 413,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "143×30 <a class=\"marca\" href=\"/laboratorio\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=\"3",
+     "122×36 <a class=\"botao pequeno\" href=\"/\" target=\"_blank\" rel=\"noopener\">Área do cliente</a>",
+     "123×36 <a class=\"botao pequeno\" href=\"/laboratorio/estudio\">Estúdio técnico</a>",
+     "64×36 <button class=\"botao pequeno\">Salvar</button>",
+     "132×36 <button class=\"botao pequeno\">Ler saldo (grátis)</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "332×36 <button class=\"botao pequeno\">Salvar avaliação</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "184×36 <button class=\"botao pequeno\">Gerar prévia (cota grátis)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "184×36 <button class=\"botao pequeno\">Gerar prévia (cota grátis)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "312×36 <button class=\"botao pequeno\">Salvar</button>",
+     "312×36 <button class=\"botao pequeno\">Salvar</button>",
+     "312×36 <button class=\"botao pequeno\">Salvar</button>",
+     "141×36 <button class=\"botao pequeno\">Carregar Essencial</button>",
+     "106×36 <button class=\"botao pequeno\">Carregar Pro</button>",
+     "142×36 <button class=\"botao pequeno\">Carregar Premium</button>",
+     "312×37 <select><option value=\"fal-ai/longcat-video/distilled/image-to-video/480p\" selected=\"\">Lon",
+     "312×37 <select><option value=\"elevenlabs/tts/eleven-v4-turbo\" selected=\"\">elevenlabs/tts/eleven-v",
+     "312×36 <button class=\"botao principal pequeno\">Simular</button>",
+     "102×36 <button class=\"botao pequeno\">Criar cliente</button>",
+     "133×36 <button class=\"botao pequeno\">Pagar (simulado)</button>",
+     "104×36 <button class=\"botao pequeno\">Entrar como</button>",
+     "74×36 <button class=\"botao principal pequeno\" disabled=\"\">Travado</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<input type=\"number\" min=\"0\" step=\"0.5\" value=\"0.000000\" style=\"width: 110px;\">",
+     "<input type=\"text\" placeholder=\"observação\" value=\"\" style=\"\">",
+     "<input type=\"text\" placeholder=\"Nome do cliente simulado\" style=\"\">",
+     "<select><option value=\"essencial\">Essencial</option><option value=\"pro\">Pro</option><optio",
+     "<select><option value=\"julia\">julia</option><option value=\"sara\">sara</option><option valu",
+     "<input type=\"text\" placeholder=\"digite 3.22\" style=\"\">"
+    ]
+   },
+   "editor": {
+    "largura_documento": 400,
+    "largura_tela": 400,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/laboratorio/estudio/criar\" data-link=\"\"><img src=\"/app/icone.svg\" ",
+     "104×36 <button class=\"botao pequeno\">Copiar texto</button>",
+     "134×36 <a class=\"botao pequeno\" href=\"/laboratorio/estudio/criar\" data-link=\"\">Criar outro vídeo<",
+     "338×39 <select name=\"legenda\"><option value=\"padrao\" selected=\"\">Padrão (aprovada)</option><optio",
+     "338×39 <select name=\"animacao\"><option value=\"auto\" selected=\"\">Automática (escolhe a mais segura",
+     "282×36 <button class=\"botao pequeno\">Refazer esta cena (mostra o custo antes)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>",
+     "282×36 <button class=\"botao pequeno\">Refazer esta cena (mostra o custo antes)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<textarea rows=\"5\" readonly=\"\" style=\"\">Garrafa térmica azul de 500 ml.\n\nVídeo criado com "
+    ]
+   },
+   "criar-com-foto": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=",
+     "121×36 <button class=\"botao pequeno\">Trocar imagem</button>",
+     "215×36 <button class=\"botao pequeno\">Recortar o produto (opcional)</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "360x800": {
+   "criar": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=",
+     "68×36 <button class=\"botao pequeno\">Copiar</button>",
+     "68×36 <button class=\"botao pequeno\">Copiar</button>",
+     "67×36 <button class=\"botao perigo pequeno\">Excluir</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 413,
+    "largura_tela": 413,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 370,
+    "largura_tela": 370,
+    "toque_pequeno": [
+     "143×30 <a class=\"marca\" href=\"/laboratorio\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=\"3",
+     "122×36 <a class=\"botao pequeno\" href=\"/\" target=\"_blank\" rel=\"noopener\">Área do cliente</a>",
+     "123×36 <a class=\"botao pequeno\" href=\"/laboratorio/estudio\">Estúdio técnico</a>",
+     "64×36 <button class=\"botao pequeno\">Salvar</button>",
+     "132×36 <button class=\"botao pequeno\">Ler saldo (grátis)</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\" title=\"Só depois de um teste real (piloto)\">Apro",
+     "302×36 <button class=\"botao pequeno\">Salvar avaliação</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "73×36 <button class=\"botao pequeno\">Ocultar</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "148×36 <button class=\"botao pequeno\">Gerar prévia (paga)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "184×36 <button class=\"botao pequeno\">Gerar prévia (cota grátis)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "103×36 <button class=\"botao pequeno\" style=\"margin-top:4px\">Salvar notas</button>",
+     "141×36 <button class=\"botao pequeno\" disabled=\"\">Mostrar ao cliente</button>",
+     "77×36 <button class=\"botao pequeno\" disabled=\"\">Aprovar</button>",
+     "184×36 <button class=\"botao pequeno\">Gerar prévia (cota grátis)</button>",
+     "162×36 <button class=\"botao pequeno\">Prévia de teste (local)</button>",
+     "282×36 <button class=\"botao pequeno\">Salvar</button>",
+     "282×36 <button class=\"botao pequeno\">Salvar</button>",
+     "282×36 <button class=\"botao pequeno\">Salvar</button>",
+     "141×36 <button class=\"botao pequeno\">Carregar Essencial</button>",
+     "106×36 <button class=\"botao pequeno\">Carregar Pro</button>",
+     "142×36 <button class=\"botao pequeno\">Carregar Premium</button>",
+     "282×37 <select><option value=\"fal-ai/longcat-video/distilled/image-to-video/480p\" selected=\"\">Lon",
+     "282×37 <select><option value=\"elevenlabs/tts/eleven-v4-turbo\" selected=\"\">elevenlabs/tts/eleven-v",
+     "282×36 <button class=\"botao principal pequeno\">Simular</button>",
+     "102×36 <button class=\"botao pequeno\">Criar cliente</button>",
+     "133×36 <button class=\"botao pequeno\">Pagar (simulado)</button>",
+     "104×36 <button class=\"botao pequeno\">Entrar como</button>",
+     "74×36 <button class=\"botao principal pequeno\" disabled=\"\">Travado</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<input type=\"number\" min=\"0\" step=\"0.5\" value=\"0.000000\" style=\"width: 110px;\">",
+     "<input type=\"text\" placeholder=\"observação\" value=\"\" style=\"\">",
+     "<input type=\"text\" placeholder=\"Nome do cliente simulado\" style=\"\">",
+     "<select><option value=\"essencial\">Essencial</option><option value=\"pro\">Pro</option><optio",
+     "<select><option value=\"julia\">julia</option><option value=\"sara\">sara</option><option valu",
+     "<input type=\"text\" placeholder=\"digite 3.22\" style=\"\">"
+    ]
+   },
+   "editor": {
+    "largura_documento": 401,
+    "largura_tela": 401,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/laboratorio/estudio/criar\" data-link=\"\"><img src=\"/app/icone.svg\" ",
+     "104×36 <button class=\"botao pequeno\">Copiar texto</button>",
+     "134×36 <a class=\"botao pequeno\" href=\"/laboratorio/estudio/criar\" data-link=\"\">Criar outro vídeo<",
+     "338×39 <select name=\"legenda\"><option value=\"padrao\" selected=\"\">Padrão (aprovada)</option><optio",
+     "338×39 <select name=\"animacao\"><option value=\"auto\" selected=\"\">Automática (escolhe a mais segura",
+     "282×36 <button class=\"botao pequeno\">Refazer esta cena (mostra o custo antes)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>",
+     "282×36 <button class=\"botao pequeno\">Refazer esta cena (mostra o custo antes)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>",
+     "220×36 <button class=\"botao pequeno\">Trocar por arquivo (sem custo)</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": [
+     "<textarea rows=\"5\" readonly=\"\" style=\"\">Garrafa térmica azul de 500 ml.\n\nVídeo criado com "
+    ]
+   },
+   "criar-com-foto": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height=",
+     "121×36 <button class=\"botao pequeno\">Trocar imagem</button>",
+     "215×36 <button class=\"botao pequeno\">Recortar o produto (opcional)</button>"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [
+     "207×30 <a class=\"marca\" href=\"/\" data-link=\"\"><img src=\"/app/icone.svg\" alt=\"\" width=\"30\" height="
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  }
+ },
+ "versao": "fb6d32c (antes)"
+}

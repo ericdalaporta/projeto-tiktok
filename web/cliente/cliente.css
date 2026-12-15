@@ -174,10 +174,19 @@ details.editar .dentro { padding: 0 16px 16px; display: grid; gap: 14px; }
 .dados dd { margin: 0; }
 
 @media (max-width: 760px) {
-  .topo { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+  .topo { flex-wrap: wrap; padding: 8px 14px; gap: 6px; }
+  /* o menu vira uma linha de quatro abas embaixo da marca (antes empilhava e ocupava um terço da tela) */
+  .menu { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .menu a { min-height: 44px; display: grid; place-items: center; padding: 4px 2px; font-size: 13px;
+            line-height: 1.15; text-align: center; }
   .quem { display: none; }
   main { padding: 22px 14px 80px; }
   .produto, .resumo, .pronto { grid-template-columns: 1fr; }
   .duas { grid-template-columns: 1fr; }
   .resumo img { max-width: 160px; }
+}
+/* toque no celular: alvo de pelo menos 44 px (botões pequenos e a marca no topo) */
+@media (pointer: coarse), (max-width: 760px) {
+  .botao.pequeno { min-height: 44px; }
+  .marca { min-height: 44px; }
 }

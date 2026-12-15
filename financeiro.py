@@ -339,9 +339,16 @@ def gasto_do_pedido(pid: str) -> int:
     return int(_ler("SELECT COALESCE(SUM(usd_micro), 0) AS s FROM gastos WHERE pedido = ?", (pid,))[0]["s"])
 
 
-def autorizar_gasto(pid: str, usd_micro_previsto: int, agora: Optional[float] = None) -> None:
-    """Antes de cada chamada paga: o pedido precisa estar em produção e o gasto previsto caber no orçamento reservado
-    (e, se for real, no teto mensal). Falha fechada: na dúvida, não gasta."""
+AUTORIZACAO = "autorizacao"           # "provedor" das reservas de chamada (pendências internas, sem id remoto)
+
+
+def autorizar_gasto(pid: str, usd_micro_previsto: int, agora: Optional[float] = None) -> str:
+    """Antes de cada chamada paga: o pedido precisa estar em produção e o gasto previsto caber no orçamento reservado.
+    A autorização RESERVA o valor na mesma transação (uma pendência interna): chamadas simultâneas do mesmo pedido
+    (cenas em paralelo) não passam todas pela mesma folga. Devolve o identificador da reserva, que sai quando o gasto
+    é registrado (`registrar_gasto`), quando o provedor aceita o pedido (`abrir_pendencia`, que passa a valer no
+    lugar dela) ou quando a chamada termina sem envio (`liberar_autorizacao`). Se o processo cair no meio, a reserva
+    fica aberta e continua contando: falha fechada até alguém conferir o consumo."""
     with transacao() as con:
         p = con.execute("SELECT * FROM pedidos WHERE id = ?", (pid,)).fetchone()
         if not p or p["estado"] != "reservado":
@@ -354,11 +361,29 @@ def autorizar_gasto(pid: str, usd_micro_previsto: int, agora: Optional[float] = 
             raise Recusa(503, "Não conseguimos terminar este vídeo dentro do orçamento agora. Nada além do previsto foi "
                          "gasto; tente mais tarde.", f"orçamento do pedido esgotado ({micro_em_usd(gasto + pendente)} "
                          f"de {micro_em_usd(p['orcamento_micro'])})")
+        token = f"aut-{uuid.uuid4().hex}"
+        con.execute("INSERT INTO pendencias (pedido, provedor, modelo, id_provedor, estimado_micro, estado, criado) "
+                    "VALUES (?, ?, '', ?, ?, 'aberta', ?)", (pid, AUTORIZACAO, token, int(usd_micro_previsto),
+                                                              _agora(agora)))
+        return token
+
+
+def _fechar_autorizacao(con: sqlite3.Connection, token: str, agora: Optional[float]) -> None:
+    if token:
+        con.execute("UPDATE pendencias SET estado = 'sem_custo', resolvido = ? WHERE provedor = ? AND id_provedor = ? "
+                    "AND estado = 'aberta'", (_agora(agora), AUTORIZACAO, token))
+
+
+def liberar_autorizacao(token: str, agora: Optional[float] = None) -> None:
+    """A chamada terminou sem envio ao provedor (recusa, erro antes do envio) ou já foi contada: a reserva sai."""
+    if token:
+        with transacao() as con:
+            _fechar_autorizacao(con, token, agora)
 
 
 def registrar_gasto(pid: Optional[str], cid: Optional[str], etapa: str, provedor: str, modelo: str, usd_micro_: int,
                     origem: str, simulado: bool, id_provedor: str = "", obs: str = "",
-                    agora: Optional[float] = None) -> None:
+                    agora: Optional[float] = None, autorizacao: str = "") -> None:
     """Gasto que já aconteceu (ou simulado): sempre registrado, mesmo acima do orçamento (marcado). `origem`:
     informado (o provedor disse quanto cobrou), tabela (preço publicado × unidades) ou simulado."""
     if origem not in ("informado", "tabela", "simulado"):
@@ -377,17 +402,20 @@ def registrar_gasto(pid: Optional[str], cid: Optional[str], etapa: str, provedor
         if id_provedor:
             con.execute("UPDATE pendencias SET estado = 'resolvida', resolvido = ? WHERE provedor = ? AND "
                         "id_provedor = ? AND estado = 'aberta'", (_agora(agora), provedor, id_provedor))
+        _fechar_autorizacao(con, autorizacao, agora)       # o gasto passa a contar no lugar da reserva
 
 
 def abrir_pendencia(pid: Optional[str], provedor: str, modelo: str, id_provedor: str, estimado_micro: int,
-                    agora: Optional[float] = None) -> None:
-    """O provedor aceitou o pedido (pode cobrar), mas o resultado ainda não chegou."""
+                    agora: Optional[float] = None, autorizacao: str = "") -> None:
+    """O provedor aceitou o pedido (pode cobrar), mas o resultado ainda não chegou. Substitui a reserva da
+    autorização na mesma transação (nunca as duas contam ao mesmo tempo, nunca nenhuma)."""
     if not id_provedor:
         return
     with transacao() as con:
         con.execute("INSERT OR IGNORE INTO pendencias (pedido, provedor, modelo, id_provedor, estimado_micro, estado, "
                     "criado) VALUES (?, ?, ?, ?, ?, 'aberta', ?)",
                     (pid, provedor, modelo, id_provedor[:120], int(estimado_micro), _agora(agora)))
+        _fechar_autorizacao(con, autorizacao, agora)
 
 
 def encerrar_pendencia(provedor: str, id_provedor: str, estado: str = "sem_custo",

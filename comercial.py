@@ -63,6 +63,7 @@ AVISO_IA = ("Este anúncio foi criado com inteligência artificial. Ao publicar 
 LINHA_IA = "Vídeo criado com IA."
 INDISPONIVEL = ("Não conseguimos criar vídeos com a qualidade do seu plano agora. Nada foi descontado; tente de "
                 "novo mais tarde.")
+REFAZER_DEFEITO = 1             # cenas refeitas por defeito fatal em cada pedido (reservadas no orçamento do pedido)
 FALHOU = ("Não conseguimos terminar este vídeo agora. Ele foi guardado e não foi descontado do seu plano. "
           "Tente de novo em alguns minutos.")
 
@@ -192,10 +193,11 @@ async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[boo
     clipe_max = float(registro.VIDEO[mid]["max_s"])
     escolha = {"modo": "comercial", "plano": {"ia_max": planos.cenas(p), "clipe": clipe_max, "quadros": 0},
                "texto": texto, "voz": voz, "video": video, "quadro": None, "avisos": [], "falta": []}
-    out.update(ok=True, escolha=escolha, orcamento_micro=custo["total_micro"], custo=custo,
+    out.update(ok=True, escolha=escolha, orcamento_micro=planos.orcamento_do_pedido(p, custo, REFAZER_DEFEITO),
+               custo=custo,
                config={"plano": p["id"], "modelo_video": mid, "voz_id": voz_id, "voz_modelo": voz["id"],
                        "texto_modelo": texto["id"], "simulado": sim, "min_generativo_s": p["min_generativo_s"],
-                       "orcamento_usd": str(custo["total_usd"])})
+                       "orcamento_usd": financeiro.micro_em_usd(planos.orcamento_do_pedido(p, custo, REFAZER_DEFEITO))})
     return out
 
 
@@ -263,10 +265,16 @@ async def produzir(vid: str, pedido_id: str, cookies: dict,
             raise financeiro.Recusa(503, FALHOU, f"a narração ficou curta: {previsto} s de cenas para "
                                     f"{p['min_generativo_s']} s gerados")
         criador.salvar(v)
-        faltam = [(i, c) for i, c in enumerate(v["roteiro"]["cenas"]) if criador.precisa_clipe(c) and not
-                  (c.get("clipe") and not c["clipe"].get("arquivo") and
-                   c["clipe"].get("sig") == criador.assinatura_cena(v, c, escolha))]
-        if faltam:
+        refeitas = 0
+        for rodada in range(1 + REFAZER_DEFEITO):  # cena com defeito fatal: refeita, no total, até REFAZER_DEFEITO
+            faltam = [(i, c) for i, c in enumerate(v["roteiro"]["cenas"])
+                      if criador.precisa_clipe(c) and not criador.clipe_utilizavel(v, c, escolha)]
+            if not faltam:
+                break
+            if rodada:
+                refeitas += len(faltam)
+                if refeitas > REFAZER_DEFEITO:     # refazer só parte não salvaria o vídeo: para antes de gastar
+                    break
             _etapa(v, "cenas")
             v["job"]["cenas"] = {c["id"]: "na fila" for _, c in faltam}
             criador.salvar(v)
@@ -283,6 +291,11 @@ async def produzir(vid: str, pedido_id: str, cookies: dict,
             erros_ = [e for e in await asyncio.gather(*(uma(i, c) for i, c in faltam)) if e]
             if erros_:
                 raise ProviderError(erros_[0], 502)
+        com_defeito = [f"cena {i + 1}: {', '.join(c['clipe']['defeitos'])}"
+                       for i, c in enumerate(v["roteiro"]["cenas"])
+                       if criador.precisa_clipe(c) and (c.get("clipe") or {}).get("defeitos")]
+        if com_defeito:                            # nunca entrega clipe preto, parado ou quebrado
+            raise financeiro.Recusa(503, FALHOU, "defeito fatal depois de refazer: " + "; ".join(com_defeito))
         _etapa(v, "legendas")
         await criador.tempos_da_narracao(v)
         criador.salvar(v)
@@ -321,6 +334,9 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
     modelo. Assim a comparação é justa (mesma foto, mesmo roteiro, mesmas instruções, mesma voz) e a narração é paga
     uma vez. Se a preparação comum falhar, os outros pedidos são encerrados sem gasto."""
     base: dict = {}
+    tarefa = asyncio.current_task()
+    for item in itens:                     # na fila conta como "em produção": recuperar() não pode dá-lo por falho
+        criador._running[item["video"]] = tarefa
 
     def guardar(v: dict) -> None:
         base.update(copy.deepcopy({k: v.get(k) for k in PREPARO_PILOTO}))
@@ -333,6 +349,7 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
                 criador._job(v, rodando=False, erro=FALHOU, erro_interno="preparação comum do piloto falhou",
                              mensagem="")
                 criador._dono.pop(item["video"], None)
+                criador._running.pop(item["video"], None)
                 continue
             if n:
                 v = criador.carregar(item["video"])
@@ -342,6 +359,9 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
             await produzir(item["video"], item["pedido"], cookies, preparo=None if n else guardar)
     finally:
         criador._running.pop("piloto", None)
+        for item in itens:
+            if criador._running.get(item["video"]) is tarefa:
+                criador._running.pop(item["video"], None)
 
 
 def _legenda_do_post(v: dict) -> None:

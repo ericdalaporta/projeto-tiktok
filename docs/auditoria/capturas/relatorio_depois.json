@@ -1,0 +1,317 @@
+{
+ "telas": {
+  "1920x1080": {
+   "criar": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "editor": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-com-foto": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 1920,
+    "largura_tela": 1920,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "1366x768": {
+   "criar": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "editor": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-com-foto": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 1366,
+    "largura_tela": 1366,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "390x844": {
+   "criar": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 413,
+    "largura_tela": 413,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [
+     "312×37 <select><option value=\"fal-ai/longcat-video/distilled/image-to-video/480p\" selected=\"\">Lon",
+     "312×37 <select><option value=\"elevenlabs/tts/eleven-v4-turbo\" selected=\"\">elevenlabs/tts/eleven-v"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "editor": {
+    "largura_documento": 400,
+    "largura_tela": 400,
+    "toque_pequeno": [
+     "338×39 <select name=\"legenda\"><option value=\"padrao\" selected=\"\">Padrão (aprovada)</option><optio",
+     "338×39 <select name=\"animacao\"><option value=\"auto\" selected=\"\">Automática (escolhe a mais segura"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-com-foto": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 390,
+    "largura_tela": 390,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  },
+  "360x800": {
+   "criar": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meu-plano": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "meus-videos": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "anuncio-pronto": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "minha-conta": {
+    "largura_documento": 413,
+    "largura_tela": 413,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "laboratorio": {
+    "largura_documento": 370,
+    "largura_tela": 370,
+    "toque_pequeno": [
+     "282×37 <select><option value=\"fal-ai/longcat-video/distilled/image-to-video/480p\" selected=\"\">Lon",
+     "282×37 <select><option value=\"elevenlabs/tts/eleven-v4-turbo\" selected=\"\">elevenlabs/tts/eleven-v"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "editor": {
+    "largura_documento": 401,
+    "largura_tela": 401,
+    "toque_pequeno": [
+     "338×39 <select name=\"legenda\"><option value=\"padrao\" selected=\"\">Padrão (aprovada)</option><optio",
+     "338×39 <select name=\"animacao\"><option value=\"auto\" selected=\"\">Automática (escolhe a mais segura"
+    ],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-com-foto": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "criar-voz": {
+    "largura_documento": 360,
+    "largura_tela": 360,
+    "toque_pequeno": [],
+    "sem_nome": [],
+    "imagem_sem_alt": [],
+    "campo_sem_rotulo": []
+   },
+   "_erros_js": []
+  }
+ },
+ "versao": "esta auditoria (depois)"
+}

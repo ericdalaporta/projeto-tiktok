@@ -218,3 +218,8 @@ dialog td .etiqueta { display: inline-block; margin-top: 4px; white-space: norma
 .anteriores video { width: 150px; aspect-ratio: 9 / 16; border-radius: 10px; background: #111; }
 select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid #d9d4ee; background: #fff; }
 input[type=range] { width: 100%; }
+/* toque no celular: alvo de pelo menos 44 px (botões pequenos e a marca no topo) */
+@media (pointer: coarse), (max-width: 760px) {
+  .botao.pequeno { min-height: 44px; }
+  .marca { min-height: 44px; }
+}

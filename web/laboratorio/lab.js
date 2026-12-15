@@ -52,7 +52,7 @@ async function carregar() {
 // ── topo: configuração e dinheiro (separados: receita simulada, gasto simulado, gasto real, saldo, pendências) ──
 function topo() {
   const f = D.financeiro, c = D.config;
-  const teto = h("input", { type: "number", min: "0", step: "0.5", value: c.teto_mensal_usd, style: "width:110px" });
+  const teto = h("input", { type: "number", min: "0", step: "0.5", value: c.teto_mensal_usd, style: "width:110px", "aria-label": "Teto mensal de gasto real em US$" });
   return h("section", {}, h("h1", {}, "Laboratório de produção"),
     h("p", { class: "sub" }, `Preços conferidos em ${D.conferido}. Valores simulados nunca aparecem como desempenho real.`),
     h("dl", { class: "kpis" },
@@ -61,7 +61,7 @@ function topo() {
       kpi("Gasto real", usdM(f.gasto_real_micro)),
       kpi("Comprometido real no mês", usdM(f.comprometido_real_micro)),
       kpi("Teto mensal de gasto real", usdM(f.teto_mensal_micro, 2)),
-      kpi("Pendências abertas", String(f.pendencias.length)),
+      kpi("Pendências no provedor", String(pendRemotas(f).length)),
       kpi("Saldo fal (último lido)", (D.provedores.find((p) => p.id === "fal") || {}).saldo ? `US$ ${D.provedores.find((p) => p.id === "fal").saldo.valor}` : "não lido")),
     h("div", { class: "cartao linha-botoes" },
       h("label", { class: "chave-liga" }, h("input", { type: "checkbox", id: "simulada", checked: c.producao_simulada,
@@ -72,9 +72,16 @@ function topo() {
         "Vozes de desenvolvimento (Gemini, cota gratuita)"),
       h("span", { class: "chave-liga" }, "Teto mensal de gasto real (US$)", teto,
         h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/config", { method: "POST", body: { teto_mensal_usd: teto.value } }), "Teto salvo.") }, "Salvar"))),
-    f.pendencias.length ? h("div", { class: "msg atencao" }, h("strong", {}, "Transações sem resultado no provedor: "),
-      f.pendencias.map((p) => `${p.provedor} ${p.modelo} ${p.id_provedor} (estimado ${usdM(p.estimado_micro)}, desde ${quando(p.criado)})`).join("; ")) : "");
+    pendRemotas(f).length ? h("div", { class: "msg atencao" }, h("strong", {}, "Transações sem resultado no provedor: "),
+      pendRemotas(f).map((p) => `${p.provedor} ${p.modelo} ${p.id_provedor} (estimado ${usdM(p.estimado_micro)}, desde ${quando(p.criado)})`).join("; ")) : "",
+    pendReservas(f).length ? h("div", { class: "msg atencao" }, h("strong", {}, "Chamadas autorizadas ainda sem registro de gasto: "),
+      pendReservas(f).map((p) => `pedido ${String(p.pedido || "").slice(0, 8)} (reservado ${usdM(p.estimado_micro)}, desde ${quando(p.criado)})`).join("; "),
+      " — normal durante uma produção. Se o pedido já terminou, a chamada foi interrompida antes do registro: confira o consumo no painel do provedor.") : "");
 }
+
+// reservas internas (financeiro.AUTORIZACAO) não são transações no provedor: aparecem à parte, com o que significam
+function pendReservas(f) { return f.pendencias.filter((p) => p.provedor === "autorizacao"); }
+function pendRemotas(f) { return f.pendencias.filter((p) => p.provedor !== "autorizacao"); }
 
 // ── A. provedores ───────────────────────────────────────────────────────────────────────
 function secProvedores() {
@@ -114,7 +121,7 @@ function cartaoAnuncio(a) {
   const prod = a.producao || {};
   const CRIT = ["realismo", "fidelidade", "movimento", "nitidez", "apelo", "preferencia"];
   const campos = CRIT.map((k) => h("input", { type: "number", min: "0", max: "5", value: (a.avaliacao || {})[k] ?? "", "data-k": k }));
-  const obs = h("input", { type: "text", placeholder: "observação", value: (a.avaliacao || {}).obs || "" });
+  const obs = h("input", { type: "text", placeholder: "observação", "aria-label": "Observação da avaliação", value: (a.avaliacao || {}).obs || "" });
   return h("div", { class: "cartao" },
     a.video ? h("video", { src: a.video, poster: a.capa || null, controls: true, preload: "none" }) : h("div", { class: "msg" }, "Sem vídeo"),
     h("strong", {}, a.nome || a.id.slice(0, 8)),
@@ -243,12 +250,12 @@ function secSimulador() {
 // ── F. clientes simulados, pedidos e o razão ──────────────────────────────────────────────
 function secClientes() {
   const f = D.financeiro;
-  const nome = h("input", { type: "text", placeholder: "Nome do cliente simulado" });
+  const nome = h("input", { type: "text", placeholder: "Nome do cliente simulado", "aria-label": "Nome do cliente simulado" });
   return h("section", { id: "clientes" }, h("h2", {}, "F. Clientes simulados", h("small", {}, "pagamentos simulados; franquia, reservas e gastos no razão")),
     h("div", { class: "linha-botoes", style: "margin-bottom:10px" }, nome,
       h("button", { class: "botao pequeno", onclick: () => acao(() => api("/api/lab/clientes", { method: "POST", body: { nome: nome.value || "Cliente simulado" } }), "Cliente criado.") }, "Criar cliente")),
     tabela(["Cliente", "Plano", "Vídeos", "Pago (simulado)", "Reservado", "Gasto simulado", "Gasto real", ""], f.clientes.map((c) => {
-      const sel = h("select", {}, D.planos.map((p) => h("option", { value: p.id }, p.nome)));
+      const sel = h("select", { "aria-label": "Plano" }, D.planos.map((p) => h("option", { value: p.id }, p.nome)));
       return h("tr", {}, h("td", {}, h("strong", {}, c.nome), h("div", { class: "mini" }, c.id), c.simulado ? h("span", { class: "etiqueta demo" }, "simulado") : h("span", { class: "etiqueta vivo" }, "laboratório")),
         h("td", {}, c.plano || "—", c.periodo_fim ? h("div", { class: "mini" }, "até " + quando(c.periodo_fim)) : ""),
         h("td", { class: "n" }, `${c.videos_usados} usados · ${c.videos_em_producao} em produção · ${c.videos_restantes} restantes de ${c.videos_total}`),
@@ -276,8 +283,8 @@ function secPiloto() {
     const r = await fetch("/api/c/envio", { method: "POST", body: fd }); const d = await r.json().catch(() => ({}));
     if (r.ok) { foto = d.url; avisar("Foto enviada."); } else avisar((d.error && d.error.message) || "Falhou.");
   } });
-  const conf = h("input", { type: "text", placeholder: `digite ${e.teto_brl}` });
-  const voz = h("select", {}, p.vozes.map((v) => h("option", { value: v }, v)));
+  const conf = h("input", { type: "text", placeholder: `digite ${e.teto_brl}`, "aria-label": "Confirmação do teto do piloto em reais" });
+  const voz = h("select", { "aria-label": "Voz do piloto" }, p.vozes.map((v) => h("option", { value: v }, v)));
   return h("section", { id: "piloto" }, h("h2", {}, "Piloto pago (preparado e travado)", h("small", {}, `estimativa ${usd(e.total_usd)} + folga = ${usd(e.teto_usd)} ≈ R$ ${e.teto_brl}`)),
     h("div", { class: "colunas" },
       h("div", { class: "cartao" }, h("h3", {}, "Custo previsto"), tabela(["Item", "Modelo", "US$"], e.itens.map((i) => h("tr", {}, h("td", {}, i.tipo, h("div", { class: "mini" }, i.detalhe)),

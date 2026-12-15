@@ -89,3 +89,46 @@ Dois pilotos não rodam ao mesmo tempo. Se a preparação comum falhar, os outro
 11. No simulador, usar **"Simular com o medido"**. O custo real por tentativa e a refação observada saem do razão e substituem a tabela de preços.
 12. Aprovar só o que passou. Só então rever planos e preços (nada de preço final com base em estimativa).
 13. Depois do piloto: `PILOTO_AUTORIZADO` de volta a vazio e teto mensal a 0 até a próxima decisão.
+
+## Como avaliar (rubrica humana)
+
+Assista a cada anúncio **no celular, em tela cheia, com som**, duas vezes. Dê as notas antes de comparar com os outros modelos.
+- Notas de 1 a 5. **1:** inaceitável. **3:** publicaria com ressalva. **5:** parece gravado por um criador de verdade.
+- Registre no laboratório (seção de anúncios) e anote o porquê de cada nota abaixo de 3.
+
+| Critério | O que olhar | Eliminatório |
+|---|---|---|
+| Fidelidade do produto | formato, cor, quantidade, logotipo e texto iguais à foto do começo ao fim | **sim**: produto trocado, derretido ou com texto reescrito = 1 |
+| Mãos e física | dedos, pegada, nada surgindo ou sumindo | **sim**: mão deformada visível = 1 |
+| Movimento | natural, sem "imagem parada" e sem tremedeira | não |
+| Gancho (primeiros 2 s) | daria vontade de parar de rolar? | não |
+| Narração | pronúncia de valores, unidades e marcas; naturalidade; ritmo | **sim**: valor ou nome errado = 1 |
+| Legenda | legível, dentro da área segura, no tempo da fala | não |
+| Verdade | nada que o produto não tem (medida, material, resultado, oferta) | **sim**: alegação inventada = 1 |
+| Venderia? | você publicaria isto na sua loja hoje? | — |
+
+## Critérios de aceite
+
+**Um modelo é aprovado para um plano quando:**
+- nenhum critério eliminatório recebeu 1;
+- a média de fidelidade, mãos e narração é **≥ 3,5**;
+- "Venderia?" é **≥ 3**;
+- o custo real medido (razão, com refação) cabe no teto do plano;
+- o portão de defeito fatal não barrou mais que **1 em cada 4 cenas**.
+
+**Decisões:**
+- Se nenhum modelo de 480p passar: o Essencial não pode ser vendido como está. Teste o LongCat 720p no lugar e refaça a conta no simulador.
+- Se só passar com refação frequente: use "Simular com o medido". Se a margem ficar negativa, o preço ou a franquia mudam antes de qualquer cliente.
+- Voz: aprovar só as vozes com pronúncia ≥ 4. Os números são ditos por extenso pelo app (`fala.py`), mas a pronúncia real só se confirma ouvindo.
+- Registre também a **duração final** de cada anúncio. A montagem aceita até duração + 2,5 s antes de acelerar a voz; um anúncio "de 15 s" pode sair com ~17 s.
+
+## Mudanças da auditoria pré-piloto que afetam o piloto
+
+- **Reserva por pedido.**
+  - Cada pedido reserva o pior caso das cenas e da voz **mais uma cena refeita**, até o teto do plano de teste (US$ 0,40).
+  - Uma cena preta, parada, sem imagem, incompleta ou ilegível é refeita uma vez. Se continuar, o pedido falha sem entregar.
+  - A estimativa acima já contava uma cena refeita por anúncio.
+  - Os três pedidos reservados somam ≈US$ 0,47, abaixo do teto mensal sugerido de US$ 1,20.
+- O LongCat agora pede a duração exata da cena em quadros (antes, até 0,25 s a menos).
+- O pedido aos modelos vai todo em inglês quando a análise traz a descrição em inglês. Nenhum modelo reescreve o pedido.
+- Detalhes em `docs/AUDITORIA_PRE_PILOTO.md`.

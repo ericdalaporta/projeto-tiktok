@@ -38,14 +38,21 @@ PADRAO: dict[str, dict] = {
     "premium": {
         "id": "premium", "nome": "Premium", "preco_centavos": 14990, "videos_mes": 60, "duracao_s": 25,
         "min_generativo_s": 20, "qualidade": "Superior", "resolucao_alvo": "720p",
-        "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p",
-                          "fal-ai/wan/v2.2-a14b/image-to-video/turbo", "tbc/mischief-1/image-to-video"],
+        "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"],
         "voz_modelo": "elevenlabs/tts/eleven-v4", "orcamento_video_usd": "0.80",
         "descricao": "Anúncios de 25 segundos, 20 segundos de vídeo de IA em 720p e voz mais expressiva."},
 }
 INCLUI = ["Narração natural em português", "Biblioteca de vozes com prévia", "Legendas automáticas",
-          "Vídeo vertical Full HD (1080×1920)", "Legenda do post e hashtags prontas"]
+          "Legenda do post e hashtags prontas"]
 CENAS_POR_DURACAO = {15: 3, 20: 4, 25: 5, 30: 5, 45: 7}
+# altura nativa de cada resolução: o plano promete uma resolução de IA e só entra modelo que a gera de verdade
+# (o arquivo final é sempre 1080×1920; abaixo de 1080p as cenas de IA são AMPLIADAS, nunca "Full HD nativo")
+ALTURA = {"480p": 480, "512p": 512, "580p": 580, "720p": 720, "1080p": 1080}
+
+
+def resolucao_ok(modelo: str, alvo: str) -> bool:
+    """O modelo gera nativamente pelo menos a resolução prometida pelo plano."""
+    return ALTURA.get(registro.VIDEO[modelo]["resolucao"], 0) >= ALTURA[alvo]
 
 
 def _validar(p: dict) -> dict:
@@ -61,6 +68,11 @@ def _validar(p: dict) -> dict:
         raise ValueError("duração do anúncio inválida para o mínimo gerado")
     if not p["video_modelos"] or any(m not in registro.VIDEO for m in p["video_modelos"]):
         raise ValueError("modelo de vídeo desconhecido")
+    if p.get("resolucao_alvo") not in ALTURA:
+        raise ValueError("resolução-alvo inválida")
+    abaixo = [m for m in p["video_modelos"] if not resolucao_ok(m, p["resolucao_alvo"])]
+    if abaixo:                     # um plano de 720p não pode ter um modelo de 480p na lista (nem como reserva)
+        raise ValueError(f"modelo abaixo da resolução do plano ({p['resolucao_alvo']}): {', '.join(abaixo)}")
     if p["voz_modelo"] not in registro.VOZ:
         raise ValueError("modelo de voz desconhecido")
     p["orcamento_video_usd"] = str(D(str(p["orcamento_video_usd"])))
@@ -106,7 +118,16 @@ def para_cliente(p: dict) -> dict:
     """O que o cliente vê de um plano: nada de modelo, provedor, custo interno nem teto de produção."""
     return {"id": p["id"], "nome": p["nome"], "preco": financeiro.centavos_em_brl(p["preco_centavos"]),
             "videos_mes": p["videos_mes"], "duracao_s": p["duracao_s"], "min_generativo_s": p["min_generativo_s"],
-            "qualidade": p["qualidade"], "descricao": p["descricao"], "inclui": INCLUI, "experimental": True}
+            "qualidade": p["qualidade"], "descricao": p["descricao"], "inclui": [*INCLUI, arquivo_final(p)],
+            "experimental": True}
+
+
+def arquivo_final(p: dict) -> str:
+    """O que o arquivo é, sem exagero: sempre 1080×1920; cenas de IA na resolução do plano, ampliadas se menores."""
+    alvo = p["resolucao_alvo"]
+    if ALTURA[alvo] >= 1080:
+        return "Vídeo vertical 1080×1920, cenas de IA em Full HD"
+    return f"Vídeo vertical 1080×1920 (cenas de IA criadas em {alvo} e ampliadas)"
 
 
 # ── produção: quantas cenas, quanto de IA, qual modelo ────────────────────────────────────
@@ -125,21 +146,33 @@ def custo_previsto(p: dict, modelo_video: str, modelo_voz: Optional[str] = None,
     inteira (é o pior caso antes de saber as pausas da narração), mais a voz e o texto."""
     n = cenas(p)
     por_cena = p["duracao_s"] / n + 0.6                  # cenas reais variam; folga para a maior
-    video = registro.custo_clipe(modelo_video, por_cena)["usd"] * n
+    uma_cena = registro.custo_clipe(modelo_video, por_cena)["usd"]
+    video = uma_cena * n
     if registro.cobertura(modelo_video, por_cena - 1.2) * n < p["min_generativo_s"]:
         video = D("Infinity")                            # o modelo não consegue cobrir o mínimo gerado do plano
     voz = registro.custo_voz(modelo_voz or p["voz_modelo"], caracteres_previstos(p))
     total = video + voz + D(str(texto_usd))
     micro = financeiro.usd_micro(total, para_cima=True) if total.is_finite() else 10 ** 15
     return {"video_usd": video, "voz_usd": voz, "texto_usd": D(str(texto_usd)), "total_usd": total,
-            "total_micro": micro}
+            "total_micro": micro, "uma_cena_usd": uma_cena}
+
+
+def orcamento_do_pedido(p: dict, custo: dict, refazer: int) -> int:
+    """O que um pedido reserva: o pior caso das cenas e da voz MAIS `refazer` cena(s) (refeitas por defeito fatal),
+    nunca acima do teto por vídeo do plano. Sem folga sob o teto, a cena refeita é recusada (falha fechada)."""
+    extra = financeiro.usd_micro(custo["uma_cena_usd"] * refazer, para_cima=True) if custo["uma_cena_usd"].is_finite() else 0
+    return min(p["orcamento_video_micro"], custo["total_micro"] + extra)
 
 
 def escolher_modelo(p: dict, aprovados: set, prontos: Optional[set] = None) -> tuple[Optional[str], str]:
-    """(modelo, motivo): o primeiro da lista do plano que está aprovado (e pronto, se informado) e cujo teto de custo
-    cabe no orçamento por vídeo. Nunca troca por um modelo fora da lista nem mais caro que o teto."""
+    """(modelo, motivo): o primeiro da lista do plano que gera a resolução prometida, está aprovado (e pronto, se
+    informado) e cujo teto de custo cabe no orçamento por vídeo. Nunca troca por um modelo fora da lista, mais caro
+    que o teto ou de resolução menor: sem nenhum que sirva, o pedido é recusado (nada de rebaixar em silêncio)."""
     motivos = []
     for mid in p["video_modelos"]:
+        if not resolucao_ok(mid, p["resolucao_alvo"]):      # nunca entrega abaixo do prometido, nem como reserva
+            motivos.append(f"{registro.VIDEO[mid]['nome']}: abaixo da resolução do plano ({p['resolucao_alvo']})")
+            continue
         if mid not in aprovados:
             motivos.append(f"{registro.VIDEO[mid]['nome']}: não aprovado")
             continue

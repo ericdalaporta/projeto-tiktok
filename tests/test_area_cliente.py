@@ -222,6 +222,73 @@ class Fluxo(Base):
         self.conferir_sem_vazamento()
 
 
+class DefeitoFatal(Base):
+    """Clipe preto, parado, sem imagem, incompleto ou ilegível nunca é entregue: a cena é refeita UMA vez (gasto
+    autorizado como qualquer outro) e, se o defeito continuar, o pedido falha e o vídeo volta para a franquia."""
+
+    def _rodar(self, modo: str) -> tuple[dict, list, list]:
+        """modo: "uma_vez" (a 1ª cena conferida vem com defeito só da 1ª vez), "sempre_a_mesma" (essa cena vem com
+        defeito toda vez) ou "todas" (toda cena vem com defeito)."""
+        self.preparar()
+        original_video, original_def = simulacao.video, criador.defeitos_do_clipe
+        enviados, conferidos, alvo = [], [], []
+
+        async def video(o, imagem, segundos):
+            enviados.append(segundos)
+            return await original_video(o, imagem, segundos)
+
+        async def defeitos(path, dur, pedido_s):
+            conferidos.append(pedido_s)
+            if not alvo:
+                alvo.append(pedido_s)                       # a cena é reconhecida pela duração pedida
+            ruim = (modo == "todas" or (modo == "sempre_a_mesma" and pedido_s == alvo[0])
+                    or (modo == "uma_vez" and len(conferidos) == 1))   # decidido antes do await (cenas em paralelo)
+            real = await original_def(path, dur, pedido_s)
+            self.assertEqual(real, [], "o clipe simulado não pode parecer defeituoso")   # sem falso positivo
+            return ["clipe preto"] if ruim else []
+        with patch.object(simulacao, "video", video), patch.object(criador, "defeitos_do_clipe", defeitos):
+            a = self.cliente("POST", "/api/c/anuncios", json={"chave": f"clique-def-{modo}", "foto": self.foto(),
+                                                               "voz": "julia", "confirmado": True}).json()
+            return self.esperar(a["id"]), enviados, conferidos
+
+    @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_cena_com_defeito_e_refeita_uma_vez_e_o_video_sai(self):
+        fim, enviados, _ = self._rodar("uma_vez")
+        self.assertEqual(fim["estado"], "pronto", fim)
+        cenas_ia = len(enviados) - 1                               # uma cena foi gerada duas vezes
+        v = criador.carregar(fim["id"])
+        self.assertFalse(any((c.get("clipe") or {}).get("defeitos") for c in v["roteiro"]["cenas"]))
+        self.assertEqual(sum(1 for c in v["roteiro"]["cenas"] if criador.precisa_clipe(c)), cenas_ia)
+        ped = financeiro.painel()["pedidos"][0]
+        self.assertEqual(sum(1 for g in ped["gastos"] if g["etapa"] == "cena"), cenas_ia + 1)  # o refeito foi contado
+        self.assertLessEqual(ped["gasto_micro"], ped["orcamento_micro"])
+
+    def _falhou_sem_entregar(self, fim: dict) -> dict:
+        self.assertEqual(fim["estado"], "falhou")
+        self.assertEqual(fim["erro"], comercial.FALHOU)
+        self.assertEqual(fim["conta"]["videos_restantes"], 60)
+        ped = financeiro.painel()["pedidos"][0]
+        self.assertEqual(ped["estado"], "falhou")
+        self.assertIn("defeito fatal", ped["motivo"])
+        self.assertLessEqual(ped["gasto_micro"], ped["orcamento_micro"])
+        self.conferir_sem_vazamento()
+        return ped
+
+    @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_defeito_que_continua_nao_e_entregue_e_o_gasto_tem_limite(self):
+        fim, enviados, _ = self._rodar("sempre_a_mesma")
+        cenas_ia = sum(1 for c in criador.carregar(fim["id"])["roteiro"]["cenas"] if criador.precisa_clipe(c))
+        self.assertEqual(len(enviados), cenas_ia + comercial.REFAZER_DEFEITO)          # refeita uma vez, não mais
+        self._falhou_sem_entregar(fim)
+
+    @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_defeito_em_mais_cenas_do_que_da_para_refazer_para_sem_gastar_mais(self):
+        fim, enviados, _ = self._rodar("todas")
+        cenas_ia = sum(1 for c in criador.carregar(fim["id"])["roteiro"]["cenas"] if criador.precisa_clipe(c))
+        self.assertEqual(len(enviados), cenas_ia)                                     # nenhuma refação inútil
+        self._falhou_sem_entregar(fim)
+
+
 class Recusas(Base):
     def test_producao_real_indisponivel_recusa_sem_reservar(self):
         self.preparar(simulada=False)
@@ -327,6 +394,9 @@ class Piloto(Base):
         async def produzir(vid, pedido, cookies, preparo=None):
             v = criador.carregar(vid)
             chamadas.append((vid, preparo is not None, v.get("roteiro"), v.get("narracao")))
+            for item in itens[len(chamadas) - 1:]:          # os que esperam a vez continuam "em produção":
+                self.assertIn(item["video"], criador._running)   # recuperar() não pode dá-los por interrompidos
+            criador._running.pop(vid, None)                 # o produzir() real tira o próprio vídeo ao terminar
             if preparo:
                 v.update(produto={**v["produto"], "nome": "Garrafa"}, analise={"modelo": "m"},
                          roteiro={"cenas": [{"narracao": "Fala um."}, {"narracao": "Fala dois."}]},
@@ -346,6 +416,7 @@ class Piloto(Base):
             v = criador.carregar(vid)
             self.assertEqual((v["produto"]["nome"], v["preparo_de"]), ("Garrafa", itens[0]["video"]))
         self.assertNotIn("piloto", criador._running)
+        self.assertFalse(any(i["video"] in criador._running for i in itens))
 
     def test_medicoes_do_piloto_vem_so_do_razao_real(self):
         import laboratorio
@@ -393,6 +464,48 @@ class Piloto(Base):
         self.assertEqual([f[0] for f in falhas], ["ped-1", "ped-2"])
         for item in itens[1:]:
             self.assertEqual(criador.carregar(item["video"])["job"]["erro"], comercial.FALHOU)
+
+
+class Autorizacao(Base):
+    """Toda chamada paga de um pedido reserva o previsto ANTES de chamar o provedor — inclusive a imagem da cena,
+    que antes passava sem conferir o orçamento."""
+
+    def _pedido(self, orcamento_usd: str) -> dict:
+        cid = financeiro.criar_cliente("Teste")["id"]
+        financeiro.pagar_simulado(cid, {**__import__("planos").PADRAO["essencial"],
+                                        "orcamento_video_micro": financeiro.usd_micro("1")}, "p-1")
+        v = criador.novo(self.foto())
+        v["roteiro"] = {"estilo": "", "cenas": []}
+        v["produto_img"] = self.foto()
+        v["pedido"] = financeiro.reservar_pedido(cid, v["id"], "k", financeiro.usd_micro(orcamento_usd), True)["id"]
+        v["cliente"] = cid
+        return v
+
+    def _quadro(self, v: dict, falso) -> None:
+        cena = {"id": "c1", "quadro": "cena", "cena": "a garrafa na mesa"}
+        escolha = {"quadro": {"id": "img", "usd": 0.05, "provider_id": "fal"}}
+        with patch.object(geradores, "quadro", falso):
+            asyncio.run(criador.quadro_da_cena(v, cena, {}, escolha))
+
+    def test_imagem_da_cena_sem_orcamento_nao_chama_o_provedor(self):
+        v, chamadas = self._pedido("0.01"), []
+
+        async def falso(*a, **k):
+            chamadas.append(1)
+        with self.assertRaises(financeiro.Recusa):
+            self._quadro(v, falso)
+        self.assertEqual(chamadas, [])
+        self.assertEqual(financeiro.painel()["pendencias"], [])
+
+    def test_imagem_recusada_pelo_provedor_libera_a_reserva(self):
+        v = self._pedido("0.20")
+
+        async def falso(*a, **k):
+            raise ProviderError("recusado", 422)
+        with self.assertRaises(ProviderError):
+            self._quadro(v, falso)
+        self.assertEqual(financeiro.painel()["pendencias"], [])
+        financeiro.autorizar_gasto(v["pedido"], financeiro.usd_micro("0.20"))   # a folga voltou inteira
 
 
 class Fatos(unittest.TestCase):

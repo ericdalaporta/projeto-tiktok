@@ -153,6 +153,28 @@ class Planos(unittest.TestCase):
         self.assertIn("acima do teto", motivo)
         self.assertIsNone(planos.escolher_modelo(planos.plano("essencial"), {KLING})[0])   # aprovado, mas fora da lista
 
+    def test_resolucao_do_plano_e_regra_e_nao_enfeite(self):
+        """Plano de 720p não aceita modelo de 480p na lista (nem como reserva) e a escolha nunca rebaixa."""
+        with self.assertRaises(ValueError):
+            planos.salvar("pro", {"video_modelos": [LONGCAT720, LONGCAT480]})
+        with self.assertRaises(ValueError):
+            planos.salvar("essencial", {"resolucao_alvo": "4k"})
+        planos.salvar("essencial", {"video_modelos": [LONGCAT720, LONGCAT480]})       # acima do alvo pode
+        p = planos.plano("pro") | {"video_modelos": [LONGCAT480, LONGCAT720]}         # montado à mão, sem validar
+        self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, LONGCAT720})[0], LONGCAT720)
+        mid, motivo = planos.escolher_modelo(p, {LONGCAT480})
+        self.assertIsNone(mid)
+        self.assertIn("abaixo da resolução do plano", motivo)
+        for pl in planos.todos().values():
+            self.assertTrue(all(planos.resolucao_ok(m, pl["resolucao_alvo"]) for m in pl["video_modelos"]), pl["id"])
+
+    def test_cliente_nao_le_full_hd_nativo_onde_a_ia_e_ampliada(self):
+        t = {pid: planos.para_cliente(p) for pid, p in planos.todos().items()}
+        for pid, c in t.items():
+            self.assertNotIn("full hd", str(c).lower(), pid)
+        self.assertIn("Vídeo vertical 1080×1920 (cenas de IA criadas em 480p e ampliadas)", t["essencial"]["inclui"])
+        self.assertIn("Vídeo vertical 1080×1920 (cenas de IA criadas em 720p e ampliadas)", t["pro"]["inclui"])
+
     def test_custo_previsto_infinito_se_o_modelo_nao_cobre_o_minimo(self):
         p = planos.plano("premium") | {"video_modelos": [WAN]}
         self.assertFalse(planos.custo_previsto(p, LONGCAT720)["total_usd"].is_infinite())
