@@ -1,18 +1,32 @@
 # Produto por assinatura: área do cliente, laboratório e produção automática
 
-Estado em 14/12/2026. Nada aqui está à venda: os planos são hipóteses, os pagamentos são simulados e nenhum vídeo foi gerado de verdade por um modelo pago. O gasto real autorizado continua R$ 0.
+Estado em 15/12/2026 (refinamento de produto). Nada aqui está à venda: os planos são hipóteses, os pagamentos são simulados e nenhum vídeo foi gerado de verdade por um modelo pago. O gasto real autorizado continua R$ 0.
 
 ## 1. O que o cliente vê (app local, `http://127.0.0.1:8765/`)
 
-Menu com quatro itens: **Criar vídeo**, **Meus vídeos**, **Meu plano** e **Minha conta**. No canto, o cliente simulado ("Cliente de demonstração · conta simulada"). Com a produção simulada ligada, uma faixa avisa que os vídeos são simulados.
+Menu com cinco itens: **Visão geral**, **Criar vídeo**, **Meus vídeos**, **Publicações** e **Configurações**; abaixo,
+o painel compacto do plano ("23 de 30 vídeos") e o sino de avisos. O plano fica em Configurações (não é mais item do
+menu). Com a produção simulada ligada, uma faixa neutra avisa que os vídeos são simulados.
 
-Criar vídeo em cinco passos:
+Criar vídeo em **três etapas**, com o rascunho salvo no navegador (sobrevive a recarregar a página):
 
-1. **Produto.** Foto ou print da página do TikTok Shop (clique, arraste ou Ctrl+V). Recorte simples opcional (um quadro que se arrasta). Nome, preço, características e outras informações, todos opcionais. Estilo: Automático, Demonstração, POV, Elegante ou Vendedor animado.
-2. **Voz.** As vozes que o dono deixou visíveis, cada uma com ▶ para ouvir a mesma frase. A prévia é um arquivo guardado; tocar nunca chama provedor.
-3. **Confirmar.** Duração, voz, qualidade do plano, vídeos restantes (60 → 59) e o mínimo de cenas de IA. "Criar meu vídeo" abre uma única confirmação.
-4. **Criando.** As seis etapas reais do pedido: Analisando seu produto → Criando seu roteiro → Preparando a narração → Gerando o vídeo → Adicionando as legendas → Finalizando seu anúncio. Sem porcentagem inventada.
-5. **Pronto.** Vídeo vertical, "Baixar vídeo", legenda do post e hashtags com "Copiar", aviso de conteúdo de IA para o TikTok e vídeos restantes. "Editar detalhes": legenda, hashtags e estilo das legendas (remontado no computador, sem usar vídeo do plano) e as falas (gravar de novo usa 1 vídeo do plano, com confirmação).
+1. **Produto e modo.** Foto do produto (obrigatória; arrastar, colar ou escolher; trocar sem recorte) ou um produto já
+   usado. Um dos seis modos (Automático, POV Unboxing, POV Review, UGC Review, Demonstração, Cinematográfico) —
+   **nenhum vem escolhido** —, cada um com vídeo de exemplo licenciado e rotulado "Exemplo ilustrativo". Fotos extras
+   opcionais (embalagem, quando o modo usa; foto de referência) e detalhes recolhidos (nome, características,
+   instruções).
+2. **Personalização.** Idioma do vídeo; narração ligada/desligada (desligada não chama a voz); biblioteca de vozes com
+   busca, filtros, favoritas e recentes; legendas ligadas/desligadas, independentes da narração, com 15 estilos
+   animados.
+3. **Revisar e gerar.** Resumo, avisos do modo, recusa explicada quando o plano não comporta o pedido, e um botão.
+
+No computador, um painel à direita mostra o exemplo do modo ou a foto enviada (rotulado) e o resumo. **Não existe
+prévia de "vídeo pronto"** antes de o vídeo existir.
+
+Depois: progresso pelas etapas reais (sem porcentagem inventada); vídeo pronto com player, baixar, texto do post,
+versões, avaliação (estrelas e problemas) e publicação (simulada). Meus vídeos: grade, busca, um filtro e o menu de
+três pontos (Assistir, Baixar, Tentar de novo, Duplicar, Renomear, Publicar, Excluir — só o que vale para o estado).
+**Vídeo que falhou nunca toca.** Duplicar copia as escolhas para um rascunho novo, sem gerar nada.
 
 Se algo falhar, o cliente vê uma frase simples ("Não conseguimos terminar este vídeo agora. Ele foi guardado e não foi descontado do seu plano."). O projeto fica guardado e há "Tentar de novo".
 
@@ -25,13 +39,14 @@ O servidor recusa (403) quem não está no próprio computador, pedidos com cabe
 | Seção | O que tem |
 |---|---|
 | Topo | Receita simulada, gasto simulado, gasto real, comprometido no mês, teto mensal de gasto real, pendências e saldo do fal (separados). Liga a produção simulada e as vozes de desenvolvimento; define o teto. |
-| A. Provedores | fal.ai (pago principal), OpenRouter e Google (gratuitos), Runware, WaveSpeed e Magic Hour (alternativas, sem troca automática). Estado da chave sem mostrá-la; "Ler saldo" do fal (consulta gratuita). |
+| Prontidão dos provedores | fal.ai e Runware em seis estados separados (implementado, configurado, autenticado, com saldo, testado, aprovado) + a lista de todos os provedores e a prontidão detalhada do fal. Estado da chave sem mostrá-la. |
 | B. Modelos | Os 11 modelos de vídeo com preço publicado, US$/s, custo de um clipe de 10 s, segundos cobrados, durações, resolução nativa (a exportação é sempre 1080×1920) e as 8 etapas. Aprovar só depois de teste real. Anúncios terminados lado a lado, com notas do dono (realismo, fidelidade, movimento, nitidez, apelo, preferência). |
-| C. Vozes | As 14 vozes, prévia, estado, notas (pronúncia, naturalidade, emoção), mostrar ao cliente, aprovar, gerar prévia (Gemini só com cota gratuita; ElevenLabs só com confirmação e teto) e prévia de teste local. |
+| Modos criativos | Os seis modos, suas regras (primeira pessoa, sem mãos, exige narração), se entram no piloto e as avaliações dos clientes por modo e por modelo. |
+| C. Vozes | As 23 vozes, prévia, estado, notas (pronúncia, naturalidade, emoção), mostrar ao cliente, aprovar, gerar prévia (Gemini só com cota gratuita; ElevenLabs só com confirmação e teto) e prévia de teste local. |
 | D. Estratégias | Cada plano: modelo que a produção usaria agora (e por quê), custo previsto por modelo e edição do plano. |
-| E. Simulador | Premissas editáveis, custo do anúncio que deu certo, margens, preços de equilíbrio, sensibilidade e cenários de 100, 1.000 e 10.000 clientes. |
+| E. Simulador | Proposta dos três planos em três cenários (otimista, realista, pessimista) contra a meta de custo; premissas editáveis, custo do anúncio que deu certo, margens, preços de equilíbrio, sensibilidade e cenários de 100, 1.000 e 10.000 clientes. |
 | F. Clientes | Clientes simulados, pagamento simulado, "Entrar como", pedidos e cada lançamento do razão. |
-| Piloto | Estimativa, travas, sequência e o botão (travado). |
+| Piloto | Estimativa, travas, sequência, escolha do modo e o botão (travado). |
 
 ## 3. Produção automática por plano
 
@@ -45,15 +60,22 @@ O cliente escolhe o plano; o servidor decide o resto (`comercial.montar_producao
 
 Planos experimentais (`planos.py`, editáveis no laboratório):
 
-| Plano | Preço | Vídeos/mês | Anúncio | Mínimo de IA | Qualidade | Modelos (ordem) | Teto por vídeo |
-|---|---|---|---|---|---|---|---|
-| Essencial | R$ 59,90 | 60 | 15 s | 10 s | Boa (480p nativo) | LongCat 480p, Mischief 480p | US$ 0,25 |
-| Pro | R$ 99,90 | 60 | 20 s | 15 s | Aprimorada (720p) | LongCat 720p, Mischief 720p | US$ 0,45 |
-| Premium | R$ 149,90 | 60 | 25 s | 20 s | Superior (720p, voz v4) | LongCat 720p, Mischief 720p | US$ 0,80 |
+| Plano | Preço | Vídeos/mês | Duração | Resolução nativa | Modelos (ordem) | Teto por vídeo | Meta por anúncio aproveitável | Estado |
+|---|---|---|---|---|---|---|---|---|
+| Essencial | R$ 59,90 | 30 | 10 s | 720p | LongCat 720p, Mischief 1 720p | US$ 0,20 | R$ 0,75 | experimental |
+| Pro | R$ 99,90 | 40 | 15 s | 720p | LongCat 720p, Mischief 1 720p | US$ 0,30 | R$ 1,14 | experimental |
+| Premium | R$ 199,90 | 60 | 20 s | 1080p | candidatos 1080p (Pruna P-Video e Wan 2.6 Flash na Runware, LTX 2.3 Fast no fal) | US$ 0,50 | R$ 2,00 | **em validação** (não assinável) |
+
+Todos exportam 1080×1920. No Essencial e no Pro o vídeo é gerado em 720p e ampliado na montagem: **isso não é
+"1080p nativo"** e a tela não diz que é. O 480p saiu. Contas e cenários em `docs/COMERCIAL.md` e
+`docs/RELATORIO_GERAL.md`.
 
 **Produção simulada** (ligada no laboratório): o mesmo caminho, com vídeo e voz locais de `simulacao.py`. O clipe leva a faixa "SIMULAÇÃO" e a narração são bipes. No razão entra o preço de tabela do modelo que seria usado, marcado como simulado. Nunca aparece como desempenho de provedor.
 
 ## 4. Modelos e vozes (conferidos em 14/12/2026, só leitura)
+
+> **Histórico.** As seções 4 e 5 são a pesquisa de 14/12/2026 (ainda com os planos de 480p). Os planos atuais estão
+> na seção 3; os cenários de custo atualizados, em `docs/COMERCIAL.md` (seção "Planos e metas").
 
 Fonte: página pública de cada modelo no fal (`publicEndpointBilling`) e a API pública de modelos (estado, licença, esquema), por `docs/pesquisa/precos_fal.py`. Todos os da tabela estão ativos e com licença comercial no fal. O retrato que o app usa fica em `providers/fal_verificado.json`. Preço com mais de 30 dias deixa de valer para produção (falha fechada).
 

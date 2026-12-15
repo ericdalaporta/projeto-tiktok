@@ -1,4 +1,5 @@
 {
+ "raiz": ".",
  "telas": {
   "1920x1080_light": {
    "inicio-vazio": {
@@ -57,15 +58,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1920,
-    "largura_tela": 1920,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -81,7 +74,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -89,7 +82,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -97,7 +90,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -105,7 +98,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -113,7 +106,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -180,15 +173,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1920,
-    "largura_tela": 1920,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -204,7 +189,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -212,7 +197,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -220,7 +205,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -228,7 +213,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -236,7 +221,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1920,
     "largura_tela": 1920,
     "toque_pequeno": [],
@@ -303,15 +288,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1440,
-    "largura_tela": 1440,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -327,7 +304,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -335,7 +312,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -343,7 +320,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -351,7 +328,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -359,7 +336,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -426,15 +403,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1440,
-    "largura_tela": 1440,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -450,7 +419,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -458,7 +427,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -466,7 +435,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -474,7 +443,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -482,7 +451,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1440,
     "largura_tela": 1440,
     "toque_pequeno": [],
@@ -549,15 +518,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1366,
-    "largura_tela": 1366,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -573,7 +534,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -581,7 +542,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -589,7 +550,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -597,7 +558,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -605,7 +566,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -672,15 +633,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
-    "largura_documento": 1366,
-    "largura_tela": 1366,
-    "toque_pequeno": [],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
+   "configuracoes": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -696,7 +649,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -704,7 +657,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -712,7 +665,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -720,7 +673,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -728,7 +681,7 @@
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 1366,
     "largura_tela": 1366,
     "toque_pequeno": [],
@@ -743,8 +696,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -754,8 +706,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -765,8 +716,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -776,8 +726,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -788,7 +737,6 @@
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"false\" data-state=\"unchecked\" value=\"on\"",
@@ -804,8 +752,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -815,31 +762,19 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
-     "356×32 <a class=\"block px-4 pt-3 text-[13px] font-medium hover:underline\" href=\"/anuncio/7c5d956f"
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
+   "configuracoes": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
-    ],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
-    "largura_documento": 390,
-    "largura_tela": 390,
-    "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -849,69 +784,59 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"true\" aria-label=\"Escolher Júlia\" class=\"",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Sara\" class=\"",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Gui\" class=\"f",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Bruno\" class=",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -924,8 +849,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -935,8 +859,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -946,8 +869,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -957,8 +879,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -969,7 +890,6 @@
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"false\" data-state=\"unchecked\" value=\"on\"",
@@ -985,8 +905,7 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -996,31 +915,19 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
-     "356×32 <a class=\"block px-4 pt-3 text-[13px] font-medium hover:underline\" href=\"/anuncio/7c5d956f"
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
+   "configuracoes": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
-    ],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
-    "largura_documento": 390,
-    "largura_tela": 390,
-    "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1030,69 +937,59 @@
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"true\" aria-label=\"Escolher Júlia\" class=\"",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Sara\" class=\"",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Gui\" class=\"f",
-     "282×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Bruno\" class=",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 390,
     "largura_tela": 390,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1105,8 +1002,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1116,8 +1012,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1127,8 +1022,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1138,8 +1032,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1150,7 +1043,6 @@
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"false\" data-state=\"unchecked\" value=\"on\"",
@@ -1166,8 +1058,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1177,31 +1068,19 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
-     "326×32 <a class=\"block px-4 pt-3 text-[13px] font-medium hover:underline\" href=\"/anuncio/7c5d956f"
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
+   "configuracoes": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
-    ],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
-    "largura_documento": 360,
-    "largura_tela": 360,
-    "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1211,69 +1090,59 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"true\" aria-label=\"Escolher Júlia\" class=\"",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Sara\" class=\"",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Gui\" class=\"f",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Bruno\" class=",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1286,8 +1155,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1297,8 +1165,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1308,8 +1175,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1319,8 +1185,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1331,7 +1196,6 @@
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "1×1 <select aria-hidden=\"true\" tabindex=\"-1\" style=\"position: absolute; border: 0px; width: 1p",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"false\" data-state=\"unchecked\" value=\"on\"",
@@ -1347,8 +1211,7 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1358,31 +1221,19 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
-     "326×32 <a class=\"block px-4 pt-3 text-[13px] font-medium hover:underline\" href=\"/anuncio/7c5d956f"
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "meu-plano": {
+   "configuracoes": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
-    ],
-    "sem_nome": [],
-    "imagem_sem_alt": [],
-    "campo_sem_rotulo": []
-   },
-   "minha-conta": {
-    "largura_documento": 360,
-    "largura_tela": 360,
-    "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
+     "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
@@ -1392,69 +1243,59 @@
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-1-modos": {
+   "criar-1-inicio": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-erro-envio": {
+   "criar-1-erro-envio": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-2-produto": {
+   "criar-1-produto-modo": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-3-voz-legendas": {
+   "criar-2-personalizacao": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
      "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg ",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"true\" aria-label=\"Escolher Júlia\" class=\"",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Sara\" class=\"",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Gui\" class=\"f",
-     "252×36 <button type=\"button\" role=\"radio\" aria-checked=\"false\" aria-label=\"Escolher Bruno\" class=",
      "32×18 <button type=\"button\" role=\"switch\" aria-checked=\"true\" data-state=\"checked\" value=\"on\" da"
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],
     "campo_sem_rotulo": []
    },
-   "criar-4-revisao": {
+   "criar-3-revisao": {
     "largura_documento": 360,
     "largura_tela": 360,
     "toque_pequeno": [
-     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 ",
-     "24×24 <a aria-label=\"Cenara\" class=\"flex items-center gap-2\" href=\"/\" data-discover=\"true\"><svg "
+     "1×1 <a href=\"#conteudo\" class=\"sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 "
     ],
     "sem_nome": [],
     "imagem_sem_alt": [],

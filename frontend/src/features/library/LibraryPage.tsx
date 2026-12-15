@@ -6,12 +6,12 @@ import { EmptyState, ErrorState, PageHeader } from "@/components/layout/States";
 import { AdThumb } from "@/components/media/Thumb";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAds } from "@/hooks/queries";
 import type { AdState } from "@/types/api";
-import { cn } from "@/lib/utils";
 
-const PER_PAGE = 18;
-const FILTERS = ["all", "pronto", "produzindo", "falhou", "rascunho"] as const;
+const PER_PAGE = 24;
+const FILTERS = ["all", "pronto", "produzindo", "falhou"] as const;
 type Filter = (typeof FILTERS)[number];
 
 export default function LibraryPage() {
@@ -52,52 +52,49 @@ export default function LibraryPage() {
         title={t("library.title")}
         subtitle={ads.data ? t("library.count", { count: all.length }) : undefined}
         actions={
-          <Button asChild className="bg-brand text-brand-foreground hover:bg-brand-hover">
+          <Button asChild>
             <Link to="/criar">
               <Plus aria-hidden /> {t("nav.create")}
             </Link>
           </Button>
         }
       />
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1 overflow-x-auto scrollbar-none" role="tablist" aria-label={t("library.title")}>
-          {FILTERS.map((f) => (
-            <button
-              key={f}
-              role="tab"
-              aria-selected={filter === f}
-              onClick={() => update("estado", f === "all" ? "" : f)}
-              className={cn(
-                "h-8 shrink-0 rounded-full px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground",
-                filter === f && "bg-foreground text-background hover:text-background",
-              )}
-            >
-              {t(`library.filters.${f}`)}
-              {counts[f] ? <span className="tabular ml-1.5 opacity-60">{counts[f]}</span> : null}
-            </button>
-          ))}
+      {all.length > 0 && (
+        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1 sm:max-w-sm">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                update("q", e.target.value);
+              }}
+              placeholder={t("library.search")}
+              aria-label={t("library.search")}
+              className="pl-9"
+              type="search"
+            />
+          </div>
+          <Select value={filter} onValueChange={(v) => update("estado", v === "all" ? "" : v)}>
+            <SelectTrigger className="sm:w-48" aria-label={t("library.filter")} data-testid="library-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FILTERS.map((f) => (
+                <SelectItem key={f} value={f} data-testid={`filter-${f}`}>
+                  {t(`library.filters.${f}`)} {counts[f] ? `(${counts[f]})` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        <div className="relative sm:w-64">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              update("q", e.target.value);
-            }}
-            placeholder={t("library.search")}
-            aria-label={t("library.search")}
-            className="pl-9"
-            type="search"
-          />
-        </div>
-      </div>
+      )}
 
       {ads.isError ? (
         <ErrorState error={ads.error} onRetry={() => void ads.refetch()} />
       ) : ads.isPending ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-          {Array.from({ length: 12 }, (_, i) => (
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          {Array.from({ length: 10 }, (_, i) => (
             <div key={i} className="aspect-[9/16] animate-pulse rounded-xl bg-surface-2" />
           ))}
         </div>
@@ -116,7 +113,7 @@ export default function LibraryPage() {
         <EmptyState title={t("library.noResults")} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" data-testid="library-grid">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5" data-testid="library-grid">
             {shown.map((a) => (
               <AdThumb key={a.id} ad={a} />
             ))}

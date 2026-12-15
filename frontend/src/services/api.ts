@@ -6,10 +6,13 @@ import type {
   CreateOptions,
   CreateSummary,
   CreatorInfo,
+  DuplicateDraft,
+  Preferences,
   Publication,
   PublishRequest,
   TikTokAccount,
   TikTokState,
+  SavedProduct,
   Upload,
   Voice,
 } from "@/types/api";
@@ -93,11 +96,17 @@ export const api = {
   create: (o: CreateOptions & { chave: string; confirmado: true }) => request<Ad>("POST", "/anuncios", o),
   ads: () => request<{ anuncios: AdListItem[]; conta: AccountSummary }>("GET", "/anuncios"),
   ad: (id: string) => request<Ad>("GET", `/anuncios/${encodeURIComponent(id)}`),
-  editAd: (id: string, body: { legenda?: string; hashtags?: string[]; estilo_legenda?: string }) =>
+  editAd: (id: string, body: { legenda?: string; hashtags?: string[]; estilo_legenda?: string; nome?: string }) =>
     request<Ad>("PATCH", `/anuncios/${encodeURIComponent(id)}`, body),
   retry: (id: string, chave: string) =>
     request<Ad>("POST", `/anuncios/${encodeURIComponent(id)}/tentar`, { chave, confirmado: true }),
   deleteAd: (id: string) => request<{ ok: boolean }>("DELETE", `/anuncios/${encodeURIComponent(id)}`),
+  duplicate: (id: string) => request<{ rascunho: DuplicateDraft }>("POST", `/anuncios/${encodeURIComponent(id)}/duplicar`),
+  rate: (id: string, body: { estrelas: number; problemas: string[]; comentario: string }) =>
+    request<Ad>("POST", `/anuncios/${encodeURIComponent(id)}/avaliacao`, body),
+  products: () => request<{ produtos: SavedProduct[] }>("GET", "/produtos"),
+  preferences: () => request<{ preferencias: Preferences }>("GET", "/preferencias"),
+  savePreferences: (p: Preferences) => request<{ preferencias: Preferences }>("PUT", "/preferencias", p),
 
   tiktok: () => request<TikTokState>("GET", "/tiktok"),
   connectDemo: (apelido: string) => request<TikTokAccount>("POST", "/tiktok/contas", { apelido, simulada: true }),

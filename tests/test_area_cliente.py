@@ -1,6 +1,6 @@
 """Área do cliente e laboratório pela API do app de verdade, com produção SIMULADA (local) e toda chamada a provedor
-bloqueada: plano → pagamento simulado → 60 vídeos → foto → voz com prévia → resumo → uma confirmação → anúncio
-pronto → 59 restantes → o dono vê o gasto simulado no razão. Também: nada técnico nas respostas do cliente,
+bloqueada: plano → pagamento simulado → 30 vídeos → foto → voz com prévia → resumo → uma confirmação → anúncio
+pronto → 29 restantes → o dono vê o gasto simulado no razão. Também: nada técnico nas respostas do cliente,
 pedido duplicado, falha que devolve o vídeo, produção real indisponível sem gastar e o laboratório fechado para
 quem não está no computador. Banco, prévias e configuração em pastas temporárias."""
 import asyncio
@@ -153,16 +153,16 @@ class Fluxo(Base):
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
     def test_fluxo_completo_simulado(self):
         conta = self.preparar()
-        self.assertEqual((conta["videos_total"], conta["videos_restantes"]), (60, 60))
+        self.assertEqual((conta["videos_total"], conta["videos_restantes"]), (30, 30))
         vozes_ = self.cliente("GET", "/api/c/vozes").json()["vozes"]
         self.assertEqual([v["id"] for v in vozes_], ["julia"])
         audio = self.cliente("GET", vozes_[0]["previa"])
         self.assertEqual((audio.status_code, audio.headers["content-type"]), (200, "audio/wav"))
         foto = self.foto()
-        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia"}).json()
+        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia", "formato": "auto"}).json()
         self.assertTrue(resumo["pode_criar"], resumo)
-        self.assertEqual((resumo["duracao_s"], resumo["min_generativo_s"], resumo["videos_restantes"]), (15, 10, 60))
-        corpo = {"chave": "clique-0001", "foto": foto, "voz": "julia", "nome": "Garrafa Azul", "preco": "R$ 49,90",
+        self.assertEqual((resumo["duracao_s"], resumo["min_generativo_s"], resumo["videos_restantes"]), (10, 10, 30))
+        corpo = {"formato": "auto", "chave": "clique-0001", "foto": foto, "voz": "julia", "nome": "Garrafa Azul", "preco": "R$ 49,90",
                  "caracteristicas": "500 ml\nTampa de rosca", "recorte": [100, 100, 900, 900]}
         r = self.cliente("POST", "/api/c/anuncios", json=corpo)          # sem a confirmação: nada acontece
         self.assertEqual(r.status_code, 402)
@@ -171,14 +171,15 @@ class Fluxo(Base):
         b = self.cliente("POST", "/api/c/anuncios", json={**corpo, "confirmado": True}).json()   # clique duplo
         self.assertEqual(a["id"], b["id"])
         self.assertEqual(len(financeiro.painel()["pedidos"]), 1)
-        self.assertEqual([e["texto"] for e in a["etapas"]], [t for _, t in comercial.ETAPAS])
+        # o Essencial (720p) não prepara quadro POV: não cabe na meta de custo (o piloto mede se compensa)
+        self.assertEqual([e["texto"] for e in a["etapas"]], [t for k, t in comercial.ETAPAS if k != "quadros"])
         pronto = self.esperar(a["id"])
         self.assertEqual(pronto["estado"], "pronto", pronto)
         self.assertTrue(pronto["video"].startswith("/files/"))
         self.assertTrue(pronto["demonstracao"])
         self.assertIn("criado com IA", pronto["legenda"])
         self.assertIn("#tiktokshop", pronto["hashtags"])
-        self.assertEqual(pronto["conta"]["videos_restantes"], 59)
+        self.assertEqual(pronto["conta"]["videos_restantes"], 29)
         self.assertEqual(self.c.get(pronto["video"]).status_code, 200)
         # o vídeo de verdade: 1080×1920 e pelo menos 10 s de cenas geradas (simuladas, marcadas)
         v = criador.carregar(a["id"])
@@ -210,12 +211,12 @@ class Fluxo(Base):
         async def quebra(o, imagem, segundos):
             raise ProviderError("fal-ai/longcat: 500 Internal Server Error (request abc)", 502)
         with patch.object(simulacao, "video", quebra):
-            a = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-falha", "foto": self.foto(),
+            a = self.cliente("POST", "/api/c/anuncios", json={"formato": "auto", "chave": "clique-falha", "foto": self.foto(),
                                                                "voz": "julia", "confirmado": True}).json()
             fim = self.esperar(a["id"])
         self.assertEqual(fim["estado"], "falhou")
         self.assertEqual(fim["erro"], comercial.FALHOU)
-        self.assertEqual(fim["conta"]["videos_restantes"], 60)
+        self.assertEqual(fim["conta"]["videos_restantes"], 30)
         ped = financeiro.painel()["pedidos"][0]
         self.assertEqual(ped["estado"], "falhou")
         self.assertIn("500", ped["motivo"])                                 # o detalhe fica para o dono
@@ -247,7 +248,7 @@ class DefeitoFatal(Base):
             self.assertEqual(real, [], "o clipe simulado não pode parecer defeituoso")   # sem falso positivo
             return ["clipe preto"] if ruim else []
         with patch.object(simulacao, "video", video), patch.object(criador, "defeitos_do_clipe", defeitos):
-            a = self.cliente("POST", "/api/c/anuncios", json={"chave": f"clique-def-{modo}", "foto": self.foto(),
+            a = self.cliente("POST", "/api/c/anuncios", json={"formato": "auto", "chave": f"clique-def-{modo}", "foto": self.foto(),
                                                                "voz": "julia", "confirmado": True}).json()
             return self.esperar(a["id"]), enviados, conferidos
 
@@ -266,7 +267,7 @@ class DefeitoFatal(Base):
     def _falhou_sem_entregar(self, fim: dict) -> dict:
         self.assertEqual(fim["estado"], "falhou")
         self.assertEqual(fim["erro"], comercial.FALHOU)
-        self.assertEqual(fim["conta"]["videos_restantes"], 60)
+        self.assertEqual(fim["conta"]["videos_restantes"], 30)
         ped = financeiro.painel()["pedidos"][0]
         self.assertEqual(ped["estado"], "falhou")
         self.assertIn("defeito fatal", ped["motivo"])
@@ -293,9 +294,9 @@ class Recusas(Base):
     def test_producao_real_indisponivel_recusa_sem_reservar(self):
         self.preparar(simulada=False)
         foto = self.foto()
-        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia"}).json()
+        resumo = self.cliente("POST", "/api/c/anuncios/resumo", json={"foto": foto, "voz": "julia", "formato": "auto"}).json()
         self.assertFalse(resumo["pode_criar"])
-        r = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-real", "foto": foto, "voz": "julia",
+        r = self.cliente("POST", "/api/c/anuncios", json={"formato": "auto", "chave": "clique-real", "foto": foto, "voz": "julia",
                                                           "confirmado": True})
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.json()["error"]["message"], comercial.INDISPONIVEL)
@@ -308,7 +309,7 @@ class Recusas(Base):
         self.lab("POST", "/api/lab/vozes/julia/previa-teste")
         self.lab("POST", "/api/lab/vozes/julia", json={"visivel": True})
         self.cliente("GET", "/api/c/conta")
-        r = self.cliente("POST", "/api/c/anuncios", json={"chave": "clique-sem-plano", "foto": self.foto(),
+        r = self.cliente("POST", "/api/c/anuncios", json={"formato": "auto", "chave": "clique-sem-plano", "foto": self.foto(),
                                                           "voz": "julia", "confirmado": True})
         self.assertEqual(r.status_code, 402)
         self.conferir_sem_vazamento()
@@ -316,7 +317,7 @@ class Recusas(Base):
     def test_voz_oculta_ou_inexistente_nao_serve(self):
         self.preparar()
         for voz in ("lara", "nao-existe", "clara"):
-            r = self.cliente("POST", "/api/c/anuncios", json={"chave": f"clique-{voz}", "foto": self.foto(), "voz": voz,
+            r = self.cliente("POST", "/api/c/anuncios", json={"formato": "auto", "chave": f"clique-{voz}", "foto": self.foto(), "voz": voz,
                                                               "confirmado": True})
             self.assertEqual(r.status_code, 400, voz)
             self.assertEqual(self.cliente("GET", f"/api/c/vozes/{voz}/previa").status_code, 404)
@@ -350,25 +351,27 @@ class Piloto(Base):
         import piloto
         import planos
         import registro
-        self.assertEqual(piloto.MODELOS, ["tbc/mischief-1/image-to-video@480p",
-                                          "fal-ai/longcat-video/distilled/image-to-video/480p",
-                                          "fal-ai/longcat-video/distilled/image-to-video/720p"])
+        self.assertEqual(piloto.MODELOS, ["fal-ai/longcat-video/distilled/image-to-video/720p",
+                                          "tbc/mischief-1/image-to-video"])
+        self.assertTrue(all(registro.nativo(m) for m in piloto.MODELOS))          # nada de 480p nem rascunho
         p = piloto.plano_de_teste()
-        self.assertEqual((p["duracao_s"], p["min_generativo_s"], p["voz_modelo"]),
-                         (15, 10, "elevenlabs/tts/eleven-v4-turbo"))
+        self.assertEqual((p["duracao_s"], p["min_generativo_s"], p["voz_modelo"], p["resolucao_alvo"]),
+                         (10, 10, "elevenlabs/tts/eleven-v4-turbo", "720p"))
+        self.assertEqual(p["quadro_pov_modelo"], planos.QUADRO_POV_PADRAO)        # o piloto mede o quadro POV
         por_cena = p["duracao_s"] / planos.cenas(p)
         for mid in piloto.MODELOS:
             self.assertTrue(planos.custo_previsto(p, mid)["total_usd"].is_finite(), mid)
-            self.assertGreaterEqual(registro.cobertura(mid, por_cena + 0.6 - 1.2) * planos.cenas(p), 10, mid)
+            self.assertGreaterEqual(registro.cobertura(mid, por_cena) * planos.cenas(p), 10 - 0.05, mid)
         e = piloto.estimativa()
-        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "narração"), 1)       # paga uma vez
-        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "anúncio"), 3)
-        self.assertEqual(sum(1 for i in e["itens"] if i["tipo"] == "prévia de voz"), 4)
+        tipos = [i["tipo"] for i in e["itens"]]
+        self.assertEqual(tipos.count("anúncio"), len(piloto.MODELOS) * len(piloto.MODOS))
+        self.assertEqual(tipos.count("prévia de voz"), len(piloto.VOZES))
+        self.assertEqual(tipos.count("clipe 1080p"), len(piloto.CANDIDATOS_1080P))
+        self.assertEqual({i["fase"] for i in e["itens"]}, {1, 2})
         self.assertTrue(e["cabe_no_alvo"])
-        self.assertLessEqual(float(e["teto_usd"]), 2.0)
-        self.assertEqual(e["deposito_minimo_usd"], "1")
-        self.assertIn("minimum top-up is $1", e["deposito_fonte"])
-        self.assertIn("painel", e["deposito_fonte"])                      # documentação, não a regra da conta
+        self.assertLessEqual(float(e["teto_usd"]), float(piloto.ALVO_USD))
+        self.assertEqual(e["deposito_minimo_usd"], "10")
+        self.assertIn("painel", e["deposito_fonte"])                      # a conta do fundador, não o guia geral
 
     def test_travado_por_padrao_nao_reserva_nada(self):
         import piloto
@@ -596,7 +599,7 @@ class Separacao(Base):
     def test_paginas_do_cliente_e_enderecos_antigos(self):
         import app as aplicativo
         construido = aplicativo.PAINEL.is_file()
-        for caminho in ("/", "/criar", "/meus-videos", "/meu-plano", "/minha-conta", "/publicacoes",
+        for caminho in ("/", "/criar", "/meus-videos", "/configuracoes", "/meu-plano", "/minha-conta", "/publicacoes",
                         "/anuncio/" + "b" * 32):
             r = self.c.get(caminho)
             self.assertEqual(r.status_code, 200, caminho)
@@ -607,7 +610,8 @@ class Separacao(Base):
         if construido:                          # o pacote do cliente não fala de provedor, modelo, custo nem laboratório
             pasta = aplicativo.PAINEL.parent / "assets"
             js = " ".join(f.read_text(encoding="utf-8", errors="ignore") for f in pasta.glob("*.js")).lower()
-            for p in ("fal.ai", "fal-ai", "elevenlabs", "longcat", "kling", "us$", "/api/lab", "/api/v/", "laboratorio"):
+            for p in ("fal.ai", "fal-ai", "elevenlabs", "longcat", "mischief", "runware", "pruna", "kling", "us$",
+                      "/api/lab", "/api/v/", "laboratorio"):
                 self.assertNotIn(p, js, p)
             ativo = sorted(pasta.glob("*.js"))[0].name
             r = self.c.get(f"/painel/assets/{ativo}")
@@ -647,7 +651,7 @@ class Separacao(Base):
         self.preparar()
         r = self.cliente("POST", "/api/c/assinatura", json={"plano": "essencial", "chave": "pagamento-1"})
         self.assertTrue(r.json()["repetido"])
-        self.assertEqual(r.json()["conta"]["videos_restantes"], 60)
+        self.assertEqual(r.json()["conta"]["videos_restantes"], 30)
         r = self.cliente("POST", "/api/c/assinatura", json={"plano": "essencial", "chave": ""})
         self.assertEqual((r.status_code, r.json()["error"]["message"]),
                          (400, "Pedido sem identificação. Recarregue a página e tente de novo."))

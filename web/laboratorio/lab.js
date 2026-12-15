@@ -44,14 +44,15 @@ async function acao(fn, ok) {
 
 // abas: cada uma reúne as seções de antes (nenhuma função saiu); a aba fica no endereço (#aba)
 const ABAS = {
-  visao: () => [topo(), secProntidao(true)],
-  provedores: () => [secProvedores(), secProntidao(false)],
+  visao: () => [topo(), secEstados(true), secProntidao(true)],
+  provedores: () => [secEstados(false), secProvedores(), secProntidao(false)],
   vozes: () => [secVozes()],
   modelos: () => [secModelos()],
+  modos: () => [secModos()],
   qualidade: () => [secQualidade()],
   piloto: () => [secPiloto()],
   financeiro: () => [secClientes()],
-  comercial: () => [secEstrategias(), secSimulador()],
+  comercial: () => [secProposta(), secEstrategias(), secSimulador()],
   publicacao: () => [secPublicacao()],
 };
 const aba = () => (ABAS[location.hash.slice(1)] ? location.hash.slice(1) : "visao");
@@ -67,6 +68,50 @@ async function carregar() {
 }
 document.querySelectorAll("[data-aba]").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.aba; }));
 window.addEventListener("hashchange", () => { window.scrollTo(0, 0); carregar(); });
+
+// ── prontidão por provedor: seis estados separados (um não implica o seguinte) ─────────────────
+const ESTADOS_PROV = [["implementado", "Implementado"], ["configurado", "Configurado"], ["autenticado", "Autenticado"],
+  ["com_saldo", "Com saldo"], ["testado", "Testado"], ["aprovado", "Aprovado"]];
+function secEstados(resumo) {
+  return h("section", { id: "estados" }, h("h2", {}, "Prontidão dos provedores de vídeo", h("small", {}, "código, chave (sem mostrar o valor), autenticação, saldo, teste real e aprovação: cada um à parte")),
+    tabela(["Provedor", ...ESTADOS_PROV.map((x) => x[1]), "Modelos"], D.prontidao_provedores.map((p) => h("tr", {},
+      h("td", {}, h("strong", {}, p.nome), resumo ? "" : h("div", { class: "mini" }, `${p.papel} · variável ${p.variavel}`)),
+      ESTADOS_PROV.map(([k]) => h("td", {}, h("span", { class: "etiqueta " + (p.estados[k] ? "ok" : "") }, p.estados[k] ? "sim" : "não"))),
+      h("td", { class: "n" }, `${p.modelos} no catálogo · ${p.em_planos} em planos`)))),
+    resumo ? "" : h("p", { class: "mini" }, "Configurado = a chave existe no .env ou no navegador. Autenticado = a chave foi aceita numa consulta gratuita. Com saldo = saldo lido e positivo. Testado = algum modelo gerou de verdade. Aprovado = o dono aprovou algum modelo para clientes. Nada aqui gera vídeo."));
+}
+
+// ── proposta comercial: 3 planos × 3 cenários (otimista, realista, pessimista) ─────────────────
+function secProposta() {
+  const pr = D.proposta, CEN = ["otimista", "realista", "pessimista"];
+  return h("section", { id: "proposta" }, h("h2", {}, "Proposta dos planos", h("small", {}, "custo por anúncio aproveitável contra a meta de cada plano")),
+    tabela(["Plano", "Preço", "Vídeos", "Duração", "Resolução", "Meta", ...CEN.map((c) => c[0].toUpperCase() + c.slice(1)), "Situação"], pr.planos.map((p) => h("tr", {},
+      h("td", {}, h("strong", {}, p.nome), h("div", { class: "mini" }, p.modelo || "sem modelo")),
+      h("td", { class: "n" }, brl(p.preco_brl)), h("td", { class: "n" }, String(p.videos_mes)), h("td", { class: "n" }, p.duracao_s + " s"),
+      h("td", {}, p.resolucao), h("td", { class: "n" }, brl(p.meta_custo_brl)),
+      CEN.map((c) => { const x = p.cenarios[c]; return h("td", { class: "n" }, x ? [brl(x.custo_anuncio_brl), " ",
+        h("span", { class: "etiqueta " + (x.dentro_da_meta ? "ok" : "erro") }, x.dentro_da_meta ? "na meta" : "acima"),
+        h("div", { class: "mini" }, `margem ${Number(x.margem_ia_franquia_cheia_pct).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% (franquia cheia)`)] : "—"); }),
+      h("td", {}, h("span", { class: "etiqueta " + (p.validacao === "pendente" ? "demo" : "") }, p.validacao || "—"))))),
+    h("p", { class: "mini" }, pr.aviso),
+    h("details", {}, h("summary", { class: "mini" }, "Premissas"), h("pre", { class: "mini" }, JSON.stringify(pr.premissas, null, 2))));
+}
+
+// ── modos criativos e o que os clientes acharam ──────────────────────────────────────────────
+function secModos() {
+  const av = D.avaliacoes, porModo = Object.fromEntries(av.por_modo.map((x) => [x.chave, x]));
+  const probs = (g) => Object.entries(g.problemas).map(([k, n]) => `${k} ×${n}`).join(", ") || "—";
+  return h("section", { id: "modos" }, h("h2", {}, "Modos criativos", h("small", {}, `${av.total} avaliações de clientes; servem para decidir, não treinam nenhum modelo`)),
+    tabela(["Modo", "Regras", "No piloto", "Avaliações", "Média", "Problemas apontados"], D.modos.map((m) => { const g = porModo[m.id]; return h("tr", {},
+      h("td", {}, h("strong", {}, m.nome), h("div", { class: "mini" }, m.explicacao)),
+      h("td", { class: "mini" }, [m.primeira_pessoa ? "primeira pessoa" : "", m.sem_maos ? "sem mãos" : "", m.exige_narracao ? "exige narração" : ""].filter(Boolean).join(" · ") || "—"),
+      h("td", {}, h("span", { class: "etiqueta " + (m.no_piloto ? "ok" : "") }, m.no_piloto ? "sim" : "não")),
+      h("td", { class: "n" }, g ? String(g.n) : "0"), h("td", { class: "n" }, g ? g.media.toFixed(2) : "—"), h("td", { class: "mini" }, g ? probs(g) : "—")); })),
+    h("h3", { style: "margin-top:18px" }, "Por modelo de vídeo"),
+    av.por_modelo.length ? tabela(["Modelo", "Avaliações", "Média", "Problemas apontados"], av.por_modelo.map((g) => h("tr", {},
+      h("td", {}, g.chave), h("td", { class: "n" }, String(g.n)), h("td", { class: "n" }, g.media.toFixed(2)), h("td", { class: "mini" }, probs(g))))) :
+      h("p", { class: "suave" }, "Nenhuma avaliação de cliente ainda. Sem avaliações reais, nenhum modo foi validado em qualidade."));
+}
 
 // ── prontidão do fal: seis estados com evidência (sem inferência para testar) ─────────────────
 const NOMES_PRONTIDAO = { configurado: "Configurado", autenticado: "Autenticado", com_saldo: "Com saldo",
@@ -328,6 +373,7 @@ function secPiloto() {
   } });
   const conf = h("input", { type: "text", placeholder: `digite ${e.teto_brl}`, "aria-label": "Confirmação do teto do piloto em reais" });
   const voz = h("select", { "aria-label": "Voz do piloto" }, p.vozes.map((v) => h("option", { value: v }, v)));
+  const modo = h("select", { "aria-label": "Modo do piloto" }, p.modos.map((m) => h("option", { value: m }, (D.modos.find((x) => x.id === m) || {}).nome || m)));
   return h("section", { id: "piloto" }, h("h2", {}, "Piloto pago (preparado e travado)", h("small", {}, `estimativa ${usd(e.total_usd)} + folga = ${usd(e.teto_usd)} ≈ R$ ${e.teto_brl}`)),
     h("div", { class: "colunas" },
       h("div", { class: "cartao" }, h("h3", {}, "Custo previsto"), tabela(["Item", "Modelo", "US$"], e.itens.map((i) => h("tr", {}, h("td", {}, i.tipo, h("div", { class: "mini" }, i.detalhe)),
@@ -336,8 +382,8 @@ function secPiloto() {
       h("div", { class: "cartao" }, h("h3", {}, "Travas"), h("ul", { class: "travas" }, p.travas.map((t) => h("li", { class: t.ok ? "ok" : "nao" }, (t.ok ? "✓ " : "✗ ") + t.trava, t.detalhe ? h("div", { class: "mini" }, t.detalhe) : ""))),
         h("h3", {}, "Sequência"), h("ol", { class: "mini" }, p.sequencia.map((s) => h("li", {}, s))),
         h("h3", {}, "Perguntas que o piloto responde"), h("ul", { class: "mini" }, p.perguntas.map((s) => h("li", {}, s))))),
-    h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, arquivo, voz, conf,
-      h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, voz: voz.value, confirmacao: conf.value } }), "Piloto iniciado.") },
+    h("div", { class: "cartao linha-botoes", style: "margin-top:12px" }, arquivo, modo, voz, conf,
+      h("button", { class: "botao principal pequeno", disabled: !p.liberado, onclick: () => acao(() => api("/api/lab/piloto/executar", { method: "POST", body: { foto, modo: modo.value, voz: voz.value, confirmacao: conf.value } }), "Piloto iniciado.") },
         p.liberado ? "Executar o piloto" : "Travado")));
 }
 

@@ -2,53 +2,61 @@
 
 O piloto responde se os modelos baratos servem para anúncios de verdade. Está pronto no laboratório (seção Piloto, `piloto.py`), mas **não foi executado**: o gasto autorizado é R$ 0. Depois da limpeza do legado, este é o próximo marco: validar som e imagem de verdade, não aumentar o software.
 
+> **Redesenhado em 2026-12-15** para os planos de 720p/1080p e os modos de criação. A versão anterior (480p, três
+> modelos, US$ 2 de depósito) está no histórico do git.
+
 ## Perguntas que ele responde
 
-1. Qual modelo econômico dá movimento natural?
-2. Qual preserva melhor o produto (formato, rótulo, logotipo, mãos)?
-3. O vídeo barato é aceitável para vender?
-4. Qual voz ElevenLabs soa mais natural em português do Brasil?
-5. Quanto custa de verdade um anúncio utilizável (com refação)?
-6. Dá para oferecer 60 anúncios por R$ 59,90?
-7. Que configuração serve aos planos maiores?
+1. Qual modelo 720p (LongCat ou Mischief 1) dá movimento natural e preserva o produto?
+2. Os modos POV ficam críveis sem o quadro preparado (pipeline A), ou o quadro POV (pipeline B) é necessário?
+3. Quanto custa de verdade um anúncio aproveitável (com refação)? O Essencial cabe em R$ 0,75? O Pro em R$ 1,14?
+4. Qual voz ElevenLabs soa mais natural em pt-BR?
+5. Algum 1080p nativo justifica o Premium (qualidade e custo)?
+6. A ampliação local 720p → 1080×1920 é aceitável a olho?
 
-## Configuração exata
+## Configuração exata (`piloto.py`)
 
 | Item | Valor |
 |---|---|
-| Modelos de vídeo (nesta ordem) | Mischief 1 480p (`tbc/mischief-1/image-to-video`, `resolution: 480p`, clipes de 3 ou 5 s) · LongCat Distilled 480p (`fal-ai/longcat-video/distilled/image-to-video/480p`, 15 qps) · LongCat Distilled 720p (`.../720p`, 30 qps) |
-| Voz | ElevenLabs Eleven v4 Turbo (`elevenlabs/tts/eleven-v4-turbo`), `language_code: "pt"`, voz Júlia (Jessica) |
-| Texto (leitura e roteiro) | só modelo gratuito (OpenRouter `:free` ou cota gratuita do Gemini); sem modelo gratuito, o piloto não roda |
-| Anúncio | 15 s, 3 cenas, **pelo menos 10 s de vídeo gerado** (o pedido falha se o corte final tiver menos) |
-| Exportação | 1080×1920. A resolução nativa é 480p ou 720p; a exportação é ampliada |
-| Igualdade | o primeiro anúncio lê a foto, escreve o roteiro e grava a narração; os outros dois recebem **cópia exata** (mesma foto tratada, roteiro, instruções de cena e voz) e só geram as próprias cenas |
-| Ordem | um anúncio por vez (contas novas do fal rodam 2 pedidos ao mesmo tempo) |
-| Prévias de voz | Júlia e Sara (femininas, casual e suave), Gui e Bruno (masculinas, influenciador e grave), com a mesma frase |
+| Modelos de vídeo (fase 1) | LongCat Distilled 720p (`fal-ai/longcat-video/distilled/image-to-video/720p`) · Mischief 1 720p (`tbc/mischief-1/image-to-video`) |
+| Modos | POV Unboxing, POV Review, Demonstração, Cinematográfico (este sem narração: confere a produção muda) |
+| Anúncio | 10 s (Essencial), 3 cenas de IA, mesmo roteiro e mesma voz nos dois modelos |
+| Quadro POV (pipeline B) | FLUX.2 Flash Edit (`fal-ai/flux-2/flash/edit`) em um anúncio de cada modo POV |
+| Voz | ElevenLabs Eleven v4 Turbo (`elevenlabs/tts/eleven-v4-turbo`), voz Júlia; 8 prévias com a mesma frase (Júlia, Sara, Gui, Bruno, Rogério, Raquel, Aline, Daniel) |
+| Texto (leitura e roteiro) | só modelo gratuito (OpenRouter `:free` ou cota gratuita do Gemini) |
+| Fase 2 (só se a fase 1 aprovar um 720p) | 1 clipe 1080p de cada candidato com o mesmo primeiro quadro: LTX 2.3 Fast no fal (6 s) e Pruna P-Video na Runware (5 s) |
+| Exportação | 1080×1920 (720p ampliado; a fase 2 mede o 1080p nativo) |
+| Ordem | um anúncio por vez |
 
-Os preços foram conferidos na API pública do fal em 14/12/2026 (`docs/pesquisa/precos_fal.py`).
+## Orçamento itemizado (preços públicos conferidos em 2026-12-14/15)
 
-## Custo previsto (uma rodada, um produto)
+| Fase | Item | Qtde | US$ unit. | US$ |
+|---|---|---|---|---|
+| 1 | Anúncio LongCat 720p, 10 s (3 cenas + 1 refeita) | 4 | 0,1737 | 0,6948 |
+| 1 | Anúncio Mischief 1 720p, 10 s (3 cenas + 1 refeita) | 4 | 0,2000 | 0,8000 |
+| 1 | Narração Eleven v4 Turbo (uma por modo narrado, usada nos dois modelos) | 3 | 0,00816 | 0,0245 |
+| 1 | Quadros POV preparados, FLUX.2 Flash Edit (3 quadros por anúncio) | 2 | 0,0600 | 0,1200 |
+| 1 | Prévias de voz (frase padrão) | 8 | 0,0032 | 0,0256 |
+| | **Subtotal fase 1** | | | **1,6649** |
+| 2 | Clipe LTX 2.3 Fast 1080p, 6 s (fal) | 1 | 0,3600 | 0,3600 |
+| 2 | Clipe Pruna P-Video 1080p, 5 s (Runware) | 1 | 0,2000 | 0,2000 |
+| | **Total** | | | **2,2248** |
+| | **Teto com 25% de folga** | | | **2,7809 ≈ R$ 15,55** (cotação 5,40 + IOF 3,5%) |
 
-| Item | US$ |
-|---|---|
-| Narração (uma vez, até 296 caracteres) | 0,0118 |
-| Anúncio Mischief 1 480p: 3 cenas de 5 s + 1 cena refeita | 0,1000 |
-| Anúncio LongCat 480p: 3 cenas + 1 refeita | 0,1120 |
-| Anúncio LongCat 720p: 3 cenas + 1 refeita | 0,2240 |
-| 4 prévias de voz (frase padrão) | 0,0128 |
-| **Total** | **0,4606** |
-| **Com 25% de folga** | **0,5758 ≈ R$ 3,22** (cotação 5,40 + IOF 3,5%) |
-
-As cenas estão no pior caso: cada cena inteira em IA. Erros 5xx do fal não são cobrados, segundo a FAQ oficial.
-
-**O menor piloto útil:** uma rodada (cerca de US$ 0,58). Com saldo, faça uma segunda rodada com outro tipo de produto (embalagem com texto ou peça com conectores). Ela custa cerca de US$ 0,56, porque as prévias não se repetem. **As duas rodadas somam cerca de US$ 1,14 (≈ R$ 6,35)**, dentro dos ~US$ 2.
+- Cabe no alvo do piloto (US$ 3,50) e na faixa que o fundador pode autorizar (R$ 15–25).
+- Erros 5xx do fal não são cobrados (FAQ oficial). As cenas estão no pior caso (cada cena inteira em IA).
+- **Runware:** o clipe Pruna da fase 2 roda na Runware, que só libera vídeo com fatura paga ou US$ 5 comprados (o
+  bônus promocional não basta). Se o fundador não quiser outra conta paga, a fase 2 fica só com o LTX no fal
+  (US$ 0,36) e o total cai para US$ 2,02.
 
 ## Depósito
 
-- O guia oficial do fal ("How to generate AI videos with an API", atualizado em 18/10/2026) diz: *"the minimum top-up is $1"*.
-- A FAQ de cobrança do fal não cita mínimo. Isso é documentação geral, não a regra da sua conta: confirme o valor no painel de cobrança antes de pagar.
-- **Depósito sugerido: US$ 2 (≈ R$ 11,18).** Cobre as duas rodadas e uma falha cobrada. O que sobrar fica na conta: créditos comprados valem 365 dias.
-- Se o saldo cair abaixo do limite de bloqueio, o fal recusa os pedidos (não fica negativo).
+- O fundador informou que o painel de cobrança da conta dele no fal pede **recarga mínima de US$ 10 (≈ R$ 55,89)**.
+  O guia geral do fal citava US$ 1, que não vale para esta conta.
+- O piloto usa ≈ US$ 2,2–2,8; o resto fica como saldo (créditos comprados valem 365 dias).
+- **Nada foi depositado.** Sem cartão salvo, sem recarga automática.
+- **Antes de tudo:** revogar a chave do fal que foi exposta numa conversa anterior e gerar uma nova, colocada só no
+  `.env` (hoje `FAL_KEY` não está no `.env`; o laboratório mostra "não configurado").
 
 ## Creatify Boreal
 
@@ -76,14 +84,14 @@ Dois pilotos não rodam ao mesmo tempo. Se a preparação comum falhar, os outro
 
 ## O que o dono faz
 
-1. Criar a conta no fal.ai e uma chave com permissão de inferência. Sem cartão salvo e **sem recarga automática**.
-2. Depositar US$ 2 (ou o mínimo que o painel pedir, se for maior) e pôr `FAL_KEY` no `.env`.
+1. Revogar a chave exposta; criar uma nova com permissão de inferência. Sem cartão salvo e **sem recarga automática**.
+2. Depositar a recarga mínima que o painel pede (US$ 10) e pôr `FAL_KEY` só no `.env`.
 3. Opcional: `MAX_CENAS_SIMULTANEAS=2` no `.env`, para respeitar o limite de 2 pedidos simultâneos de contas novas.
 4. No laboratório: ler o saldo e rodar `docs/pesquisa/precos_fal.py` de novo.
-5. Escolher uma foto real e comercialmente utilizável (por exemplo, o módulo de memória do anúncio aprovado).
-6. Teto mensal = US$ 1,20 e `PILOTO_AUTORIZADO=1`.
-7. Gerar as 4 prévias de voz, ouvir e aprovar as que soarem naturais. A voz do anúncio precisa estar aprovada e visível.
-8. Executar o piloto (a confirmação pede o valor exato em reais).
+5. Escolher uma foto real e comercialmente utilizável, **com foto da embalagem** (para o POV Unboxing).
+6. Teto mensal = US$ 2,80 (o teto do piloto) e `PILOTO_AUTORIZADO=1`.
+7. Gerar as 8 prévias de voz, ouvir e aprovar as que soarem naturais. A voz do anúncio precisa estar aprovada e visível.
+8. Executar o piloto modo a modo (o seletor de modo fica ao lado do botão; a confirmação pede o valor exato em reais).
 9. Avaliar lado a lado (seção de anúncios) e registrar as notas.
 10. Opcional: segunda rodada com outro produto.
 11. No simulador, usar **"Simular com o medido"**. O custo real por tentativa e a refação observada saem do razão e substituem a tabela de preços.
@@ -117,7 +125,9 @@ Assista a cada anúncio **no celular, em tela cheia, com som**, duas vezes. Dê 
 - o portão de defeito fatal não barrou mais que **1 em cada 4 cenas**.
 
 **Decisões:**
-- Se nenhum modelo de 480p passar: o Essencial não pode ser vendido como está. Teste o LongCat 720p no lugar e refaça a conta no simulador.
+- Se nenhum modelo 720p passar: o Essencial e o Pro não podem ser vendidos como estão.
+- Se os POV só ficarem críveis com o quadro preparado: o custo do quadro (≈ US$ 0,06 por anúncio) não cabe na meta do Essencial; o POV passa a ser só do Pro ou a meta muda.
+- Se nenhum 1080p nativo passar ou couber: o Premium continua "em validação" (ver `docs/COMERCIAL.md`).
 - Se só passar com refação frequente: use "Simular com o medido". Se a margem ficar negativa, o preço ou a franquia mudam antes de qualquer cliente.
 - Voz: aprovar só as vozes com pronúncia ≥ 4. Os números são ditos por extenso pelo app (`fala.py`), mas a pronúncia real só se confirma ouvindo.
 - Registre também a **duração final** de cada anúncio. A montagem aceita até duração + 2,5 s antes de acelerar a voz; um anúncio "de 15 s" pode sair com ~17 s.

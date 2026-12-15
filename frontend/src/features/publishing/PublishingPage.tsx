@@ -3,6 +3,7 @@ import { FlaskConical, Lock, Send, ShoppingBag, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { EmptyState, ErrorState, PageHeader, PageSkeleton, Section } from "@/components/layout/States";
+import { PublicationCalendar } from "@/components/publishing/Calendar";
 import { PublicationRow } from "@/components/publishing/PublishPanel";
 import { Button } from "@/components/ui/button";
 import { keys, useConnectDemo, useDisconnect, usePublications, useTikTok } from "@/hooks/queries";
@@ -40,6 +41,8 @@ export default function PublishingPage() {
         <p>{t("publishing.simBanner")}</p>
       </div>
 
+      <PublicationCalendar items={list} />
+
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-8">
           <Section title={t("publishing.upcoming")} action={<span className="text-2xs text-muted-foreground">{t("publishing.timezone", { tz: timeZone() })}</span>}>
@@ -60,7 +63,7 @@ export default function PublishingPage() {
               <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                 {upcoming.map((p) => (
                   <div key={p.id}>
-                    <Link to={`/anuncio/${p.video}`} className="block px-4 pt-3 text-[13px] font-medium hover:underline">
+                    <Link to={`/anuncio/${p.video}`} className="touch-link block px-4 pt-3 text-[13px] font-medium hover:underline">
                       {p.legenda.split("\n")[0] || "—"}
                     </Link>
                     <PublicationRow p={p} onCancel={() => cancel.mutate(p.id)} busy={cancel.isPending} />
@@ -74,7 +77,7 @@ export default function PublishingPage() {
               <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
                 {history.map((p) => (
                   <div key={p.id}>
-                    <Link to={`/anuncio/${p.video}`} className="block px-4 pt-3 text-[13px] font-medium hover:underline">
+                    <Link to={`/anuncio/${p.video}`} className="touch-link block px-4 pt-3 text-[13px] font-medium hover:underline">
                       {p.legenda.split("\n")[0] || "—"}
                     </Link>
                     <PublicationRow p={p} />

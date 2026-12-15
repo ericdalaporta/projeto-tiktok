@@ -49,11 +49,11 @@ class Dinheiro(unittest.TestCase):
 class Franquia(Base):
     def test_pagamento_simulado_concede_60_e_repetir_nao_concede_de_novo(self):
         self.pagar()
-        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 1)["videos_restantes"], 60)
+        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 1)["videos_restantes"], 30)
         again = self.pagar()
         self.assertTrue(again["repetido"])
         r = financeiro.resumo_cliente(self.c, agora=AGORA + 1)
-        self.assertEqual((r["videos_total"], r["videos_restantes"], r["renovacao_paga"]), (60, 60, False))
+        self.assertEqual((r["videos_total"], r["videos_restantes"], r["renovacao_paga"]), (30, 30, False))
 
     def test_sem_plano_ativo_recusa(self):
         with self.assertRaises(financeiro.Recusa) as e:
@@ -64,15 +64,15 @@ class Franquia(Base):
         self.pagar()
         p = self.reservar()
         r = financeiro.resumo_cliente(self.c, agora=AGORA + 20)
-        self.assertEqual((r["videos_restantes"], r["videos_em_producao"]), (59, 1))
+        self.assertEqual((r["videos_restantes"], r["videos_em_producao"]), (29, 1))
         financeiro.concluir_pedido(p["id"])
         r = financeiro.resumo_cliente(self.c, agora=AGORA + 20)
-        self.assertEqual((r["videos_usados"], r["videos_restantes"]), (1, 59))
+        self.assertEqual((r["videos_usados"], r["videos_restantes"]), (1, 29))
         p2 = self.reservar(video="w" * 32, chave="ped-2")
         financeiro.falhar_pedido(p2["id"], "teste")
         financeiro.concluir_pedido(p2["id"])               # falhou não vira entregue depois
         self.assertEqual(financeiro.pedido(p2["id"])["estado"], "falhou")
-        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 20)["videos_restantes"], 59)
+        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 20)["videos_restantes"], 29)
 
     def test_chave_repetida_devolve_o_mesmo_pedido(self):
         self.pagar()
@@ -80,7 +80,7 @@ class Franquia(Base):
         b = self.reservar()
         self.assertEqual(a["id"], b["id"])
         self.assertTrue(b["repetido"])
-        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 20)["videos_restantes"], 59)
+        self.assertEqual(financeiro.resumo_cliente(self.c, agora=AGORA + 20)["videos_restantes"], 29)
         with self.assertRaises(financeiro.Recusa):           # a mesma chave não serve para outro vídeo
             self.reservar(video="x" * 32)
 

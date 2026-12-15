@@ -188,9 +188,12 @@ class CronogramaECusto(unittest.TestCase):
         sem = planos.custo_previsto(p, m, narracao=False)
         self.assertEqual(sem["voz_usd"], 0)
         self.assertEqual(com["total_usd"] - sem["total_usd"], com["voz_usd"])
-        pov = planos.custo_previsto(p, m, quadro_modelo=p["quadro_pov_modelo"])
-        self.assertEqual(pov["quadros_usd"], registro.custo_quadro(p["quadro_pov_modelo"], 3) * planos.cenas(p))
-        for pid, plano in planos.todos().items():               # POV completo cabe no teto de cada plano
+        pov = planos.custo_previsto(p, m, quadro_modelo=planos.QUADRO_POV_PADRAO)
+        self.assertEqual(pov["quadros_usd"], registro.custo_quadro(planos.QUADRO_POV_PADRAO, 3) * planos.cenas(p))
+        self.assertEqual(planos.custo_previsto(p, m, quadro_modelo="")["quadros_usd"], 0)
+        for pid, plano in planos.todos().items():               # o que cada plano vendável prepara cabe no teto dele
+            if plano["validacao"] == "pendente":                # plano em validação não é vendido nem produzido
+                continue
             for mid in plano["video_modelos"]:
                 c = planos.custo_previsto(plano, mid, quadro_modelo=plano["quadro_pov_modelo"])
                 self.assertLessEqual(c["total_micro"], plano["orcamento_video_micro"], (pid, mid))
@@ -206,11 +209,24 @@ class FluxoPOV(Base):
     escolha e não chama o que foi desligado."""
 
     def criar(self, chave, **extra):
-        corpo = {"chave": chave, "foto": self.foto(), "nome": "Garrafa Azul", "confirmado": True, **extra}
+        corpo = {"chave": chave, "foto": self.foto(), "nome": "Garrafa Azul", "confirmado": True, "formato": "auto",
+                 **extra}
         return self.cliente("POST", "/api/c/anuncios", json=corpo)
+
+    def usar_quadro_pov(self):
+        """Os testes dos pipelines B e C precisam do quadro POV. Os planos de 720p não o preparam (não cabe na meta de
+        custo; o piloto mede se compensa), então aqui o Essencial ganha o quadro e um teto que o comporta. Vale desde a
+        assinatura (o período guarda o teto do plano)."""
+        original = planos.plano
+        cfg = {**original("essencial"), "quadro_pov_modelo": planos.QUADRO_POV_PADRAO,
+               "orcamento_video_usd": "0.40", "orcamento_video_micro": financeiro.usd_micro("0.40")}
+        patcher = patch.object(planos, "plano", lambda pid: cfg if pid == "essencial" else original(pid))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
     def test_pov_unboxing_sem_narracao_sem_legenda_e_mudo(self):
+        self.usar_quadro_pov()
         self.preparar()
 
         async def proibido(*a, **k):
@@ -273,6 +289,7 @@ class FluxoPOV(Base):
 
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
     def test_encadeado_parte_do_ultimo_quadro_da_cena_anterior(self):
+        self.usar_quadro_pov()
         self.preparar()
         original = comercial.opcoes_do_pedido
         with patch.object(comercial, "opcoes_do_pedido", lambda b: {**original(b), "pipeline": "C"}):

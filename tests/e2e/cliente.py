@@ -166,47 +166,54 @@ def passos(pagina) -> None:
         achados = [p for p in PROIBIDOS if p in texto]
         assert not achados, f"{onde}: {achados}"
 
-    with passo("1. assinar o plano Essencial (pagamento simulado)"):
-        pagina.goto(BASE + "/meu-plano", wait_until="networkidle")
+    with passo("1. assinar o plano Essencial em Configurações (pagamento simulado); Premium em validação"):
+        pagina.goto(BASE + "/configuracoes", wait_until="networkidle")
+        assert tid("subscribe-premium").is_disabled()                       # plano em validação não se assina
         tid("subscribe-essencial").click()
         pagina.wait_for_selector("text=Plano ativado (simulação).")
         st, painel = api("/api/lab/painel")
         cli = [c for c in painel["financeiro"]["clientes"] if c["plano"] == "essencial"]
-        assert len(cli) == 1 and cli[0]["videos_restantes"] == 60 and cli[0]["pago_centavos"] == 5990, cli
-        sem_vazamento("Meu plano")
+        assert len(cli) == 1 and cli[0]["videos_restantes"] == 30 and cli[0]["pago_centavos"] == 5990, cli
+        assert "R$ 59,90" in pagina.inner_text("main").replace("\xa0", " ")
+        sem_vazamento("Configurações")
 
-    with passo("2. início com a franquia de 60 e o botão principal"):
+    with passo("2. início com a franquia de 30 e o botão principal; navegação com cinco seções"):
         pagina.goto(BASE + "/", wait_until="networkidle")
-        assert "60" in tid("home-allowance").inner_text()
+        assert "30" in tid("home-allowance").inner_text()
+        nav = visivel("nav[aria-label='Navegação principal']")
+        assert nav.get_by_role("link").count() == 5 and "Meu plano" not in nav.inner_text()
         tid("home-cta").click()
         pagina.wait_for_url("**/criar")
 
-    with passo("3. galeria com os seis modos; escolher POV Review"):
-        pagina.evaluate("sessionStorage.removeItem('cenara.rascunho')")
+    with passo("3. produto e modo: nenhum modo pré-escolhido; exemplos rotulados; envio inválido recusado"):
+        pagina.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
         pagina.reload(wait_until="networkidle")
         modos = pagina.locator("[role=radio][data-mode]")
         assert sorted(modos.evaluate_all("els => els.map(e => e.dataset.mode)")) == sorted(
             ["auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao"])
-        assert pagina.locator("[data-mode=auto]").get_attribute("aria-checked") == "true"   # padrão: automático
-        pagina.locator("[data-mode=pov_review]").click()
-        assert pagina.locator("[data-mode=pov_review]").get_attribute("aria-checked") == "true"
-        sem_vazamento("Modo")
-        tid("next").click()
-
-    with passo("4. foto do produto: arquivo inválido recusado, foto válida aceita, sem recorte nem formato"):
-        arquivo = pagina.locator("[data-testid=upload-photo] input[type=file]")
-        arquivo.wait_for(state="attached")
+        assert pagina.locator("[role=radio][data-mode][aria-checked=true]").count() == 0
+        assert pagina.locator("[data-mode] >> text=Exemplo ilustrativo").count() == 6
         assert tid("next").is_disabled()
+        arquivo = pagina.locator("[data-testid=upload-photo] input[type=file]")
         arquivo.set_input_files(str(FIX / "nao_e_imagem.png"))
         pagina.wait_for_selector("text=Envie uma imagem PNG, JPG ou WEBP.")
         arquivo.set_input_files(str(FIX / "produto.png"))
-        pagina.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
+        pagina.wait_for_selector("[data-testid=upload-photo] img", timeout=30000)
+        assert tid("next").is_disabled()                                     # falta o modo
+        pagina.locator("[data-mode=pov_review]").click()
+        assert pagina.locator("[data-mode=pov_review]").get_attribute("aria-checked") == "true"
         corpo = pagina.inner_text("main").lower()
-        for removido in ("recortar", "ambiente", "som de fundo", "formato do vídeo", "proporção"):
+        for removido in ("recortar", "ambiente", "som de fundo", "música", "formato do vídeo", "proporção", "resolução"):
             assert removido not in corpo, removido
+        tid("details-toggle").click()
         pagina.get_by_label("Nome", exact=True).fill("Garrafa térmica azul")
-        pagina.get_by_label("Preço", exact=True).fill("R$ 59,90")
-        sem_vazamento("Produto")
+        pagina.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
+        sem_vazamento("Produto e modo")
+
+    with passo("4. o rascunho sobrevive a recarregar a página"):
+        pagina.reload(wait_until="networkidle")
+        assert pagina.locator("[data-mode=pov_review]").get_attribute("aria-checked") == "true"
+        assert pagina.locator("[data-testid=upload-photo] img").count() == 1
         tid("next").click()
 
     with passo("5. narração desligada esconde as vozes; ligada, ouvir a prévia"):
@@ -224,19 +231,21 @@ def passos(pagina) -> None:
         assert estado["previas"] and estado["previas"][0] in (200, 206), estado["previas"]   # 206: áudio por partes
         assert tid("next").is_disabled()                                     # sem voz escolhida, não segue
 
-    with passo("6. escolher a voz, as legendas e o estilo"):
+    with passo("6. escolher a voz, as legendas e o estilo (15 estilos)"):
         pagina.get_by_role("radio", name="Escolher Júlia").click()
         tid("toggle-captions").click()
         assert pagina.locator("[role=radiogroup][aria-label='Estilo das legendas']").count() == 0
         tid("toggle-captions").click()
-        pagina.locator("[role=radiogroup][aria-label='Estilo das legendas'] [role=radio]", has_text="Dinâmica").click()
-        sem_vazamento("Voz e legendas")
+        estilos = pagina.locator("[role=radiogroup][aria-label='Estilo das legendas'] [role=radio]")
+        assert estilos.count() == 15
+        pagina.get_by_role("radio", name="Dinâmico").click()
+        sem_vazamento("Personalização")
 
     with passo("7. idioma do vídeo em inglês não muda o idioma do aplicativo"):
         grupo = pagina.locator("[role=radiogroup][aria-label='Idioma do vídeo']")
         grupo.get_by_role("radio", name="English (US)").click()
         assert pagina.evaluate("document.documentElement.lang") == "pt-BR"
-        assert pagina.get_by_role("heading", name="Voz, legendas e idioma").count() == 1
+        assert pagina.get_by_role("heading", name="Idioma do vídeo").count() == 1
         grupo.get_by_role("radio", name="Português (Brasil)").click()
         pagina.wait_for_selector("[data-voice=julia]")
         if pagina.locator("[data-voice=julia] [role=radio][aria-checked=true]").count() == 0:
@@ -246,7 +255,7 @@ def passos(pagina) -> None:
     with passo("8. revisão sem custo e um clique cria um pedido só, com todas as opções"):
         pagina.wait_for_selector("[data-testid=create-submit]:not([disabled])", timeout=30000)
         resumo = tid("summary").inner_text()
-        for esperado in ("POV Review", "Júlia", "Português (Brasil)", "Dinâmica"):
+        for esperado in ("POV Review", "Júlia", "Português (Brasil)", "Dinâmico"):
             assert esperado in resumo, (esperado, resumo)
         assert "R$" not in resumo and "US$" not in resumo, resumo                  # custo nunca aparece
         sem_vazamento("Revisar")
@@ -261,6 +270,7 @@ def passos(pagina) -> None:
         assert corpo.get("confirmado") is True and corpo.get("chave"), corpo
         st, painel = api("/api/lab/painel")
         assert len(painel["financeiro"]["pedidos"]) == 1, painel["financeiro"]["pedidos"]   # clique duplo: um pedido
+        assert pagina.evaluate("localStorage.getItem('cenara.rascunho')") is None
         estado["vid"] = pagina.url.rsplit("/", 1)[-1]
 
     with passo("9. progresso (simulado) sem porcentagem inventada, até o vídeo pronto"):
@@ -318,10 +328,12 @@ def passos(pagina) -> None:
         assert "Publicada (simulação)" in tid("publish-panel").inner_text()
         sem_vazamento("Publicar no TikTok")
 
-    with passo("13. 60 vídeos viram 59; nenhuma página mostra dado técnico"):
+    with passo("13. 30 vídeos viram 29; nenhuma página mostra dado técnico; endereços antigos levam a Configurações"):
         pagina.goto(BASE + "/", wait_until="networkidle")
-        assert "59" in tid("home-allowance").inner_text()
-        for caminho in ("/meus-videos", "/publicacoes", "/meu-plano", "/minha-conta", f"/anuncio/{estado['vid']}"):
+        assert "29" in tid("home-allowance").inner_text()
+        pagina.goto(BASE + "/meu-plano", wait_until="networkidle")
+        pagina.wait_for_url("**/configuracoes*")
+        for caminho in ("/meus-videos", "/publicacoes", "/configuracoes", f"/anuncio/{estado['vid']}"):
             pagina.goto(BASE + caminho, wait_until="networkidle")
             pagina.wait_for_timeout(500)
             sem_vazamento(caminho)
@@ -339,10 +351,9 @@ def passos(pagina) -> None:
         assert pagina.evaluate("document.documentElement.classList.contains('dark')")
         assert pagina.get_by_role("link", name="Create video").count() >= 1
         pagina.goto(BASE + "/criar", wait_until="networkidle")
-        pagina.evaluate("sessionStorage.removeItem('cenara.rascunho')")
+        pagina.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
         pagina.reload(wait_until="networkidle")
         pagina.locator("[data-mode=cinematico]").click()
-        tid("next").click()
         pagina.locator("[data-testid=upload-photo] input[type=file]").set_input_files(str(FIX / "produto.png"))
         pagina.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
         tid("next").click()

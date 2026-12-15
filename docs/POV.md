@@ -68,6 +68,13 @@ Continuam aceitos (`direcao.LEGADO_FORMATO`):
 - **Recusa do provedor:** libera a reserva.
 - **Alternativa de preço fixo:** Seedream 5 Flash Edit (US$ 0,027 por imagem).
 - **Estado:** nenhum dos dois foi testado de verdade e nenhum está aprovado.
+- **Por plano (2026-12-15):** Essencial e Pro **não têm modelo de quadro** (`quadro_pov_modelo: ""`): com 3 quadros
+  por anúncio o custo passa do teto (US$ 0,20 / 0,30). Nesses planos o POV usa o pipeline A, com o aviso honesto ao
+  cliente; **o POV nunca vira, em silêncio, um vídeo só de câmera**. O POV Unboxing sem foto da embalagem é recusado
+  nesses planos, com o motivo, em vez de inventar uma embalagem. O piloto testa o pipeline B
+  (`planos.QUADRO_POV_PADRAO`) para medir se as mãos melhoram o bastante para justificar o custo.
+- **Foto de referência:** quando o cliente envia uma foto extra de referência, ela entra como referência adicional do
+  quadro POV (pipeline B) e da descrição do produto; não é usada como primeiro quadro.
 
 ## Narração, legendas e o que não roda
 
@@ -77,7 +84,10 @@ Continuam aceitos (`direcao.LEGADO_FORMATO`):
   - as cenas somam a duração do plano;
   - o teste troca `narrar` e `tempos_da_narracao` por funções que falham se chamadas.
 - **Legendas desligadas:** nenhuma trilha de legenda é queimada (`srt` vazio).
-- **Estilo das legendas** (Padrão, Dinâmica, Mínima, Alto contraste, Palavra em destaque):
+- **Legendas independentes da narração:** sem narração, as legendas mostram o texto do roteiro no tempo das cenas.
+- **Estilo das legendas:** 15 estilos em ASS/libass (fonte Poppins, OFL): Destaque amarelo, Dinâmico, Minimalista,
+  Caixa preta, Palavra-chave, Palavra por palavra, Karaokê, Revelação, Editorial, Cinemático, Contorno, Texto central,
+  Marca-texto, Clássico e Impacto. A prévia na tela usa a mesma fonte e as mesmas cores do arquivo ASS.
   - escolhido na criação;
   - trocar depois refaz só a montagem e não usa vídeo do plano.
 - **Defeito fatal no controle de qualidade:**

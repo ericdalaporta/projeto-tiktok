@@ -6,6 +6,50 @@ Este documento não decide preço, provedor de pagamento nem hospedagem. Nada aq
 
 > Atualização (14/12/2026): a área do cliente por assinatura, o razão financeiro (`financeiro.py`), os planos experimentais e o laboratório estão descritos em `docs/PRODUTO.md`. Os pagamentos ali continuam simulados.
 
+## 0. Planos e metas (refinamento de 2026-12-15)
+
+Os três planos pedidos pelo fundador, com a meta de **custo de IA por anúncio aproveitável** (o anúncio entregue,
+somando as cenas refeitas). Tudo calculado pelo simulador determinístico (`simulador.proposta()`, aba Simulador do
+laboratório) a partir da **tabela de preços pública** conferida em 2026-12-14/15. **Nenhum número aqui foi medido**:
+refação, câmbio e uso da franquia são hipóteses até o piloto.
+
+| Plano | Preço | Vídeos/mês | Duração | Nativo | Meta | Otimista | Realista | Pessimista | Situação |
+|---|---|---|---|---|---|---|---|---|---|
+| Essencial | R$ 59,90 | 30 | 10 s | 720p | ≤ R$ 0,75 | R$ 0,78 | R$ 0,90 | R$ 2,25 | **acima da meta** nos três |
+| Pro | R$ 99,90 | 40 | 15 s | 720p | ≤ R$ 1,14 | R$ 1,11 ✓ | R$ 1,29 | R$ 2,89 | na meta só no otimista |
+| Premium | R$ 199,90 | 60 | 20 s | 1080p | ≤ R$ 2,00 | R$ 6,27 | R$ 7,34 | R$ 13,27 | **inviável: em validação, não assinável** |
+
+Premissas: otimista = refação 15%, US$ 1 = R$ 5,20; realista = refação 30%, R$ 5,40; pessimista = refação 60%,
+R$ 5,90, +25% no preço do provedor e quadro POV preparado em todas as cenas. Modelo: o 1º da lista do plano
+(LongCat 720p no Essencial e no Pro; Pruna P-Video 1080p no Premium). Margem de IA com a franquia inteira usada
+(1 − vídeos × custo ÷ preço): Essencial 61% / 55% / −13%; Pro 56% / 48% / −16%; Premium −88% / −120% / −298%.
+
+**Sensibilidade (custo por anúncio, câmbio R$ 5,40):**
+
+| Plano · modelo | refação 0% | 10% | 15% | 30% |
+|---|---|---|---|---|
+| Essencial · LongCat 720p | R$ 0,71 | R$ 0,78 | R$ 0,81 | R$ 0,90 |
+| Essencial · Mischief 1 720p | R$ 0,92 | R$ 1,01 | R$ 1,05 | R$ 1,18 |
+| Pro · LongCat 720p | R$ 1,01 | R$ 1,10 | R$ 1,15 | R$ 1,29 |
+| Pro · Mischief 1 720p | R$ 0,94 | R$ 1,03 | R$ 1,07 | R$ 1,20 |
+| Premium · Pruna P-Video 1080p | R$ 5,69 | R$ 6,24 | R$ 6,51 | R$ 7,34 |
+| Premium · LTX 2.3 Fast 1080p | R$ 8,44 | R$ 9,26 | R$ 9,67 | R$ 10,91 |
+| Premium · Wan 2.6 Flash 1080p | R$ 8,78 | R$ 9,64 | R$ 10,07 | R$ 11,36 |
+
+Leitura honesta:
+- **Essencial** só cabe em R$ 0,75 com LongCat, câmbio de R$ 5,20 e refação de até 10%. Com a refação de 30% que o
+  simulador assume por padrão, fica em R$ 0,90. A margem de IA continua positiva (≈ 55%), mas a meta do fundador
+  não é atingida. Opções: aceitar R$ 0,90 como meta, reduzir para 25 vídeos, ou medir a refação no piloto.
+- **Pro** fica perto da meta; no Pro, o **Mischief 1 sai mais barato que o LongCat** (15 s = 3 cenas de 5 s, sem
+  segundos desperdiçados). Vale inverter a ordem se o piloto aprovar os dois na qualidade.
+- **Premium** não fecha: nenhum candidato 1080p nativo conferido chega perto de R$ 2,00 (o mais barato, Pruna na
+  Runware, custa ≈ US$ 0,99 por anúncio de 20 s sem refação). 60 vídeos × R$ 6,27 = R$ 376 > R$ 199,90. Por isso o
+  plano está **"em validação"**, aparece desabilitado para o cliente e o backend recusa a assinatura. Caminhos: 1080p
+  nativo só em parte das cenas, menos vídeos (≈ 20), ou preço maior — decisão do fundador depois do piloto.
+- Exportação sempre 1080×1920. No Essencial e no Pro o 720p é ampliado na montagem; a interface não chama isso de
+  1080p nativo.
+
+
 ## 1. O que já existe
 
 | Peça | Onde | Situação |

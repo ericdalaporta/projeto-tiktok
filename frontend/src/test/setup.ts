@@ -34,3 +34,15 @@ Element.prototype.hasPointerCapture = () => false;
 Element.prototype.releasePointerCapture = () => {};
 HTMLMediaElement.prototype.play = () => Promise.resolve();
 HTMLMediaElement.prototype.pause = () => {};
+
+// jsdom: as listas de faixas do <video> não são EventTarget (o Media Chrome escuta eventos nelas)
+for (const prop of ["textTracks", "audioTracks", "videoTracks"]) {
+  const lists = new WeakMap<HTMLMediaElement, EventTarget>();
+  Object.defineProperty(HTMLMediaElement.prototype, prop, {
+    configurable: true,
+    get(this: HTMLMediaElement) {
+      if (!lists.has(this)) lists.set(this, Object.assign(new EventTarget(), { length: 0, [Symbol.iterator]: function* () {}, getTrackById: () => null }));
+      return lists.get(this);
+    },
+  });
+}

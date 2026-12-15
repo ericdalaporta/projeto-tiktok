@@ -2,8 +2,9 @@
 @import "tw-animate-css";
 
 /* Cenara — design tokens (docs/DESIGN_SYSTEM.md).
-   Superfícies neutras em camadas, um único acento (brasa), bordas finas, sombras discretas.
-   O tema escuro é desenhado à parte (não é a inversão do claro). */
+   Monocromático: superfícies neutras em camadas, ação primária grafite, um acento frio e discreto (#879AB5)
+   só para indicadores pequenos (progresso, foco, seleção). Sem laranja, sem neon, sem brilho.
+   O tema escuro é grafite desenhado à parte (não é a inversão do claro). */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -12,47 +13,51 @@
   --radius: 0.75rem;
 
   /* superfícies */
-  --background: #f7f7f5;
+  --background: #f5f6f8;
   --surface: #ffffff;
-  --surface-2: #f2f2ef;
-  --surface-3: #ebebe7;
-  --foreground: #121214;
-  --muted-foreground: #63636b;
-  --subtle-foreground: #74747c;
-  --border: rgb(18 18 20 / 0.09);
-  --border-strong: rgb(18 18 20 / 0.16);
+  --surface-2: #eef0f3;
+  --surface-3: #e6e9ed;
+  --foreground: #15171b;
+  --muted-foreground: #676d78;
+  --subtle-foreground: #7a808b;
+  --border: #e2e5ea;
+  --border-strong: #d3d7de;
 
-  /* acento: brasa. --brand para preenchimentos com texto branco (contraste AA), --brand-ink para texto */
-  --brand: #c4410f;
-  --brand-hover: #ad3a0d;
+  /* ação primária (grafite) — os nomes --brand* ficam por compatibilidade, mas não há cor de marca */
+  --brand: #202226;
+  --brand-hover: #34373d;
   --brand-foreground: #ffffff;
-  --brand-ink: #b23b0d;
-  --brand-soft: #fbe9e1;
-  --brand-ring: rgb(196 65 15 / 0.35);
+  --brand-ink: #202226;
+  --brand-soft: #eef0f3;
+  --brand-ring: rgb(135 154 181 / 0.55);
 
-  /* estados */
-  --success: #1f7a4d;
-  --success-soft: #e3f3ea;
-  --warning: #9a5b00;
-  --warning-soft: #fbf0dc;
-  --danger: #c22b2b;
-  --danger-soft: #fbe5e5;
-  --info: #2a5db0;
-  --info-soft: #e5edfa;
+  /* acento frio, discreto */
+  --tint: #879ab5;
+  --tint-soft: #e9edf3;
 
-  /* sombras (camadas) */
-  --shadow-xs: 0 1px 2px rgb(18 18 20 / 0.05);
-  --shadow-sm: 0 1px 2px rgb(18 18 20 / 0.04), 0 2px 6px rgb(18 18 20 / 0.05);
-  --shadow-md: 0 1px 3px rgb(18 18 20 / 0.05), 0 8px 24px rgb(18 18 20 / 0.08);
-  --shadow-lg: 0 2px 6px rgb(18 18 20 / 0.06), 0 24px 48px rgb(18 18 20 / 0.12);
+  /* estados (sóbrios) */
+  --success: #2f6f4f;
+  --success-soft: #e6f1eb;
+  --warning: #8a5a12;
+  --warning-soft: #f6efe2;
+  --danger: #b03a3a;
+  --danger-soft: #f8e9e9;
+  --info: #45607f;
+  --info-soft: #e9eef4;
+
+  /* sombras em camadas, suaves */
+  --shadow-xs: 0 1px 1px rgb(21 23 27 / 0.03), 0 1px 2px rgb(21 23 27 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(21 23 27 / 0.04), 0 3px 8px rgb(21 23 27 / 0.04);
+  --shadow-md: 0 1px 2px rgb(21 23 27 / 0.04), 0 6px 16px rgb(21 23 27 / 0.06), 0 16px 32px rgb(21 23 27 / 0.04);
+  --shadow-lg: 0 2px 4px rgb(21 23 27 / 0.05), 0 12px 28px rgb(21 23 27 / 0.08), 0 32px 64px rgb(21 23 27 / 0.08);
 
   /* nomes do shadcn/ui ligados aos tokens */
   --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover: var(--surface);
   --popover-foreground: var(--foreground);
-  --primary: #121214;
-  --primary-foreground: #fafaf9;
+  --primary: #202226;
+  --primary-foreground: #ffffff;
   --secondary: var(--surface-2);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface-2);
@@ -72,39 +77,43 @@
 
 .dark {
   color-scheme: dark;
-  --background: #0c0c0e;
-  --surface: #141417;
-  --surface-2: #1b1b1f;
-  --surface-3: #232328;
-  --foreground: #f2f2f0;
-  --muted-foreground: #a1a1aa;
-  --subtle-foreground: #898992;
-  --border: rgb(255 255 255 / 0.075);
-  --border-strong: rgb(255 255 255 / 0.13);
+  /* grafite: camadas sobem em claridade; nada de preto puro */
+  --background: #111214;
+  --surface: #17191c;
+  --surface-2: #1e2024;
+  --surface-3: #272a2f;
+  --foreground: #eceef1;
+  --muted-foreground: #9aa0aa;
+  --subtle-foreground: #868c96;
+  --border: #26292e;
+  --border-strong: #33373d;
 
-  --brand: #ff6a33;
-  --brand-hover: #ff7e4d;
-  --brand-foreground: #1a0a03;
-  --brand-ink: #ff8a5c;
-  --brand-soft: rgb(255 106 51 / 0.12);
-  --brand-ring: rgb(255 106 51 / 0.4);
+  --brand: #eceef1;
+  --brand-hover: #ffffff;
+  --brand-foreground: #15171b;
+  --brand-ink: #eceef1;
+  --brand-soft: #24272c;
+  --brand-ring: rgb(143 162 189 / 0.6);
 
-  --success: #4cc38a;
-  --success-soft: rgb(76 195 138 / 0.12);
-  --warning: #f0b252;
-  --warning-soft: rgb(240 178 82 / 0.12);
-  --danger: #ff6b6b;
-  --danger-soft: rgb(255 107 107 / 0.12);
-  --info: #7aa7ff;
-  --info-soft: rgb(122 167 255 / 0.12);
+  --tint: #8fa2bd;
+  --tint-soft: rgb(143 162 189 / 0.14);
 
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.03);
-  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --shadow-lg: 0 24px 64px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --success: #7fbf9a;
+  --success-soft: rgb(127 191 154 / 0.12);
+  --warning: #d9b077;
+  --warning-soft: rgb(217 176 119 / 0.12);
+  --danger: #e08a8a;
+  --danger-soft: rgb(224 138 138 / 0.12);
+  --info: #9fb3cc;
+  --info-soft: rgb(159 179 204 / 0.12);
 
-  --primary: #f2f2f0;
-  --primary-foreground: #121214;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.025);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / 0.38), inset 0 1px 0 rgb(255 255 255 / 0.035);
+  --shadow-lg: 0 24px 56px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.04);
+
+  --primary: #eceef1;
+  --primary-foreground: #15171b;
 }
 
 @theme inline {
@@ -123,6 +132,8 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-ink: var(--brand-ink);
   --color-brand-soft: var(--brand-soft);
+  --color-tint: var(--tint);
+  --color-tint-soft: var(--tint-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -186,7 +197,7 @@
     text-wrap: pretty;
   }
   ::selection {
-    background: var(--brand-soft);
+    background: var(--tint-soft);
     color: var(--foreground);
   }
   :focus-visible {
@@ -203,7 +214,7 @@
     box-shadow: inset 0 0 0 1px var(--border);
   }
   .glass {
-    background: color-mix(in oklab, var(--surface) 78%, transparent);
+    background: color-mix(in oklab, var(--surface) 92%, transparent);
     backdrop-filter: saturate(1.6) blur(16px);
     -webkit-backdrop-filter: saturate(1.6) blur(16px);
   }
@@ -226,6 +237,14 @@
   }
 }
 
+/* Media Chrome: o reset do Tailwind (padding: 0 em tudo) anulava o espaçamento interno dos botões do player */
+media-play-button,
+media-mute-button,
+media-fullscreen-button,
+media-time-display {
+  padding: var(--media-button-padding, var(--media-control-padding, 10px));
+}
+
 /* Toque (celular, tablet): alvos de pelo menos 40 px nos controles compactos; no mouse, nada muda. */
 @media (pointer: coarse) {
   [data-slot="button"],
@@ -235,7 +254,9 @@
   [data-slot="popover-trigger"],
   [role="tab"],
   button[data-lang],
-  button[aria-pressed] {
+  button[aria-pressed],
+  button[aria-expanded],
+  button[role="radio"] {
     min-height: 2.5rem;
   }
   /* o interruptor continua com o desenho compacto, mas a área de toque cresce */
@@ -248,10 +269,41 @@
     inset: -11px -6px;
   }
   [data-slot="button"][data-size^="icon"],
-  [data-slot="dropdown-menu-trigger"][data-size^="icon"] {
+  [data-slot="dropdown-menu-trigger"][data-size^="icon"],
+  [data-slot="popover-trigger"][data-size^="icon"] {
     min-width: 2.5rem;
   }
   .touch-link {
     min-height: 2.5rem;
   }
+}
+
+/* prévia animada das legendas (galeria de estilos) */
+@keyframes cap-pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+@keyframes cap-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* a fonte das legendas no arquivo final (Poppins, OFL), para as prévias ficarem fiéis */
+@font-face {
+  font-family: "Poppins Legenda";
+  src: url("/app/fontes/Poppins-ExtraBold.ttf") format("truetype");
+  font-weight: 700 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins Legenda";
+  src: url("/app/fontes/Poppins-SemiBold.ttf") format("truetype");
+  font-weight: 500 699;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poppins Legenda";
+  src: url("/app/fontes/Poppins-Regular.ttf") format("truetype");
+  font-weight: 100 499;
+  font-display: swap;
 }

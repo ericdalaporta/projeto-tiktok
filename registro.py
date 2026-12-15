@@ -117,7 +117,65 @@ VIDEO: dict[str, dict] = {
         "unidade": "segundo gerado (720p)", "resolucao": "720p", "max_s": 20.0,
         "vertical": "segue a imagem de entrada", "referencia": "imagem inicial",
         "notas": "Premium de referência.", "limites": "Quase 10× o LongCat 720p."},
+    # ── candidatos 1080p nativos e complementares (pesquisa de 2026-12-15; nenhum testado, nenhum aprovado) ──
+    "fal-ai/ltx-2.3/image-to-video/fast": {
+        "nome": "LTX 2.3 Fast (1080p)", "criador": "Lightricks",
+        "cobranca": {"tipo": "segundo", "preco": "0.06", "duracoes": [6, 8, 10, 12, 14, 16, 18, 20]},
+        "unidade": "segundo gerado (1080p)", "resolucao": "1080p", "max_s": 20.0,
+        "parametros": {"resolution": "1080p", "generate_audio": False},
+        "vertical": "segue a imagem de entrada", "referencia": "imagem inicial",
+        "notas": "O 1080p nativo mais barato do fal na pesquisa (US$ 0,06/s; 1440p 0,12; 2160p 0,24). Mínimo de 6 s "
+                 "por clipe.", "limites": "Quase 5× a meta do Premium por segundo; fidelidade não testada."},
+    "runware/prunaai:p-video@720p": {
+        "nome": "Pruna P-Video (720p, Runware)", "criador": "Pruna AI", "provedor": "runware",
+        "endpoint": "prunaai:p-video@0",
+        "cobranca": {"tipo": "segundo", "preco": "0.02", "duracoes": list(range(1, 11))},
+        "unidade": "segundo gerado (720p, modo padrão)", "resolucao": "720p", "max_s": 10.0,
+        "parametros": {"resolution": "720p", "fps": 24},
+        "vertical": "segue a imagem de entrada (720×1280)", "referencia": "imagem inicial (frameImages)",
+        "notas": "Runware: US$ 0,02/s (padrão) e 0,005/s (rascunho). Duração livre de 1 a 10 s inteiros.",
+        "limites": "Integração de vídeo da Runware não ligada à produção; a Runware exige fatura paga para vídeo."},
+    "runware/prunaai:p-video@1080p": {
+        "nome": "Pruna P-Video (1080p, Runware)", "criador": "Pruna AI", "provedor": "runware",
+        "endpoint": "prunaai:p-video@0",
+        "cobranca": {"tipo": "segundo", "preco": "0.04", "duracoes": list(range(1, 11))},
+        "unidade": "segundo gerado (1080p, modo padrão)", "resolucao": "1080p", "max_s": 10.0,
+        "parametros": {"resolution": "1080p", "fps": 24},
+        "vertical": "segue a imagem de entrada (1080×1920)", "referencia": "imagem inicial (frameImages)",
+        "notas": "1080p nativo mais barato da pesquisa em modo padrão (US$ 0,04/s).",
+        "limites": "Ainda 2× a meta por segundo do Premium; qualidade não testada."},
+    "runware/prunaai:p-video@1080p-rascunho": {
+        "nome": "Pruna P-Video (1080p rascunho, Runware)", "criador": "Pruna AI", "provedor": "runware",
+        "endpoint": "prunaai:p-video@0", "rascunho": True,
+        "cobranca": {"tipo": "segundo", "preco": "0.01", "duracoes": list(range(1, 11))},
+        "unidade": "segundo gerado (modo rascunho)", "resolucao": "1080p", "max_s": 10.0,
+        "parametros": {"resolution": "1080p", "fps": 24, "settings": {"draft": True}},
+        "vertical": "segue a imagem de entrada", "referencia": "imagem inicial (frameImages)",
+        "notas": "O único 1080p dentro da meta do Premium (US$ 0,01/s), mas o próprio esquema descreve o rascunho como "
+                 "“prévia em resolução menor”: não conta como 1080p nativo.",
+        "limites": "Rascunho: fora dos planos (nunca vendido como Full HD nativo)."},
+    "runware/alibaba:wan@2.6-flash@1080p": {
+        "nome": "Wan 2.6 Flash (1080p sem áudio, Runware)", "criador": "Alibaba", "provedor": "runware",
+        "endpoint": "alibaba:wan@2.6-flash",
+        "cobranca": {"tipo": "segundo", "preco": "0.0375", "duracoes": [5, 10, 15]},
+        "unidade": "segundo gerado (1080p, sem áudio)", "resolucao": "1080p", "max_s": 15.0,
+        "parametros": {"resolution": "1080p"},
+        "vertical": "segue a imagem de entrada", "referencia": "imagem inicial",
+        "notas": "Metade do preço do mesmo modelo no fal (US$ 0,075/s) porque a Runware cobra sem áudio à parte. "
+                 "Durações supostas iguais às do fal (5/10/15 s): conferir.",
+        "limites": "2× a meta por segundo do Premium; qualidade não testada."},
+    "runware/minimax:4@2@1080p": {
+        "nome": "Hailuo 2.3 Fast (1080p, Runware)", "criador": "MiniMax", "provedor": "runware",
+        "endpoint": "minimax:4@2",
+        "cobranca": {"tipo": "segundo", "preco": "0.055", "duracoes": [6, 10]},
+        "unidade": "segundo gerado (1080p)", "resolucao": "1080p", "max_s": 10.0,
+        "parametros": {"resolution": "1080p"},
+        "vertical": "segue a imagem de entrada", "referencia": "imagem inicial",
+        "notas": "768p a US$ 0,0317/s; 1080p a 0,055/s. Só 6 ou 10 s.", "limites": "Acima da meta do Premium."},
 }
+# Modelos vistos só na pesquisa (catálogo público), fora da produção: o app ainda não monta o pedido de vídeo da
+# Runware. Ficam no catálogo do laboratório para comparar preço e para o piloto.
+PROVEDORES = {"fal": ("fal.ai", "FAL_KEY"), "runware": ("Runware", "RUNWARE_API_KEY")}
 
 # ── voz (ElevenLabs pelo fal) ─────────────────────────────────────────────────────────────
 # primeiro quadro POV (pipeline B, docs/POV.md): edição de imagem com várias referências. Preço da página pública do fal,
@@ -165,6 +223,15 @@ def _ceil(x: Decimal) -> int:
 
 def endpoint(mid: str) -> str:
     return VIDEO[mid].get("endpoint") or mid
+
+
+def provedor(mid: str) -> str:
+    return VIDEO[mid].get("provedor") or "fal"
+
+
+def nativo(mid: str) -> bool:
+    """Gera de verdade na resolução anunciada (o modo rascunho é uma prévia em resolução menor)."""
+    return not VIDEO[mid].get("rascunho")
 
 
 def custo_clipe(mid: str, segundos: float) -> dict:
@@ -237,15 +304,20 @@ def estado(mid: str, ver: dict, aprovados: set, testados: set, saldo: Optional[d
     """As oito etapas de um modelo de vídeo, cada uma com motivo. `ver` é a verificação ao vivo do catálogo do fal
     (ou {}), `saldo` o último saldo lido da conta (ou None: desconhecido, nunca inventado)."""
     vivo = (ver or {}).get(endpoint(mid)) or {}
-    tem_chave = bool(os.environ.get("FAL_KEY"))
+    nome_prov, var = PROVEDORES[provedor(mid)]
+    tem_chave = bool(os.environ.get(var))
+    if provedor(mid) != "fal":                       # a chave do fal não diz nada sobre outra conta
+        chave_ok, saldo = None, None
     e = {
-        "configurado": (tem_chave, "FAL_KEY no servidor" if tem_chave else "falta FAL_KEY no servidor"),
+        "configurado": (tem_chave, f"{var} no servidor" if tem_chave else f"falta {var} no servidor"),
         "autenticado": (chave_ok is True, "chave aceita pelo fal" if chave_ok else
                         "chave recusada" if chave_ok is False else "chave ainda não testada"),
-        "disponivel": (vivo.get("estado") == "active", f"estado no fal: {vivo.get('estado') or 'não verificado'}"),
+        "disponivel": (vivo.get("estado") in ("active", "live"),
+                       f"estado em {nome_prov}: {vivo.get('estado') or 'não verificado'}"),
         "preco_conferido": (preco_recente(agora=agora), f"tabela pública de {CONFERIDO}" if preco_recente(agora=agora)
                             else f"preço de {CONFERIDO} passou de {VALIDADE_PRECO_DIAS} dias: confira de novo"),
-        "uso_comercial": (vivo.get("licenca") == "commercial", f"licença no fal: {vivo.get('licenca') or 'não verificada'}"),
+        "uso_comercial": (vivo.get("licenca") == "commercial",
+                          f"licença em {nome_prov}: {vivo.get('licenca') or 'não verificada'}"),
         "com_saldo": (bool(saldo) and D(str(saldo.get("valor") or 0)) > 0,
                       f"saldo lido: US$ {saldo['valor']}" if saldo else "saldo desconhecido (não lido)"),
         "testado": (mid in testados, "geração real registrada" if mid in testados else "nunca gerado de verdade"),
@@ -271,7 +343,8 @@ def carregar_verificacao(caminho) -> dict:
 def resumo_video(mid: str) -> dict:
     m = VIDEO[mid]
     r10 = custo_clipe(mid, min(10, m["max_s"]))
-    return {"id": mid, "endpoint": endpoint(mid), "nome": m["nome"], "criador": m["criador"], "provedor": "fal.ai",
+    return {"id": mid, "endpoint": endpoint(mid), "nome": m["nome"], "criador": m["criador"],
+            "provedor": PROVEDORES[provedor(mid)][0], "nativo": nativo(mid),
             "unidade": m["unidade"], "preco": m["cobranca"]["preco"], "resolucao": m["resolucao"], "max_s": m["max_s"],
             "duracoes": m["cobranca"].get("duracoes") or ("livre (quadros)" if m["cobranca"]["tipo"] in
                                                            ("quadros", "megapixel") else f"{m['cobranca'].get('segundos')} s fixos"),

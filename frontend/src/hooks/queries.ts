@@ -10,7 +10,17 @@ export const keys = {
   publications: ["publicacoes"] as const,
   adPublications: (id: string) => ["publicacoes", id] as const,
   creator: (id: string) => ["criador", id] as const,
+  preferences: ["preferencias"] as const,
+  products: ["produtos"] as const,
 };
+
+export function usePreferences() {
+  return useQuery({ queryKey: keys.preferences, queryFn: api.preferences, staleTime: 60_000 });
+}
+
+export function useProducts(enabled = true) {
+  return useQuery({ queryKey: keys.products, queryFn: api.products, enabled, staleTime: 30_000 });
+}
 
 export function useAccount() {
   return useQuery({ queryKey: keys.account, queryFn: api.account, staleTime: 15_000 });

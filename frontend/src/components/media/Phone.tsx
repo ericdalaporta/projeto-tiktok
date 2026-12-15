@@ -1,39 +1,139 @@
-import type { ReactNode } from "react";
-import { Mic, MicOff } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { CaptionStyle } from "@/types/api";
+import { prefersReducedMotion } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
-/** Aparência de cada estilo de legenda, fiel ao que a montagem desenha (criador.ESTILOS_LEGENDA). */
-const STYLE: Record<CaptionStyle, { base: string; active?: string; activeIndex?: number; upper: boolean; box?: boolean }> = {
-  padrao: { base: "font-extrabold text-white", active: "#FFF000", activeIndex: 1, upper: true },
-  dinamica: { base: "font-black text-white", active: "#25F4EE", activeIndex: 1, upper: true },
-  minima: { base: "font-medium text-white", upper: false },
-  contraste: { base: "font-extrabold text-white", active: "#FFE500", activeIndex: 1, upper: true, box: true },
-  destaque: { base: "font-extrabold text-white", active: "#FE2C55", activeIndex: 2, upper: true },
+/** Fonte das prévias: a mesma Poppins (OFL) que a montagem usa no arquivo final, servida pelo app em /app/fontes. */
+export const CAPTION_FONT = '"Poppins Legenda", "Inter Variable", ui-sans-serif, system-ui, sans-serif';
+
+type Mode = "bloco" | "ativa" | "chave" | "uma" | "karaoke" | "revelar" | "marca";
+interface Spec {
+  mode: Mode;
+  weight: number;
+  upper: boolean;
+  /** cor da palavra falada (modo "ativa") ou da palavra-chave */
+  active?: string;
+  outline?: "fino" | "medio" | "grosso" | "nenhum";
+  shadow?: boolean;
+  box?: "preta" | "translucida";
+  pop?: boolean;
+  scale: number;
+  tracking?: string;
+  align?: "centro" | "esquerda";
+  position?: "baixo" | "meio";
+  rotate?: number;
+  fade?: boolean;
+}
+
+/** Desenho e ritmo de cada estilo, fiéis a criador.ESTILOS_LEGENDA (cores convertidas de &HBBGGRR&). */
+export const CAPTION_SPECS: Record<CaptionStyle, Spec> = {
+  padrao: { mode: "ativa", weight: 800, upper: true, active: "#FFF000", outline: "medio", shadow: true, scale: 1 },
+  dinamica: { mode: "ativa", weight: 800, upper: true, active: "#25F4EE", outline: "medio", pop: true, scale: 1.04 },
+  minima: { mode: "bloco", weight: 400, upper: false, outline: "fino", shadow: true, scale: 0.72 },
+  contraste: { mode: "ativa", weight: 800, upper: true, active: "#FFE500", box: "preta", scale: 0.92 },
+  destaque: { mode: "chave", weight: 800, upper: true, active: "#FE2C55", outline: "medio", shadow: true, scale: 0.98 },
+  palavra: { mode: "uma", weight: 800, upper: true, outline: "grosso", shadow: true, pop: true, scale: 1.25 },
+  karaoke: { mode: "karaoke", weight: 800, upper: true, active: "#FFD928", outline: "medio", shadow: true, scale: 0.96 },
+  revelar: { mode: "revelar", weight: 800, upper: true, outline: "medio", shadow: true, scale: 0.96 },
+  editorial: { mode: "bloco", weight: 600, upper: false, outline: "nenhum", shadow: true, scale: 0.74, align: "esquerda", fade: true },
+  cinematico: { mode: "bloco", weight: 600, upper: true, outline: "nenhum", shadow: true, scale: 0.58, tracking: "0.16em", fade: true },
+  contorno: { mode: "bloco", weight: 800, upper: false, outline: "grosso", scale: 1.02 },
+  central: { mode: "bloco", weight: 800, upper: true, outline: "medio", shadow: true, scale: 1.14, position: "meio", pop: true },
+  marca: { mode: "marca", weight: 800, upper: true, active: "#FFD928", scale: 0.92 },
+  classico: { mode: "bloco", weight: 600, upper: false, box: "translucida", scale: 0.66 },
+  impacto: { mode: "bloco", weight: 800, upper: true, outline: "grosso", shadow: true, scale: 1.3, rotate: 3, pop: true },
 };
 
-export function CaptionSample({ style, text, className }: { style: CaptionStyle; text: string; className?: string }) {
-  const s = STYLE[style];
-  const words = (s.upper ? text.toUpperCase() : text).split(" ");
-  const outline =
-    style === "minima"
-      ? "0 1px 2px rgb(0 0 0 / .7)"
-      : "-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000, 0 2px 4px rgb(0 0 0 / .5)";
+const OUTLINE: Record<NonNullable<Spec["outline"]>, string> = {
+  nenhum: "",
+  fino: "0 0 1px #000, 0 1px 1px rgb(0 0 0 / .8)",
+  medio: "-1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000",
+  grosso:
+    "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 0 0 #000, -2px 0 0 #000",
+};
+
+/** Um relógio compartilhado para animar a palavra falada; parado se a pessoa pede menos movimento. */
+export function useCaptionTick(ms = 520, enabled = true): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled || prefersReducedMotion()) return;
+    const id = setInterval(() => setTick((n) => n + 1), ms);
+    return () => clearInterval(id);
+  }, [ms, enabled]);
+  return tick;
+}
+
+function keyword(words: string[]): number {
+  let best = 0;
+  words.forEach((w, i) => {
+    if (w.length > (words[best]?.length ?? 0)) best = i;
+  });
+  return best;
+}
+
+export function CaptionSample({
+  style,
+  text,
+  tick = 1,
+  className,
+  size = 15,
+}: {
+  style: CaptionStyle;
+  text: string;
+  tick?: number;
+  className?: string;
+  size?: number;
+}) {
+  const s = CAPTION_SPECS[style];
+  const words = (s.upper ? text.toUpperCase() : text).split(/\s+/).filter(Boolean);
+  const n = words.length;
+  const at = tick % (n + 1); // uma pausa no fim de cada volta
+  const cur = Math.min(at, n - 1);
+  const shadow = [OUTLINE[s.outline ?? "nenhum"], s.shadow ? "0 2px 6px rgb(0 0 0 / .45)" : ""].filter(Boolean).join(", ");
+  const base: CSSProperties = {
+    fontFamily: CAPTION_FONT,
+    fontWeight: s.weight,
+    fontSize: size * s.scale,
+    letterSpacing: s.tracking,
+    color: "#fff",
+    textShadow: shadow || undefined,
+    lineHeight: 1.15,
+  };
+  const shown = s.mode === "uma" ? [words[cur] ?? ""] : words;
   return (
-    <span className={cn("inline-flex flex-wrap justify-center gap-x-[0.28em] leading-tight", className)}>
-      {words.map((w, i) => (
-        <span
-          key={i}
-          className={cn(s.base, s.box && "rounded-[3px] bg-black px-[0.22em]", style === "dinamica" && i === s.activeIndex && "scale-110")}
-          style={{
-            textShadow: s.box ? undefined : outline,
-            color: i === s.activeIndex && s.active ? s.active : undefined,
-            display: "inline-block",
-          }}
-        >
-          {w}
-        </span>
-      ))}
+    <span
+      className={cn(
+        "inline-flex max-w-full flex-wrap gap-x-[0.28em] gap-y-[0.1em]",
+        s.align === "esquerda" ? "justify-start text-left" : "justify-center text-center",
+        className,
+      )}
+      style={{
+        transform: s.rotate ? `rotate(${s.rotate}deg)` : undefined,
+        ...(s.box === "translucida" ? { background: "rgb(0 0 0 / .55)", padding: "0.15em 0.45em", borderRadius: 4 } : {}),
+      }}
+      data-caption-style={style}
+    >
+      {shown.map((w, i) => {
+        const idx = s.mode === "uma" ? cur : i;
+        const spoken = idx === cur && at < n;
+        const st: CSSProperties = { ...base, display: "inline-block", transition: "color 120ms, transform 120ms, opacity 160ms" };
+        if (s.box === "preta") Object.assign(st, { background: "#000", padding: "0 0.22em", borderRadius: 3 });
+        if (s.mode === "ativa" && spoken) st.color = s.active;
+        if (s.mode === "chave" && idx === keyword(words)) st.color = s.active;
+        if (s.mode === "karaoke" && idx <= cur && at < n) st.color = s.active;
+        if (s.mode === "revelar") st.opacity = idx <= cur || at >= n ? 1 : 0;
+        if (s.mode === "marca") {
+          st.textShadow = spoken ? "none" : "0 1px 3px rgb(0 0 0 / .6)";
+          if (spoken) Object.assign(st, { background: s.active, color: "#101010", padding: "0 0.22em", borderRadius: 3 });
+        }
+        if (s.pop && spoken) st.transform = "scale(1.1)";
+        if (s.mode === "uma") st.animation = "cap-pop 520ms ease-out";
+        return (
+          <span key={s.mode === "uma" ? `${w}-${tick}` : i} style={st}>
+            {w}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -43,59 +143,11 @@ export function PhoneFrame({ children, className }: { children: ReactNode; class
   return (
     <div
       className={cn(
-        "relative aspect-[9/16] w-full overflow-hidden rounded-[28px] border-[5px] border-[#111113] bg-[#111113] shadow-lg dark:border-[#26262b]",
+        "relative aspect-[9/16] w-full overflow-hidden rounded-[26px] border-[5px] border-[#16181b] bg-[#16181b] shadow-lg dark:border-[#2a2d32]",
         className,
       )}
     >
-      <div className="absolute top-2 left-1/2 z-10 h-[14px] w-[30%] -translate-x-1/2 rounded-full bg-black/80" aria-hidden />
-      <div className="absolute inset-0 overflow-hidden rounded-[23px]">{children}</div>
+      <div className="absolute inset-0 overflow-hidden rounded-[21px]">{children}</div>
     </div>
-  );
-}
-
-/** Prévia ilustrativa (não é o vídeo): a foto enquadrada em 9:16, o modo e o estilo da legenda. */
-export function CreationPreview({
-  photo,
-  modeName,
-  captions,
-  captionStyle,
-  narration,
-  sample,
-  emptyLabel,
-}: {
-  photo: string;
-  modeName: string;
-  captions: boolean;
-  captionStyle: CaptionStyle;
-  narration: boolean;
-  sample: string;
-  emptyLabel: string;
-}) {
-  return (
-    <PhoneFrame>
-      {photo ? (
-        <>
-          <img src={photo} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-2xl" />
-          <img src={photo} alt="" className="absolute inset-0 h-full w-full object-contain" />
-        </>
-      ) : (
-        <div className="absolute inset-0 grid place-items-center bg-gradient-to-b from-[#232328] to-[#0f0f11] px-6 text-center text-xs text-white/60">
-          {emptyLabel}
-        </div>
-      )}
-      <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/45 to-transparent" aria-hidden />
-      <div className="absolute top-7 left-3 flex items-center gap-1.5">
-        <span className="rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur">{modeName}</span>
-        <span className="grid size-5 place-items-center rounded-full bg-black/55 text-white backdrop-blur" aria-hidden>
-          {narration ? <Mic className="size-3" /> : <MicOff className="size-3" />}
-        </span>
-      </div>
-      {captions && (
-        <div className="absolute inset-x-3 bottom-[26%] text-center text-[15px]">
-          <CaptionSample style={captionStyle} text={sample} />
-        </div>
-      )}
-      <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/40 to-transparent" aria-hidden />
-    </PhoneFrame>
   );
 }

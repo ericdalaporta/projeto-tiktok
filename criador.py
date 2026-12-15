@@ -295,8 +295,11 @@ EDICAO_PADRAO = {"legenda": "padrao", "voz": 1.0, "ambiente": 0.14, "animacao": 
 ANIMACOES = {"auto": "Automática (escolhe a mais segura para a foto)", "zoom": "Zoom suave",
              "profundidade": "Profundidade (a câmera passa diante do produto)",
              "detalhes": "Planos de detalhe da própria foto"}
-LEGENDAS = {"padrao": "Padrão (aprovada)", "dinamica": "Moderna dinâmica", "minima": "Mínima",
-            "contraste": "Alto contraste", "destaque": "Palavra-chave em destaque"}
+LEGENDAS = {"padrao": "Destaque amarelo", "dinamica": "Dinâmico", "minima": "Minimalista",
+            "contraste": "Caixa preta", "destaque": "Palavra-chave", "palavra": "Palavra por palavra",
+            "karaoke": "Karaokê", "revelar": "Revelação", "editorial": "Editorial", "cinematico": "Cinemático",
+            "contorno": "Contorno", "central": "Texto central", "marca": "Marca-texto", "classico": "Clássico",
+            "impacto": "Impacto"}
 
 
 def edicao(v: dict) -> dict:
@@ -414,6 +417,58 @@ async def defeitos_do_clipe(path: Path, dur: float, pedido_s: float) -> list[str
         except (ProviderError, OSError):
             return ["mídia inválida (o arquivo não abre)"]
         return defeitos_fatais(medidas_de_quadros(bruto), dur, pedido_s)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+# ── alertas incertos (não bloqueiam): o que pode ser defeito mas depende de olhar ─────────────
+# Diferente do defeito fatal: nunca recusa nem refaz um clipe sozinho. Vai para o laboratório e para a revisão.
+QW_AL, QH_AL, FPS_AL = 90, 160, 8
+ALERTA = {"pisca_salto": 7.0,      # salto de luma média (0–255) entre quadros seguidos que conta como "piscada"
+          "pisca_vezes": 4,        # inversões de sentido desses saltos para chamar de cintilação
+          "borrado": 3.2}          # energia média do laplaciano (0–255) abaixo disto = possível desfoque
+
+
+def _nitidez(q: bytes, w: int = QW_AL, h: int = QH_AL) -> float:
+    """Média do |laplaciano| (4 vizinhos) no miolo do quadro: imagem borrada tem bordas fracas."""
+    total, n = 0, 0
+    for y in range(1, h - 1, 2):
+        base = y * w
+        for x in range(1, w - 1, 2):
+            i = base + x
+            total += abs(4 * q[i] - q[i - 1] - q[i + 1] - q[i - w] - q[i + w])
+            n += 1
+    return total / n if n else 0.0
+
+
+def alertas_de_quadros(bruto: bytes, w: int = QW_AL, h: int = QH_AL, lim: dict = ALERTA) -> dict:
+    """{alertas, medidas}: cintilação (brilho que sobe e desce várias vezes) e possível desfoque."""
+    n = w * h
+    quadros = [bruto[k:k + n] for k in range(0, len(bruto) - n + 1, n)]
+    if len(quadros) < 3:
+        return {"alertas": [], "medidas": {}}
+    medias = [sum(q) / n for q in quadros]
+    saltos = [b - a for a, b in zip(medias, medias[1:]) if abs(b - a) >= lim["pisca_salto"]]
+    inversoes = sum(1 for a, b in zip(saltos, saltos[1:]) if (a > 0) != (b > 0))
+    nitidez = sorted(_nitidez(q, w, h) for q in quadros)
+    mediana = nitidez[len(nitidez) // 2]
+    alertas = []
+    if inversoes >= lim["pisca_vezes"]:
+        alertas.append("possível cintilação (o brilho pisca)")
+    if mediana < lim["borrado"]:
+        alertas.append("possível desfoque (bordas fracas)")
+    return {"alertas": alertas, "medidas": {"inversoes_brilho": inversoes, "nitidez_mediana": round(mediana, 2)}}
+
+
+async def alertas_do_clipe(path: Path) -> dict:
+    work = tempfile.mkdtemp(prefix="alerta-")
+    try:
+        try:
+            await ff("-protocol_whitelist", "file", "-i", str(path), "-vf",
+                     f"fps={FPS_AL},scale={QW_AL}:{QH_AL},format=gray", "-f", "rawvideo", "q.raw", cwd=work)
+            return alertas_de_quadros(Path(work, "q.raw").read_bytes())
+        except (ProviderError, OSError):
+            return {"alertas": [], "medidas": {}}
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1479,11 +1534,17 @@ async def quadro_pov(v: dict, cena: dict, cookies: dict, opcao: dict) -> str:
     refs = [v["produto_img"]]
     if formato_de(v) == "pov_unboxing" and primeira and v.get("embalagem_img"):
         refs.append(v["embalagem_img"])
+    extra = v.get("referencia_img") if v.get("referencia_img") and _meu_arquivo(v["referencia_img"]) else None
     if not primeira:
         base = (v["roteiro"]["cenas"][ia[0]].get("imagem") or {})
         if base.get("pov") and base.get("url"):
             refs.append(base["url"])
+    if extra:                                       # outra foto do mesmo produto (opcional): só reforça a fidelidade
+        refs.append(extra)
     prompt = prompt_quadro_pov(v, cena, primeira, len(refs))
+    if extra:
+        prompt = ("The last image is another real photo of the same product from a different angle: use it only to "
+                  "keep the product identical. " + prompt)[:2000]
     sig = _assina("pov", prompt, *refs)
     if cena.get("imagem") and cena["imagem"].get("sig") == sig:
         return cena["imagem"]["url"]
@@ -1682,6 +1743,11 @@ async def fazer_cena(v: dict, i: int, cookies: dict, escolha: dict) -> None:
                      "simulado": video["provider_id"] == simulacao.PROVEDOR}
     if defeitos:                                   # preto, parado, sem imagem, incompleto ou ilegível: não serve
         cena["clipe"]["defeitos"] = defeitos
+    else:                                          # incertos: só registrados (laboratório e revisão), nunca bloqueiam
+        al = await alertas_do_clipe(library.file_path(url))
+        if al["alertas"] or al["medidas"]:
+            cena["clipe"]["alertas"] = al["alertas"]
+            cena["clipe"]["medidas"] = al["medidas"]
     cena.pop("qc", None)
     cena.pop("tarefa", None)
     cena["erro"] = ""
@@ -1967,6 +2033,43 @@ ESTILOS_LEGENDA = {
     "destaque": {"fala": "90,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,2,90,150,600,1",
                  "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
                  "ativa": "", "maiusculas": True, "palavra": False, "chave": "&H552CFE&"},
+
+    # ── estilos novos (2026-12-15): cada um muda o desenho E o ritmo na exportação, não só o nome ──
+    "palavra": {"fala": "112,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,9,2,2,90,150,650,1",
+                "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                "ativa": "", "maiusculas": True, "palavra": True, "modo": "uma_palavra",
+                "efeito": "\\fscx82\\fscy82\\t(0,80,\\fscx100\\fscy100)"},
+    "karaoke": {"fala": "88,&H0028D9FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,2,2,90,150,600,1",
+                "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                "ativa": "", "maiusculas": True, "palavra": True, "modo": "karaoke"},
+    "revelar": {"fala": "88,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,7,2,2,90,150,600,1",
+                "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                "ativa": "", "maiusculas": True, "palavra": True, "modo": "revelar"},
+    "editorial": {"fala": "66,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,0,3,1,90,230,540,1",
+                  "tela": "58,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,0,3,7,90,230,260,1",
+                  "ativa": "", "maiusculas": False, "palavra": False, "fonte": "Poppins SemiBold",
+                  "efeito": "\\fad(120,80)"},
+    "cinematico": {"fala": "52,&H00F2F2F2,&H00F2F2F2,&H00000000,&H78000000,0,0,0,0,100,100,9,0,1,0,2,2,120,180,560,1",
+                   "tela": "48,&H00F2F2F2,&H00F2F2F2,&H00000000,&H78000000,0,0,0,0,100,100,9,0,1,0,2,8,120,180,280,1",
+                   "ativa": "", "maiusculas": True, "palavra": False, "fonte": "Poppins SemiBold",
+                   "efeito": "\\fad(260,200)"},
+    "contorno": {"fala": "94,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,12,0,2,90,150,600,1",
+                 "tela": "70,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,10,0,8,90,150,260,1",
+                 "ativa": "", "maiusculas": False, "palavra": False},
+    "central": {"fala": "104,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,8,3,5,110,170,0,1",
+                "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+                "ativa": "", "maiusculas": True, "palavra": False,
+                "efeito": "\\fscx92\\fscy92\\t(0,100,\\fscx100\\fscy100)"},
+    "marca": {"fala": "84,&H00FFFFFF,&H00FFFFFF,&HFF000000,&H00000000,-1,0,0,0,100,100,0,0,3,14,0,2,90,150,600,1",
+              "tela": "70,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,18,0,8,90,150,260,1",
+              "ativa": "", "maiusculas": True, "palavra": True, "modo": "marca", "caixa": "&H0028D9FF&"},
+    "classico": {"fala": "60,&H00FFFFFF,&H00FFFFFF,&H8C000000,&H00000000,0,0,0,0,100,100,0,0,3,12,0,2,110,170,480,1",
+                 "tela": "56,&H00FFFFFF,&H00FFFFFF,&H8C000000,&H00000000,0,0,0,0,100,100,0,0,3,12,0,8,110,170,260,1",
+                 "ativa": "", "maiusculas": False, "palavra": False, "fonte": "Poppins SemiBold"},
+    "impacto": {"fala": "118,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,11,4,2,90,170,640,1",
+                "tela": "74,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,-1,0,0,0,100,100,0,0,3,20,0,8,90,150,250,1",
+                "ativa": "", "maiusculas": True, "palavra": False,
+                "efeito": "\\frz-3\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)"},
 }
 VOLTA = "\\c&HFFFFFF&\\fscx100\\fscy100"     # depois da palavra em destaque: cor e escala do estilo (mantém o tamanho)
 _VAZIAS_LEGENDA = set("para com que uma isso esse essa este esta aqui voce você mais muito como pelo pela seus suas "
@@ -2000,37 +2103,75 @@ def _tamanho_que_cabe(palavras: list, estilo: dict) -> Optional[int]:
     return None if maior * tam * fator <= util else max(40, int(util / (maior * fator)))
 
 
+def _fonte_do_estilo(e: dict, fonte: str) -> str:
+    """A fonte própria do estilo, se o arquivo existe; senão a fonte da montagem (nunca some o texto)."""
+    pedida = e.get("fonte")
+    arquivo = {"Poppins SemiBold": "Poppins-SemiBold.ttf", "Poppins": "Poppins-Regular.ttf"}.get(pedida or "")
+    return pedida if arquivo and (FONTES / arquivo).is_file() and fonte.startswith("Poppins") else fonte
+
+
 def legendas_ass(grupos: list[dict], telas: list[dict], fonte: str, estilo: str = "padrao",
                  chaves: Optional[set] = None) -> str:
     e = ESTILOS_LEGENDA.get(estilo, ESTILOS_LEGENDA["padrao"])
+    f_estilo = _fonte_do_estilo(e, fonte)
     linhas = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0",
               "ScaledBorderAndShadow: yes", "", "[V4+ Styles]",
               "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
               "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
               "MarginR, MarginV, Encoding",
-              f"Style: Fala,{fonte},{e['fala']}", f"Style: Tela,{fonte},{e['tela']}",
+              f"Style: Fala,{f_estilo},{e['fala']}", f"Style: Tela,{f_estilo},{e['tela']}",
               "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
     caixa = (lambda p: _limpo(p.upper())) if e["maiusculas"] else _limpo
+    modo = e.get("modo") or ("palavra_ativa" if e["palavra"] else "bloco")
+    efeito = e.get("efeito") or ""
+
+    def fala(a: float, b: float, texto: str) -> None:
+        linhas.append(f"Dialogue: 0,{_tempo_ass(a)},{_tempo_ass(b)},Fala,,0,0,0,,{texto}")
+
     for g in grupos:
         tam = _tamanho_que_cabe(g["palavras"], e)
         antes = f"{{\\fs{tam}}}" if tam else ""
-        if not e["palavra"]:                              # bloco inteiro de uma vez (com ou sem palavra-chave)
+        palavras = [caixa(p) for p in g["palavras"]]
+        tempos = g["tempos"]
+        if modo == "bloco":                               # bloco inteiro de uma vez (com ou sem palavra-chave)
             k = _chave_do_bloco(g["palavras"], chaves or set()) if e.get("chave") else None
-            texto = " ".join((f"{{\\c{e['chave']}\\fscx108\\fscy108}}{caixa(p)}{{{VOLTA}}}" if j == k else caixa(p))
-                             for j, p in enumerate(g["palavras"]))
-            linhas.append(f"Dialogue: 0,{_tempo_ass(g['ini'])},{_tempo_ass(g['fim'])},Fala,,0,0,0,,{antes}{texto}")
+            texto = " ".join((f"{{\\c{e['chave']}\\fscx108\\fscy108}}{p}{{{VOLTA}}}" if j == k else p)
+                             for j, p in enumerate(palavras))
+            fala(g["ini"], g["fim"], (f"{{{efeito}}}" if efeito else "") + antes + texto)
             continue
-        for j, (a, b) in enumerate(g["tempos"]):
-            fim = g["fim"] if j == len(g["tempos"]) - 1 else b
-            if e.get("pulo"):
-                ativa = f"{{\\c{e['ativa']}\\fscx100\\fscy100\\t(0,90,\\fscx114\\fscy114)}}"
-            else:
-                ativa = "{\\c" + e["ativa"] + "}"
-            texto = " ".join((ativa + caixa(p) + "{" + VOLTA + "}") if k == j else caixa(p) for k, p in enumerate(g["palavras"]))
-            if estilo == "padrao":                        # exatamente o texto aprovado
-                texto = " ".join(("{\\c&H00F0FF&}" + _limpo(p.upper()) + "{\\c&HFFFFFF&}") if k == j else _limpo(p.upper())
-                                 for k, p in enumerate(g["palavras"]))
-            linhas.append(f"Dialogue: 0,{_tempo_ass(a)},{_tempo_ass(fim)},Fala,,0,0,0,,{antes}{texto}")
+        if modo == "karaoke":                             # a cor enche cada palavra no tempo da fala
+            partes, cursor = [], g["ini"]
+            for j, (a, b) in enumerate(tempos):
+                espera = max(0, int(round((a - cursor) * 100)))
+                fim = g["fim"] if j == len(tempos) - 1 else b
+                dur = max(1, int(round((fim - a) * 100)))
+                partes.append((f"{{\\k{espera}}}" if espera else "") + f"{{\\kf{dur}}}{palavras[j]}")
+                cursor = fim
+            fala(g["ini"], g["fim"], antes + " ".join(partes))
+            continue
+        for j, (a, b) in enumerate(tempos):
+            fim = g["fim"] if j == len(tempos) - 1 else b
+            if modo == "uma_palavra":                     # só a palavra falada, grande, uma de cada vez
+                t1 = _tamanho_que_cabe([g["palavras"][j]], e)
+                fala(a, fim, f"{{{efeito}}}" + (f"{{\\fs{t1}}}" if t1 else "") + palavras[j])
+            elif modo == "revelar":                       # as palavras aparecem conforme são ditas (lugar fixo)
+                visiveis = " ".join(palavras[:j + 1])
+                resto = " ".join(palavras[j + 1:])
+                fala(a, fim, antes + visiveis + (f" {{\\alpha&HFF&}}{resto}" if resto else ""))
+            elif modo == "marca":                         # caixa colorida atrás da palavra falada
+                texto = " ".join((f"{{\\3c{e['caixa']}\\3a&H00&\\c&H101010&}}{p}{{\\3a&HFF&\\c&HFFFFFF&}}"
+                                  if k == j else p) for k, p in enumerate(palavras))
+                fala(a, fim, antes + texto)
+            else:                                         # palavra_ativa: o bloco todo, a palavra falada colorida
+                if e.get("pulo"):
+                    ativa = f"{{\\c{e['ativa']}\\fscx100\\fscy100\\t(0,90,\\fscx114\\fscy114)}}"
+                else:
+                    ativa = "{\\c" + e["ativa"] + "}"
+                texto = " ".join((ativa + p + "{" + VOLTA + "}") if k == j else p for k, p in enumerate(palavras))
+                if estilo == "padrao":                    # exatamente o texto aprovado
+                    texto = " ".join(("{\\c&H00F0FF&}" + _limpo(p.upper()) + "{\\c&HFFFFFF&}") if k == j
+                                     else _limpo(p.upper()) for k, p in enumerate(g["palavras"]))
+                fala(a, fim, antes + texto)
     for t in telas:
         linhas.append(f"Dialogue: 1,{_tempo_ass(t['ini'])},{_tempo_ass(t['fim'])},Tela,,0,0,0,,{_limpo(t['texto'])}")
     return "\n".join(linhas) + "\n"

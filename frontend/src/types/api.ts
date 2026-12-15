@@ -3,7 +3,11 @@
 
 export type ModeKey = "auto" | "pov_unboxing" | "pov_review" | "ugc_review" | "cinematico" | "demonstracao";
 export type VideoLanguage = "pt-BR" | "en" | "es";
-export type CaptionStyle = "padrao" | "dinamica" | "minima" | "contraste" | "destaque";
+export const CAPTION_STYLES = [
+  "padrao", "dinamica", "minima", "contraste", "destaque", "palavra", "karaoke", "revelar",
+  "editorial", "cinematico", "contorno", "central", "marca", "classico", "impacto",
+] as const;
+export type CaptionStyle = (typeof CAPTION_STYLES)[number];
 export type AdState = "rascunho" | "produzindo" | "pronto" | "falhou";
 export type StepKey = "analise" | "roteiro" | "narracao" | "quadros" | "cenas" | "legendas" | "montagem";
 
@@ -18,6 +22,10 @@ export interface Plan {
   descricao: string;
   inclui: string[];
   experimental: boolean;
+  resolucao?: string;
+  /** false: plano ainda em validação (não pode ser assinado) */
+  disponivel?: boolean;
+  validacao?: string;
 }
 
 export interface AccountSummary {
@@ -46,14 +54,16 @@ export interface AccountResponse {
   idiomas: Record<VideoLanguage, string>;
   estilos_legenda: Record<CaptionStyle, string>;
   aviso_conta: string;
+  problemas?: Record<string, string>;
 }
 
 export interface Voice {
   id: string;
   nome: string;
   descricao: string;
-  genero: "feminina" | "masculina";
+  genero: "feminina" | "masculina" | "neutra";
   estilo: string;
+  categorias?: string[];
   previa: string;
   previa_teste: boolean;
   idiomas: VideoLanguage[];
@@ -73,6 +83,7 @@ export interface CreateOptions {
   estilo_legenda: CaptionStyle;
   idioma: VideoLanguage;
   embalagem?: string;
+  referencia?: string;
   nome?: string;
   preco?: string;
   caracteristicas?: string;
@@ -134,9 +145,57 @@ export interface Ad {
   demonstracao: boolean;
   falas_mudaram: boolean;
   conta?: AccountSummary;
+  embalagem?: string | null;
+  referencia?: string | null;
+  versoes?: { n: number; em: number | null; url: string }[];
+  avaliacao?: Rating | null;
 }
 
-export type AdListItem = Pick<Ad, "id" | "nome" | "criado" | "estado" | "capa" | "video" | "foto" | "demonstracao">;
+export interface Rating {
+  estrelas: number;
+  problemas: string[];
+  comentario: string;
+  em?: number;
+}
+
+export type AdListItem = Pick<Ad, "id" | "nome" | "criado" | "estado" | "capa" | "video" | "foto" | "demonstracao"> &
+  Partial<Pick<Ad, "duracao_s" | "modo" | "idioma">>;
+
+/** Rascunho devolvido por "Duplicar": as mesmas escolhas, nada produzido nem cobrado. */
+export interface DuplicateDraft {
+  foto: string;
+  embalagem: string;
+  referencia: string;
+  formato: ModeKey;
+  narracao: boolean;
+  voz: string;
+  legendas: boolean;
+  estilo_legenda: CaptionStyle;
+  idioma: VideoLanguage;
+  nome: string;
+  preco: string;
+  info: string;
+}
+
+export interface Preferences {
+  voz?: string;
+  estilo_legenda?: CaptionStyle;
+  idioma?: VideoLanguage;
+  narracao?: boolean;
+  legendas?: boolean;
+}
+
+export interface SavedProduct {
+  id: string;
+  foto: string;
+  embalagem: string;
+  referencia: string;
+  nome: string;
+  info: string;
+  preco: string;
+  videos: number;
+  ultimo: number | null;
+}
 
 export interface TikTokAccount {
   id: string;

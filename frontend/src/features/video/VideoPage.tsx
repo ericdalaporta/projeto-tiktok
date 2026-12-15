@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { ArrowLeft, Check, Copy, Download, Info, Loader2, RotateCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Info, Loader2, RotateCw, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
+import { toast } from "sonner";
 import { errorMessage, ErrorState, PageSkeleton } from "@/components/layout/States";
 import { PhoneFrame } from "@/components/media/Phone";
+import { AdMenu } from "@/components/media/AdMenu";
 import { StatusBadge } from "@/components/media/Thumb";
+import { VideoPlayer } from "@/components/media/VideoPlayer";
 import { PublishPanel } from "@/components/publishing/PublishPanel";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,7 +53,7 @@ function Progress({ ad }: { ad: Ad }) {
           <p className="text-muted-foreground">{t("video.producingHint")}</p>
         </div>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <motion.div className="h-full rounded-full bg-brand" animate={{ width: `${pct}%` }} transition={{ duration: 0.6 }} />
+          <motion.div className="h-full rounded-full bg-tint" animate={{ width: `${pct}%` }} transition={{ duration: 0.6 }} />
         </div>
         <ol className="space-y-1" data-testid="steps">
           {ad.etapas.map((e) => (
@@ -68,7 +71,7 @@ function Progress({ ad }: { ad: Ad }) {
                 className={cn(
                   "grid size-6 shrink-0 place-items-center rounded-full",
                   e.estado === "feito" && "bg-foreground text-background",
-                  e.estado === "atual" && "bg-brand-soft text-brand-ink",
+                  e.estado === "atual" && "bg-tint-soft text-foreground",
                   e.estado === "pendente" && "border border-border-strong",
                 )}
               >
@@ -182,6 +185,88 @@ function CaptionStylePicker({ ad }: { ad: Ad }) {
   );
 }
 
+/** Avaliação do vídeo: guardada para escolher melhor modelos e modos nas próximas produções. Não treina modelo nenhum. */
+function RatingForm({ ad, problems }: { ad: Ad; problems: Record<string, string> }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [stars, setStars] = useState(ad.avaliacao?.estrelas ?? 0);
+  const [picked, setPicked] = useState<string[]>(ad.avaliacao?.problemas ?? []);
+  const [comment, setComment] = useState(ad.avaliacao?.comentario ?? "");
+  const [editing, setEditing] = useState(!ad.avaliacao);
+  const send = useMutation({
+    mutationFn: () => api.rate(ad.id, { estrelas: stars, problemas: picked, comentario: comment }),
+    onSuccess: (a) => {
+      qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a }));
+      setEditing(false);
+      toast.success(t("video.rating.thanks"));
+    },
+  });
+  return (
+    <section className="space-y-3 rounded-2xl border border-border bg-surface p-5" data-testid="rating">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[14px] font-semibold">{t("video.rating.title")}</p>
+          <p className="text-xs text-muted-foreground">{t("video.rating.hint")}</p>
+        </div>
+        {!editing && (
+          <Button variant="ghost" size="xs" onClick={() => setEditing(true)}>
+            {t("common.edit")}
+          </Button>
+        )}
+      </div>
+      <div role="radiogroup" aria-label={t("video.rating.title")} className="flex gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={stars === n}
+            aria-label={t("video.rating.stars", { count: n })}
+            disabled={!editing}
+            onClick={() => setStars(n)}
+            className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground disabled:hover:text-muted-foreground [@media(pointer:coarse)]:size-10"
+          >
+            <Star className={cn("size-5", n <= stars && "fill-foreground text-foreground")} aria-hidden />
+          </button>
+        ))}
+      </div>
+      {editing && stars > 0 && (
+        <>
+          {stars <= 4 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium">{t("video.rating.problems")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(problems).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={picked.includes(k)}
+                    onClick={() => setPicked((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]))}
+                    className={cn(
+                      "h-7 rounded-full border px-2.5 text-xs font-medium transition-colors",
+                      picked.includes(k) ? "border-foreground bg-foreground text-background" : "border-border text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <Textarea rows={2} value={comment} maxLength={500} placeholder={t("video.rating.commentPh")} onChange={(e) => setComment(e.target.value)} aria-label={t("video.rating.comment")} />
+          <div className="flex items-center justify-end gap-2">
+            {send.isError && <span className="text-xs text-danger">{errorMessage(send.error, t)}</span>}
+            <Button size="sm" onClick={() => send.mutate()} disabled={send.isPending} data-testid="rating-send">
+              {t("video.rating.send")}
+            </Button>
+          </div>
+        </>
+      )}
+      {!editing && ad.avaliacao && <p className="text-xs text-muted-foreground">{t("video.rating.saved")}</p>}
+    </section>
+  );
+}
+
 function Regenerate({ ad, label, variant = "outline" }: { ad: Ad; label: string; variant?: "outline" | "default" }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -227,17 +312,13 @@ function Regenerate({ ad, label, variant = "outline" }: { ad: Ad; label: string;
 export default function VideoPage() {
   const { id = "" } = useParams();
   const { t } = useTranslation();
-  const nav = useNavigate();
-  const qc = useQueryClient();
+  const { hash } = useLocation();
   const q = useAd(id);
   const account = useAccount();
-  const del = useMutation({
-    mutationFn: () => api.deleteAd(id),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.ads });
-      void nav("/meus-videos");
-    },
-  });
+  const [version, setVersion] = useState<number | null>(null);
+  useEffect(() => {
+    if (hash === "#publicar" && q.data?.estado === "pronto") document.getElementById("publicar")?.scrollIntoView({ block: "start" });
+  }, [hash, q.data?.estado]);
 
   if (q.isPending) return <PageSkeleton />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -258,41 +339,63 @@ export default function VideoPage() {
     );
   }
 
+  // vídeo que não terminou nunca toca: só o pronto tem player
+  const versions = ad.versoes ?? [];
+  const playable = ad.estado === "pronto" && !!ad.video;
+  const src = playable ? (version !== null ? versions.find((v) => v.n === version)?.url : undefined) ?? ad.video! : "";
+
   return (
     <div>
       {back}
-      <div className="grid gap-8 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]">
-        <div className="space-y-4 lg:sticky lg:top-10 lg:self-start">
-          <PhoneFrame className="mx-auto max-w-[380px]">
-            {ad.video ? (
-              <video
-                key={ad.video}
-                src={ad.video}
-                poster={ad.capa ?? undefined}
-                controls
-                playsInline
-                preload="metadata"
-                className="absolute inset-0 h-full w-full bg-black object-contain"
-                data-testid="player"
-              />
+      <div className="grid gap-8 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
+        <div className="space-y-3 lg:sticky lg:top-8 lg:self-start">
+          <PhoneFrame className="mx-auto max-w-[min(360px,calc((100dvh-13rem)*0.5625))]">
+            {playable ? (
+              <VideoPlayer src={src} poster={ad.capa ?? undefined} label={ad.nome} />
             ) : (
-              ad.foto && <img src={ad.foto} alt="" className="absolute inset-0 h-full w-full object-contain opacity-50" />
+              ad.foto && <img src={ad.foto} alt="" className="absolute inset-0 h-full w-full object-contain opacity-50 grayscale" />
             )}
           </PhoneFrame>
-          {ad.demonstracao && <p className="text-center text-xs font-medium text-warning">{t("video.demoVideo")}</p>}
+          {ad.demonstracao && <p className="text-center text-xs text-muted-foreground">{t("video.demoVideo")}</p>}
+          {playable && versions.length > 1 && (
+            <div className="rounded-2xl border border-border bg-surface p-3" data-testid="versions">
+              <p className="mb-2 px-1 text-xs font-semibold">{t("video.versions")}</p>
+              <ul className="space-y-0.5">
+                {[...versions].reverse().map((v) => {
+                  const cur = (version ?? versions[versions.length - 1]!.n) === v.n;
+                  return (
+                    <li key={v.n}>
+                      <button
+                        type="button"
+                        onClick={() => setVersion(v.n)}
+                        aria-pressed={cur}
+                        className={cn("touch-link flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[13px]", cur ? "bg-surface-2 font-medium" : "text-muted-foreground hover:text-foreground")}
+                      >
+                        {t("video.version", { n: v.n })}
+                        <span className="text-2xs">{formatDate(v.em, true)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-5">
           <header className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge state={ad.estado} />
+              <StatusBadge state={ad.estado} className="border border-border shadow-none" />
               <span className="text-xs text-muted-foreground">{formatDate(ad.criado, true)}</span>
             </div>
-            <h1 className="text-[26px] leading-tight font-semibold break-words">{ad.nome}</h1>
-            {ad.estado === "pronto" && ad.video && (
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="text-[26px] leading-tight font-semibold break-words">{ad.nome}</h1>
+              <AdMenu ad={ad} inPage />
+            </div>
+            {playable && (
               <div className="flex flex-wrap gap-2">
-                <Button asChild className="bg-brand text-brand-foreground hover:bg-brand-hover">
-                  <a href={ad.video} download={ad.arquivo} data-testid="download">
+                <Button asChild>
+                  <a href={src} download={ad.arquivo} data-testid="download">
                     <Download aria-hidden /> {t("video.download")}
                   </a>
                 </Button>
@@ -314,7 +417,10 @@ export default function VideoPage() {
             <>
               <PostEditor ad={ad} />
               <CaptionStylePicker ad={ad} />
-              <PublishPanel ad={ad} />
+              <div id="publicar" className="scroll-mt-8">
+                <PublishPanel ad={ad} />
+              </div>
+              <RatingForm ad={ad} problems={account.data?.problemas ?? {}} />
             </>
           )}
 
@@ -343,29 +449,6 @@ export default function VideoPage() {
               <span className="font-medium text-foreground">{t("video.aiLabel")}:</span> {ad.aviso_ia}
             </p>
           </section>
-
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-danger">
-                <Trash2 aria-hidden /> {t("video.delete")}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{t("video.delete")}</DialogTitle>
-                <DialogDescription>{t("video.deleteConfirm")}</DialogDescription>
-              </DialogHeader>
-              {del.isError && <p className="text-[13px] text-danger">{errorMessage(del.error, t)}</p>}
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="ghost">{t("common.cancel")}</Button>
-                </DialogClose>
-                <Button variant="destructive" onClick={() => del.mutate()} disabled={del.isPending}>
-                  {t("common.remove")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
     </div>

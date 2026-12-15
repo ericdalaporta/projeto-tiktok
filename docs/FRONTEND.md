@@ -21,6 +21,8 @@ FastAPI, na **mesma origem** (sem CORS, sem servidor extra). O FastAPI continua 
 | react-router | 8.5.4 | rotas, páginas carregadas sob demanda |
 | i18next / react-i18next | 27.2.12 / 18.0.3 | pt-BR, en, es |
 | @fontsource-variable/inter | 5.3.2 | fonte servida localmente |
+| sonner | 2.0.8 | avisos curtos (toasts) que seguem o tema |
+| media-chrome | 4.19.5 | player do vídeo pronto (só na página do vídeo) |
 | vitest / jsdom / @testing-library/* | 5.1.2 / 31.3.0 / 16.3.3 · 14.6.15 · 8.0.0 | testes |
 
 Nada pago, nenhum modelo comprado, nenhuma fonte ou recurso de terceiros fora dessas licenças abertas.
@@ -33,7 +35,7 @@ frontend/
   src/app/                   App (providers), router (páginas lazy), brand
   src/components/ui/         shadcn/ui
   src/components/{brand,layout,creation,media,publishing}/
-  src/features/{home,create,library,video,publishing,plans,settings}/
+  src/features/{home,create,library,video,publishing,settings}/   (create/draft.ts: rascunho)
   src/hooks/                 useTheme, consultas (TanStack Query)
   src/services/api.ts        cliente tipado da API /api/c (fetch + XHR para o envio com progresso)
   src/types/api.ts           tipos das respostas do backend
@@ -46,12 +48,12 @@ frontend/
 | Rota | Página |
 |---|---|
 | `/` | Visão geral |
-| `/criar` | criação em 4 etapas: modo, produto, voz e legendas, revisão |
-| `/meus-videos` | biblioteca: busca, filtros e páginas, tudo na URL |
-| `/anuncio/{id}` | progresso ou vídeo pronto |
-| `/publicacoes` | publicações (simulação) |
-| `/meu-plano` | planos e assinatura (simulada) |
-| `/minha-conta` | conta, idioma e tema |
+| `/criar` | criação em 3 etapas: produto e modo, personalização (idioma, narração, legendas), revisão; rascunho salvo |
+| `/meus-videos` | biblioteca: busca, um filtro de estado, grade, menu de três pontos |
+| `/anuncio/{id}` | progresso, vídeo pronto (player) ou falha (sem player), versões, avaliação |
+| `/publicacoes` | calendário e publicações (simulação) |
+| `/configuracoes` | plano (assinatura simulada), preferências criativas, aparência, idioma, conta |
+| `/meu-plano`, `/minha-conta` | redirecionam para `/configuracoes#plano` e `/configuracoes` |
 
 - **Arquivos estáticos:** `/painel/assets/*` saem com `Cache-Control: immutable` (nomes com hash).
 - **Interface antiga:** `web/cliente/` foi removida.
@@ -67,7 +69,7 @@ cd frontend
 npm ci              # instala exatamente o que está no package-lock.json
 npm run dev         # http://localhost:5173/painel/ com proxy para o app em 127.0.0.1:8765
 npm run typecheck   # tsc -b
-npm test            # vitest (27 testes)
+npm test            # vitest (37 testes)
 npm run build       # tsc -b && vite build -> ../web/painel
 ```
 
@@ -76,7 +78,7 @@ app:
 
 ```
 <venv com playwright>/python tests/e2e/cliente.py <python do app> 8798     # 16 passos
-<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta> [raiz] [telas] [temas]
+<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta> [raiz] [telas] [temas] [tela]   # tela: só a janela visível
 ```
 
 ## Tamanho do pacote (build de produção)
@@ -85,14 +87,18 @@ O código é dividido por fornecedor (`vite.config.ts`, `codeSplitting.groups`) 
 
 | Pedaço | Tamanho | gzip |
 |---|---|---|
-| react | 218 kB | 68 kB |
-| motion | 154 kB | 54 kB |
-| radix | 118 kB | 38 kB |
-| index (shell e início) | 117 kB | 36 kB |
-| router | 100 kB | 33 kB |
-| i18n | 57 kB | 19 kB |
-| CSS | 77 kB | 14 kB |
-| CreatePage | 22 kB | 6 kB |
+| react | 218 kB | 67 kB |
+| VideoPage (com media-chrome, só nessa página) | 199 kB | 47 kB |
+| motion | 154 kB | 53 kB |
+| index (shell e início) | 129 kB | 37 kB |
+| radix | 123 kB | 38 kB |
+| router | 100 kB | 32 kB |
+| CSS | 81 kB | 14 kB |
+| i18n | 56 kB | 18 kB |
+| CreatePage | 32 kB | 9 kB |
+
+Medido em 2026-12-15 (`npm run build`). Os vídeos de exemplo dos modos (`public/exemplos/`, 360×640, 75–190 KB
+cada) só baixam quando o cartão aparece na tela; antes disso só o pôster JPG.
 
 - **Primeira visita ao início:** cerca de 300 kB em gzip, mais a fonte (só o subconjunto latino é baixado).
 - **Teste:** o teste da API confere que o JavaScript compilado não contém provedor, modelo, custo nem o laboratório.

@@ -94,7 +94,7 @@ class Modos(unittest.TestCase):
 
 class Idioma(unittest.TestCase):
     def test_opcoes_validam_idioma_e_estilo_de_legenda(self):
-        o = comercial.opcoes_do_pedido({"idioma": "en", "estilo_legenda": "minima"})
+        o = comercial.opcoes_do_pedido({"formato": "auto", "idioma": "en", "estilo_legenda": "minima"})
         self.assertEqual((o["idioma"], o["estilo_legenda"]), ("en", "minima"))
         for ruim in ({"idioma": "fr"}, {"estilo_legenda": "neon"}):
             with self.assertRaises(financeiro.Recusa):
@@ -140,7 +140,8 @@ class Idioma(unittest.TestCase):
 
 class FluxoModos(Base):
     def criar(self, chave, **extra):
-        corpo = {"chave": chave, "foto": self.foto(), "nome": "Garrafa Azul", "confirmado": True, **extra}
+        corpo = {"chave": chave, "foto": self.foto(), "nome": "Garrafa Azul", "confirmado": True, "formato": "auto",
+                 **extra}
         return self.cliente("POST", "/api/c/anuncios", json=corpo)
 
     def test_conta_descreve_modos_e_idiomas_sem_nome_tecnico(self):

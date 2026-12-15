@@ -1,0 +1,78 @@
+{
+ "anuncio_aprovado": {
+  "sha256_referencia": "46703db45abba0b8a79564c69d96996e4f6f4c513446b6396e2269eb5b1e44e3",
+  "variantes": {
+   "referencia_1080": {
+    "nitidez_laplaciano": 188.8,
+    "dif_temporal": 2.425
+   },
+   "bicubica": {
+    "tempo_s": 14.6,
+    "ssim": 0.944436,
+    "psnr_db": "28.208541",
+    "nitidez_laplaciano": 67.4,
+    "dif_temporal": 2.306
+   },
+   "lanczos": {
+    "tempo_s": 14.1,
+    "ssim": 0.944216,
+    "psnr_db": "28.212670",
+    "nitidez_laplaciano": 72.5,
+    "dif_temporal": 2.321
+   },
+   "lanczos+unsharp": {
+    "tempo_s": 17.33,
+    "ssim": 0.940394,
+    "psnr_db": "28.039451",
+    "nitidez_laplaciano": 118.5,
+    "dif_temporal": 2.527
+   },
+   "hqdn3d+lanczos+unsharp": {
+    "tempo_s": 17.87,
+    "ssim": 0.94295,
+    "psnr_db": "28.065229",
+    "nitidez_laplaciano": 116.5,
+    "dif_temporal": 2.401
+   }
+  },
+  "intacto": true
+ },
+ "padrao_sintetico": {
+  "sha256_referencia": "f822e84d72fdd01520dd6b9f099d449747899b8bc39fdf05e8253b238143a62e",
+  "variantes": {
+   "referencia_1080": {
+    "nitidez_laplaciano": 588.6,
+    "dif_temporal": 2.986
+   },
+   "bicubica": {
+    "tempo_s": 9.42,
+    "ssim": 0.948956,
+    "psnr_db": "32.821412",
+    "nitidez_laplaciano": 91.6,
+    "dif_temporal": 2.321
+   },
+   "lanczos": {
+    "tempo_s": 9.47,
+    "ssim": 0.948455,
+    "psnr_db": "32.816303",
+    "nitidez_laplaciano": 101.3,
+    "dif_temporal": 2.372
+   },
+   "lanczos+unsharp": {
+    "tempo_s": 10.78,
+    "ssim": 0.949915,
+    "psnr_db": "32.804829",
+    "nitidez_laplaciano": 180.4,
+    "dif_temporal": 2.642
+   },
+   "hqdn3d+lanczos+unsharp": {
+    "tempo_s": 11.6,
+    "ssim": 0.949374,
+    "psnr_db": "32.762359",
+    "nitidez_laplaciano": 180.0,
+    "dif_temporal": 2.6
+   }
+  },
+  "intacto": true
+ }
+}

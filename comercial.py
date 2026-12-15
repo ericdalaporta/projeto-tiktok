@@ -60,7 +60,7 @@ ETAPAS = (("analise", "Analisando seu produto"), ("roteiro", "Criando seu roteir
           ("narracao", "Preparando a narração"), ("quadros", "Preparando as cenas em primeira pessoa"),
           ("cenas", "Gerando o vídeo"), ("legendas", "Adicionando as legendas"), ("montagem", "Finalizando seu anúncio"))
 OPCOES_PADRAO = {"formato": "auto", "narracao": True, "legendas": True, "ambiente": "auto", "audio": "ambiente",
-                 "embalagem": "", "pipeline": "", "idioma": "pt-BR", "estilo_legenda": "padrao"}
+                 "embalagem": "", "referencia": "", "pipeline": "", "idioma": "pt-BR", "estilo_legenda": "padrao"}
 SEM_UNBOXING = ("Para o POV Unboxing agora, envie uma foto da embalagem ou escolha POV Review.")
 SEM_QUADRO = {"cinematico", "demonstracao"}      # modos sem o quadro POV preparado (sem custo de imagem)
 
@@ -114,7 +114,9 @@ def testados() -> set:
 def pesquisa() -> dict:
     """Estado e licença de cada endpoint do fal na última conferência só de leitura (docs/pesquisa/precos_fal.py grava
     este retrato em providers/, que vai junto no Docker e no instalador)."""
-    return registro.carregar_verificacao(Path(__file__).resolve().parent / "providers" / "fal_verificado.json")
+    pasta = Path(__file__).resolve().parent / "providers"
+    return {**registro.carregar_verificacao(pasta / "runware_verificado.json"),
+            **registro.carregar_verificacao(pasta / "fal_verificado.json")}
 
 
 # ── cliente simulado ──────────────────────────────────────────────────────────────────────
@@ -218,6 +220,15 @@ async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[boo
             oq = ias._opcao(ver, registro.QUADRO[qm]["endpoint"])
             if oq and oq["ativo"] and ias.chave_de(cookies, "fal") and qm in aprovados():
                 quadro_pov = {**oq, "modelo_real": qm}
+    texto_usd = "0" if ias.texto_gratis(texto) or texto["provider_id"] == simulacao.PROVEDOR else \
+        str(ias.custo_texto(texto, 3))
+    voz_custo = voz_modelo if vinfo["provedor"] == "elevenlabs" else p["voz_modelo"]
+    if quadro_pov and planos.custo_previsto(p, mid, voz_custo, texto_usd, narracao=narrada,
+                                            quadro_modelo=qm)["total_micro"] > p["orcamento_video_micro"]:
+        # o quadro POV preparado não cabe no teto do plano: as mãos continuam pedidas, criadas direto pela IA de
+        # vídeo (pipeline A), e o cliente é avisado logo abaixo (nunca vira "só câmera" em silêncio)
+        quadro_pov = None
+        out["sem_quadro_por_custo"] = True
     if opc["formato"] == "pov_unboxing" and not quadro_pov and not opc["embalagem"]:
         out["motivo"] = "formato: POV Unboxing sem foto da embalagem e sem modelo de quadro POV pronto"
         out["mensagem"] = SEM_UNBOXING
@@ -228,10 +239,8 @@ async def montar_producao(p: dict, voz_id: str, cookies: dict, sim: Optional[boo
     if opc["formato"] in direcao.POV | {"auto"} and not quadro_pov:
         out["avisos"].append("As mãos em primeira pessoa são criadas direto pela IA de vídeo (sem quadro preparado): "
                              "podem sair menos naturais.")
-    texto_usd = "0" if ias.texto_gratis(texto) or texto["provider_id"] == simulacao.PROVEDOR else \
-        str(ias.custo_texto(texto, 3))
-    custo = planos.custo_previsto(p, mid, voz_modelo if vinfo["provedor"] == "elevenlabs" else p["voz_modelo"],
-                                  texto_usd, narracao=narrada, quadro_modelo=qm if quadro_pov else "")
+    custo = planos.custo_previsto(p, mid, voz_custo, texto_usd, narracao=narrada,
+                                  quadro_modelo=qm if quadro_pov else "")
     if custo["total_micro"] > p["orcamento_video_micro"]:
         out["motivo"] = "custo previsto acima do teto por vídeo do plano"
         return out
@@ -497,7 +506,8 @@ def anuncio_para_cliente(v: dict) -> dict:
         etapas.append({"id": e, "texto": texto, "estado": situ})
     r = v.get("roteiro") or {}
     render = v.get("render") or {}
-    nome = (v.get("produto") or {}).get("nome") or (v.get("fornecido") or {}).get("nome") or "Seu produto"
+    nome = v.get("nome_cliente") or (v.get("produto") or {}).get("nome") or (v.get("fornecido") or {}).get("nome") \
+        or "Seu produto"
     voz = vozes.VOZES.get(v.get("voz_id") or "", {})
     return {"id": v["id"], "nome": nome, "criado": v.get("criado"), "estado": estado, "etapas": etapas,
             "erro": job.get("erro") or "" if estado == "falhou" else "", "foto": v.get("print"),
@@ -522,7 +532,12 @@ def anuncio_para_cliente(v: dict) -> dict:
             "avisos": v.get("avisos") or [],
             "aviso_ia": AVISO_IA, "demonstracao": bool((v.get("producao") or {}).get("simulado")),
             "falas_mudaram": bool(v.get("entregas")) and criador.com_narracao(v) and
-            (v.get("narracao") or {}).get("sig") != criador.assinatura_narracao(v)}
+            (v.get("narracao") or {}).get("sig") != criador.assinatura_narracao(v),
+            "embalagem": v.get("embalagem_img"), "referencia": v.get("referencia_img"),
+            "versoes": [{"n": k + 1, "em": e.get("em"), "url": e.get("url")}
+                        for k, e in enumerate(v.get("entregas") or []) if e.get("url")],
+            "avaliacao": {k: x for k, x in (v.get("avaliacao") or {}).items()
+                          if k in ("estrelas", "problemas", "comentario", "em")} or None}
 
 
 def recuperar(v: dict) -> dict:
@@ -566,7 +581,7 @@ async def conta(request: Request):
                               else "lateral" if k == "demonstracao" else "automatico"}
                           for k, (n, d) in direcao.FORMATOS.items()},
              "idiomas": {k: x[0] for k, x in direcao.IDIOMAS.items()},
-             "estilos_legenda": criador.LEGENDAS,
+             "estilos_legenda": criador.LEGENDAS, "problemas": PROBLEMAS,
              "ambientes": {k: n for k, (n, _) in direcao.AMBIENTES.items()},
              "aviso_conta": "Conta simulada para demonstração local: não há login nem cobrança de verdade."}
     resposta = JSONResponse(dados)
@@ -581,6 +596,8 @@ async def assinar(request: Request):
     p = planos.plano(str(body.get("plano") or ""))
     if not p:
         return error(400, "Escolha um plano.")
+    if p["validacao"] == "pendente":
+        return error(409, "Este plano ainda está em validação e não pode ser assinado agora.")
     pag = financeiro.pagar_simulado(c["id"], p, str(body.get("chave") or ""))
     return {"ok": True, "repetido": pag["repetido"], "conta": _resumo(c)}
 
@@ -618,7 +635,9 @@ async def envio(file: UploadFile):
 def opcoes_do_pedido(body: dict) -> dict:
     """As escolhas independentes do cliente: formato, narração, legendas, ambiente, som e (opcional) a foto da
     embalagem. Valor desconhecido = recusa (nada é trocado em silêncio)."""
-    formato = direcao.chave_formato(str(body.get("formato") or "auto"))
+    if not str(body.get("formato") or "").strip():
+        raise financeiro.Recusa(400, "Escolha um modo de vídeo.")       # nada vem escolhido de fábrica
+    formato = direcao.chave_formato(str(body.get("formato")))
     if formato not in direcao.FORMATOS:
         raise financeiro.Recusa(400, "Modo inválido.")
     lingua = str(body.get("idioma") or "pt-BR")
@@ -640,9 +659,15 @@ def opcoes_do_pedido(body: dict) -> dict:
         path = criador._meu_arquivo(embalagem)
         if not path or not library.content_type_of(path).startswith("image/"):
             raise financeiro.Recusa(400, "A foto da embalagem não foi encontrada. Envie de novo.")
+    referencia = str(body.get("referencia") or "")
+    if referencia:
+        path = criador._meu_arquivo(referencia)
+        if not path or not library.content_type_of(path).startswith("image/"):
+            raise financeiro.Recusa(400, "A outra foto do produto não foi encontrada. Envie de novo.")
     return {"formato": formato, "narracao": body.get("narracao") is not False,
             "legendas": body.get("legendas") is not False, "ambiente": ambiente, "audio": audio,
-            "embalagem": embalagem, "pipeline": "", "idioma": lingua, "estilo_legenda": estilo_legenda}
+            "embalagem": embalagem, "referencia": referencia, "pipeline": "", "idioma": lingua,
+            "estilo_legenda": estilo_legenda}
 
 
 def _validar_pedido(c: dict, body: dict) -> tuple[dict, dict]:
@@ -659,7 +684,7 @@ def _validar_pedido(c: dict, body: dict) -> tuple[dict, dict]:
     r = financeiro.resumo_cliente(c["id"])
     p = planos.plano(r["plano"]) if r["plano"] else None
     if not p:
-        raise financeiro.Recusa(402, "Você ainda não tem um plano ativo. Escolha um plano em “Meu plano”.")
+        raise financeiro.Recusa(402, "Você ainda não tem um plano ativo. Escolha um plano em Configurações.")
     return p, r
 
 
@@ -676,7 +701,7 @@ async def resumo_criacao(request: Request):
         r = financeiro.resumo_cliente(c["id"])
         p = planos.plano(r["plano"]) if r["plano"] else None
     if not p:
-        return error(402, "Você ainda não tem um plano ativo. Escolha um plano em “Meu plano”.")
+        return error(402, "Você ainda não tem um plano ativo. Escolha um plano em Configurações.")
     try:
         opcoes = opcoes_do_pedido(body)
     except financeiro.Recusa as exc:
@@ -744,6 +769,7 @@ async def criar_anuncio(request: Request):
              estilo=direcao.ESTILO_DO_FORMATO.get(opcoes["formato"], "auto"), opcoes=opcoes,
              narracao_ativa=opcoes["narracao"], legendas_ativas=opcoes["legendas"], audio=opcoes["audio"],
              ambiente=opcoes["ambiente"], embalagem_img=opcoes["embalagem"] or None, idioma=opcoes["idioma"],
+             referencia_img=opcoes["referencia"] or None, fornecido_info=" ".join(str(body.get("info") or "").split())[:600],
              edicao={**v.get("edicao", {}), "legenda": opcoes["estilo_legenda"]},
              info=" ".join(x for x in partes if x)[:1500], voz=vinfo.get("genero") or v["voz"], voz_id=voz_id,
              voz_provedor=vinfo.get("voz") or "", plano_producao=prod["escolha"]["plano"], producao=prod["config"],
@@ -811,7 +837,8 @@ async def meus_anuncios(request: Request):
     for v in await asyncio.to_thread(criador._meus):
         if v.get("cliente") == c["id"]:
             a = anuncio_para_cliente(recuperar(v))
-            out.append({k: a[k] for k in ("id", "nome", "criado", "estado", "capa", "video", "foto", "demonstracao")})
+            out.append({k: a[k] for k in ("id", "nome", "criado", "estado", "capa", "video", "foto", "demonstracao",
+                                          "duracao_s", "modo", "idioma")})
     return {"anuncios": out, "conta": _resumo(c)}
 
 
@@ -826,9 +853,17 @@ async def editar_anuncio(request: Request, vid: str):
     """"Editar detalhes": legenda do post, hashtags e estilo da legenda (sem custo; a legenda na tela é refeita no
     computador) e as falas (guardadas; refazer a narração usa um vídeo do plano em "tentar")."""
     v = _meu(request, vid)
+    body = await json_body(request)
+    if "nome" in body:                              # renomear: só o nome na biblioteca, sem tocar no vídeo
+        nome = " ".join(str(body["nome"] or "").split())[:80]
+        if not nome:
+            return error(400, "Dê um nome ao vídeo.")
+        v["nome_cliente"] = nome
+        criador.salvar(v)
+        if set(body) == {"nome"}:
+            return anuncio_para_cliente(criador.carregar(vid))
     if criador._ocupado(v):
         return error(409, "Espere o vídeo terminar.")
-    body = await json_body(request)
     r = v.get("roteiro") or {}
     if not r:
         return error(409, "O roteiro ainda não está pronto.")
@@ -878,3 +913,113 @@ async def apagar_anuncio(request: Request, vid: str):
         return error(409, "Espere o vídeo terminar.")
     criador._arquivo(vid).unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ── biblioteca: duplicar, avaliar, produtos salvos e preferências ─────────────────────────
+PROBLEMAS = {"produto_mudou": "O produto ficou diferente", "maos": "Mãos estranhas", "movimento": "Movimento artificial",
+             "tremido": "Imagem tremida ou piscando", "borrado": "Imagem borrada", "embalagem": "Embalagem errada",
+             "voz": "Voz ou pronúncia", "legenda": "Legenda", "roteiro": "Texto ou roteiro", "outro": "Outro"}
+
+
+def _configuracao(v: dict) -> dict:
+    """As escolhas de um anúncio, para começar outro igual (nada é produzido nem cobrado aqui)."""
+    o = v.get("opcoes") or {}
+    forn = v.get("fornecido") or {}
+    return {"foto": v.get("print"), "embalagem": v.get("embalagem_img") or "", "referencia": v.get("referencia_img") or "",
+            "formato": direcao.chave_formato(o.get("formato") or "auto"), "narracao": criador.com_narracao(v),
+            "voz": v.get("voz_id") or "", "legendas": criador.com_legendas(v), "estilo_legenda": criador.edicao(v)["legenda"],
+            "idioma": direcao.idioma(v), "nome": forn.get("nome") or "", "preco": forn.get("preco") or "",
+            "info": v.get("fornecido_info") or ""}
+
+
+@router.post(API + "/anuncios/{vid}/duplicar")
+async def duplicar_anuncio(request: Request, vid: str):
+    """Duplicar = um rascunho com as mesmas escolhas e fotos. Não cria pedido, não gasta e não usa a franquia: o cliente
+    revisa e confirma na criação, como em qualquer vídeo novo."""
+    v = _meu(request, vid)
+    if not v.get("print") or not criador._meu_arquivo(v["print"]):
+        return error(409, "A foto do produto deste vídeo não está mais disponível.")
+    return {"rascunho": _configuracao(v)}
+
+
+@router.post(API + "/anuncios/{vid}/avaliacao")
+async def avaliar_anuncio(request: Request, vid: str):
+    """Nota de 1 a 5 e os problemas vistos. Fica guardada para o laboratório planejar o piloto e escolher modelos; não
+    treina nenhum modelo."""
+    v = _meu(request, vid)
+    body = await json_body(request)
+    try:
+        nota = int(body.get("estrelas"))
+    except (TypeError, ValueError):
+        return error(400, "Escolha de 1 a 5 estrelas.")
+    if not 1 <= nota <= 5:
+        return error(400, "Escolha de 1 a 5 estrelas.")
+    problemas = [x for x in (body.get("problemas") or []) if x in PROBLEMAS][:len(PROBLEMAS)]
+    v["avaliacao"] = {"estrelas": nota, "problemas": list(dict.fromkeys(problemas)),
+                      "comentario": " ".join(str(body.get("comentario") or "").split())[:500], "em": int(time.time()),
+                      "modelo": (v.get("producao") or {}).get("modelo_video") or "",
+                      "modo": (v.get("formato") or {}).get("chave") or ""}
+    criador.salvar(v)
+    return anuncio_para_cliente(v)
+
+
+@router.get(API + "/produtos")
+async def produtos_salvos(request: Request):
+    """Os produtos que o cliente já enviou (a partir dos vídeos dele), para criar de novo sem reenviar as fotos."""
+    c = _exigir(request)
+    vistos: dict[str, dict] = {}
+    for v in sorted(await asyncio.to_thread(criador._meus), key=lambda x: x.get("criado") or 0, reverse=True):
+        if v.get("cliente") != c["id"] or not v.get("print") or not criador._meu_arquivo(v["print"]):
+            continue
+        if v["print"] in vistos:
+            vistos[v["print"]]["videos"] += 1
+            continue
+        cfg = _configuracao(v)
+        vistos[v["print"]] = {"id": hashlib.sha1(v["print"].encode()).hexdigest()[:12], "foto": v["print"],
+                              "embalagem": cfg["embalagem"], "referencia": cfg["referencia"],
+                              "nome": v.get("nome_cliente") or (v.get("produto") or {}).get("nome") or cfg["nome"],
+                              "info": cfg["info"], "preco": cfg["preco"], "videos": 1, "ultimo": v.get("criado")}
+    return {"produtos": list(vistos.values())[:60]}
+
+
+PREFERENCIAS = ("voz", "estilo_legenda", "idioma", "narracao", "legendas")
+
+
+def _preferencias(cid: str) -> dict:
+    try:
+        salvas = json.loads(financeiro.config(f"preferencias:{cid}", "{}"))
+    except ValueError:
+        salvas = {}
+    return {k: salvas[k] for k in PREFERENCIAS if k in salvas}
+
+
+@router.get(API + "/preferencias")
+async def ver_preferencias(request: Request):
+    return {"preferencias": _preferencias(_exigir(request)["id"])}
+
+
+@router.put(API + "/preferencias")
+async def salvar_preferencias(request: Request):
+    """Voz, estilo de legenda, idioma do vídeo e narração/legendas preferidos: só preenchem a próxima criação."""
+    c = _exigir(request)
+    body = await json_body(request)
+    novo = _preferencias(c["id"])
+    if "voz" in body:
+        voz = str(body["voz"] or "")
+        if voz and voz not in vozes.VOZES:
+            return error(400, "Voz desconhecida.")
+        novo["voz"] = voz
+    if "estilo_legenda" in body:
+        if body["estilo_legenda"] not in criador.LEGENDAS:
+            return error(400, "Estilo de legenda inválido.")
+        novo["estilo_legenda"] = body["estilo_legenda"]
+    if "idioma" in body:
+        if body["idioma"] not in direcao.IDIOMAS:
+            return error(400, "Idioma do vídeo inválido.")
+        novo["idioma"] = body["idioma"]
+    for k in ("narracao", "legendas"):
+        if k in body:
+            novo[k] = body[k] is not False
+    financeiro.definir(f"preferencias:{c['id']}", json.dumps(novo, ensure_ascii=False))
+    return {"preferencias": novo}
+

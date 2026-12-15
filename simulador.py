@@ -25,8 +25,9 @@ import registro
 D = Decimal
 
 PADRAO = {
-    "preco_mensal_brl": "59.90", "videos_mes": 60, "duracao_s": 15, "generativo_s": 10,
-    "modelo_video": "fal-ai/longcat-video/distilled/image-to-video/480p", "modelo_voz": "elevenlabs/tts/eleven-v4-turbo",
+    "preco_mensal_brl": "59.90", "videos_mes": 30, "duracao_s": 10, "generativo_s": 10,
+    "modelo_video": "fal-ai/longcat-video/distilled/image-to-video/720p", "modelo_voz": "elevenlabs/tts/eleven-v4-turbo",
+    "quadro_usd": "0", "processamento_brl": "0.01",
     "caracteres": 300, "texto_usd": "0.003", "taxa_refacao": "0.30", "uso_medio": "0.50",
     "cotacao": "5.40", "spread_cambio": "0.06", "taxa_pagamento": "0.0499", "tarifa_fixa_brl": "0.40",
     "impostos": "0.06", "hospedagem_mes_brl": "150", "armazenamento_video_brl": "0.02", "suporte_cliente_brl": "1.50",
@@ -70,12 +71,14 @@ def custo_anuncio_usd(e: dict) -> dict:
     video = (_d(medido_video, "video_medido_usd") if medido_video else clipe["usd"] * cenas_ia) * fator
     voz = (_d(medida_voz, "voz_medida_usd") if medida_voz else registro.custo_voz(e["modelo_voz"], int(e["caracteres"]))) * fator
     texto = _d(e["texto_usd"], "texto_usd")
-    tentativa = video + voz + texto
+    quadro = _d(e.get("quadro_usd", 0), "quadro_usd") * fator     # quadros POV preparados (pipeline B), por anúncio
+    tentativa = video + voz + texto + quadro
     refacao = _d(e["taxa_refacao"], "taxa_refacao")
-    sucesso = video * (1 + refacao) + voz + texto            # refação refaz cenas; a voz e o roteiro são reaproveitados
+    sucesso = (video + quadro) * (1 + refacao) + voz + texto  # refação refaz cenas; a voz e o roteiro são reaproveitados
     return {"cenas_ia": cenas_ia, "cobrado_por_cena_s": clipe["cobrado_s"],
             "gerado_s": float(min(cobre * cenas_ia, D(int(e["duracao_s"])))),
-            "video_usd": video, "voz_usd": voz, "texto_usd": texto, "tentativa_usd": tentativa, "sucesso_usd": sucesso,
+            "video_usd": video, "voz_usd": voz, "texto_usd": texto, "quadro_usd": quadro, "tentativa_usd": tentativa,
+            "sucesso_usd": sucesso,
             "fonte_video": "medido no piloto" if medido_video else "tabela de preços",
             "fonte_voz": "medido no piloto" if medida_voz else "tabela de preços"}
 
@@ -98,6 +101,8 @@ def simular(entrada: dict) -> dict:
     hosp_cliente = _d(e["hospedagem_mes_brl"], "hospedagem_mes_brl") / clientes
     ca = custo_anuncio_usd(e)
     anuncio_brl = ca["sucesso_usd"] * cot
+    proc = _d(e.get("processamento_brl", 0), "processamento_brl")    # CPU da montagem (e GPU, se houver), por anúncio
+    arm = arm + proc
     por_video_brl = anuncio_brl * (1 + reserva) + arm
     receita = preco * (1 - taxas) - _d(e["tarifa_fixa_brl"], "tarifa_fixa_brl")
 
@@ -158,3 +163,49 @@ def plano_para_entrada(p: dict, modelo_video: str) -> dict:
     return {"preco_mensal_brl": str(D(p["preco_centavos"]) / 100), "videos_mes": p["videos_mes"],
             "duracao_s": p["duracao_s"], "generativo_s": p["min_generativo_s"], "modelo_video": modelo_video,
             "modelo_voz": p["voz_modelo"], "caracteres": planos.caracteres_previstos(p)}
+
+
+# ── proposta comercial de 2026-12-15: os três planos em três cenários ─────────────────────
+CENARIOS_PROPOSTA = {
+    "otimista": {"taxa_refacao": "0.15", "cotacao": "5.20", "aumento_preco_provedor": "0", "quadro_pov": False,
+                 "uso": ("1", "0.6")},
+    "realista": {"taxa_refacao": "0.30", "cotacao": "5.40", "aumento_preco_provedor": "0", "quadro_pov": False,
+                 "uso": ("1", "0.6")},
+    "pessimista": {"taxa_refacao": "0.60", "cotacao": "5.90", "aumento_preco_provedor": "0.25", "quadro_pov": True,
+                   "uso": ("1", "0.8")},
+}
+
+
+def proposta() -> dict:
+    """Para cada plano, cada cenário e o 1º modelo da lista do plano: custo por anúncio aproveitável, margem de IA com a
+    franquia inteira usada (a conta do fundador: 1 − vídeos × custo ÷ preço) e margem de contribuição depois de taxas,
+    impostos, armazenamento, processamento, suporte e hospedagem. Tudo determinístico; nada aqui é lucro medido."""
+    out = []
+    for p in planos.todos().values():
+        mid = p["video_modelos"][0]
+        linha = {"plano": p["id"], "nome": p["nome"], "preco_brl": str(D(p["preco_centavos"]) / 100),
+                 "videos_mes": p["videos_mes"], "duracao_s": p["duracao_s"], "resolucao": p["resolucao_alvo"],
+                 "modelo": registro.VIDEO[mid]["nome"], "validacao": p["validacao"],
+                 "meta_custo_brl": p["custo_alvo_brl"], "cenarios": {}}
+        for nome, c in CENARIOS_PROPOSTA.items():
+            q = registro.custo_quadro(p["quadro_pov_modelo"] or planos.QUADRO_POV_PADRAO, 3) * planos.cenas(p) \
+                if c["quadro_pov"] else D(0)
+            ent = {**plano_para_entrada(p, mid), "taxa_refacao": c["taxa_refacao"], "cotacao": c["cotacao"],
+                   "aumento_preco_provedor": c["aumento_preco_provedor"], "quadro_usd": str(q), "uso_medio": c["uso"][1]}
+            r = simular(ent)
+            preco = D(p["preco_centavos"]) / 100
+            custo = D(r["anuncio"]["sucesso_brl"])
+            ia_cheia = (1 - D(p["videos_mes"]) * custo / preco) * 100 if preco else D(0)
+            linha["cenarios"][nome] = {
+                "custo_anuncio_brl": r["anuncio"]["sucesso_brl"], "custo_anuncio_usd": r["anuncio"]["sucesso_usd"],
+                "dentro_da_meta": custo <= D(p["custo_alvo_brl"]),
+                "margem_ia_franquia_cheia_pct": _brl(ia_cheia),
+                "margem_contribuicao_cheia_brl": r["margem_uso_maximo_brl"],
+                "margem_contribuicao_parcial_brl": r["margem_uso_medio_brl"], "uso_parcial": c["uso"][1],
+                "viavel": D(r["margem_uso_maximo_brl"]) > 0}
+        out.append(linha)
+    return {"planos": out, "premissas": {k: {x: str(y) for x, y in v.items()} for k, v in CENARIOS_PROPOSTA.items()},
+            "aviso": "Hipóteses até o piloto real: refação, câmbio e uso da franquia não foram medidos. Margem de IA "
+                     "com a franquia cheia é a conta da proposta (sem taxas); a margem de contribuição desconta taxa de "
+                     "pagamento, impostos (6%), armazenamento, processamento, suporte e hospedagem."}
+

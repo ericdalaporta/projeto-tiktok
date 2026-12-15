@@ -1,8 +1,8 @@
 import { ArrowRight, CalendarClock, ImagePlus, Play, Plus, Shapes } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { MODE_ORDER } from "@/components/creation/ModeGallery";
-import { ModeArt } from "@/components/creation/ModeArt";
+import { useState } from "react";
+import { MODE_ORDER, ModeExample } from "@/components/creation/ModeGallery";
 import { ErrorState, PageSkeleton, Section } from "@/components/layout/States";
 import { AdThumb } from "@/components/media/Thumb";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,31 @@ function Onboarding() {
   );
 }
 
+/** Os modos com o exemplo ilustrativo de cada um (toca ao passar o mouse, um por vez). */
+function ModeStrip() {
+  const { t } = useTranslation();
+  const [hover, setHover] = useState("");
+  return (
+    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
+      {MODE_ORDER.map((m) => (
+        <Link
+          key={m}
+          to="/criar"
+          onPointerEnter={(e) => e.pointerType === "mouse" && setHover(m)}
+          onPointerLeave={() => setHover("")}
+          className="group w-[42%] shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-surface shadow-xs transition-shadow hover:shadow-md sm:w-auto"
+        >
+          <ModeExample mode={m} playing={hover === m} className="aspect-[4/5]" />
+          <div className="border-t border-border p-3">
+            <p className="text-[13px] font-semibold">{t(`modes.${m}.name`)}</p>
+            <p className="line-clamp-2 text-2xs text-muted-foreground">{t(`modes.${m}.short`)}</p>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function HomePage() {
   const { t } = useTranslation();
   const account = useAccount();
@@ -58,22 +83,22 @@ export function HomePage() {
     <div className="space-y-10">
       {/* topo: ação principal + franquia */}
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-xs sm:p-8">
-          <div className="relative z-10 max-w-md space-y-4">
+        <div className="flex items-center justify-between gap-6 overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-xs sm:p-8">
+          <div className="min-w-0 max-w-md space-y-4">
             <div className="space-y-2">
               <h1 className="text-[28px] leading-[1.1] font-semibold sm:text-[32px]">{t("home.greeting")}</h1>
               <p className="text-muted-foreground">{t("home.ctaHint")}</p>
             </div>
-            <Button asChild size="lg" className="bg-brand text-brand-foreground hover:bg-brand-hover" data-testid="home-cta">
+            <Button asChild size="lg" data-testid="home-cta">
               <Link to="/criar">
                 <Plus aria-hidden /> {t("home.cta")}
               </Link>
             </Button>
           </div>
-          <div className="pointer-events-none absolute -right-6 -bottom-10 hidden w-[300px] rotate-[-6deg] gap-3 sm:flex" aria-hidden>
+          <div className="pointer-events-none hidden shrink-0 gap-2.5 py-3 xl:flex" aria-hidden>
             {(["pov_unboxing", "cinematico", "ugc_review"] as const).map((m, i) => (
-              <div key={m} className="w-1/3 overflow-hidden rounded-xl border border-border shadow-md" style={{ transform: `translateY(${i * -18}px)` }}>
-                <ModeArt mode={m} className="aspect-[9/14]" />
+              <div key={m} className="w-[76px] overflow-hidden rounded-xl border border-border shadow-md" style={{ transform: `translateY(${(i - 1) * 14}px)` }}>
+                <ModeExample mode={m} playing={false} label={false} className="aspect-[9/16]" />
               </div>
             ))}
           </div>
@@ -92,7 +117,7 @@ export function HomePage() {
               <div className="space-y-2">
                 <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-3">
                   <div className="bg-foreground" style={{ width: `${(c.videos_usados / Math.max(1, c.videos_total)) * 100}%` }} />
-                  <div className="bg-brand" style={{ width: `${(c.videos_em_producao / Math.max(1, c.videos_total)) * 100}%` }} />
+                  <div className="bg-tint" style={{ width: `${(c.videos_em_producao / Math.max(1, c.videos_total)) * 100}%` }} />
                 </div>
                 <div className="flex flex-wrap justify-between gap-x-3 text-2xs text-muted-foreground">
                   <span>{t("home.allowanceUsed", { used: c.videos_usados, total: c.videos_total })}</span>
@@ -106,7 +131,7 @@ export function HomePage() {
               <p className="text-[15px] font-semibold">{t("home.noPlanTitle")}</p>
               <p className="text-[13px] text-muted-foreground">{t("home.noPlanBody")}</p>
               <Button asChild variant="outline" size="sm">
-                <Link to="/meu-plano">{t("shell.choosePlan")}</Link>
+                <Link to="/configuracoes#plano">{t("shell.choosePlan")}</Link>
               </Button>
             </div>
           )}
@@ -154,21 +179,7 @@ export function HomePage() {
           </Link>
         }
       >
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0 lg:grid-cols-6">
-          {MODE_ORDER.map((m) => (
-            <Link
-              key={m}
-              to="/criar"
-              className="group w-[42%] shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-surface transition-shadow hover:shadow-md sm:w-auto"
-            >
-              <ModeArt mode={m} className="aspect-[4/5]" />
-              <div className="border-t border-border p-3">
-                <p className="text-[13px] font-semibold">{t(`modes.${m}.name`)}</p>
-                <p className="line-clamp-2 text-2xs text-muted-foreground">{t(`modes.${m}.short`)}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <ModeStrip />
       </Section>
 
       <Section

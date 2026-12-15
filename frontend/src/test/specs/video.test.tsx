@@ -159,27 +159,100 @@ describe("publicação simulada", () => {
 });
 
 describe("biblioteca", () => {
-  it("busca, filtra por estado e mostra miniaturas verticais", async () => {
-    mockApi({
-      "GET /anuncios": {
-        anuncios: [
-          { ...ad({ id: "a1", nome: "Garrafa" }) },
-          { ...ad({ id: "a2", nome: "Fone", estado: "falhou", capa: null, video: null }) },
-          { ...ad({ id: "a3", nome: "Lâmpada", estado: "produzindo", capa: null, video: null }) },
-        ],
-        conta: account().conta,
-      },
-    });
+  const lista = () => ({
+    anuncios: [
+      { ...ad({ id: "a1", nome: "Garrafa" }) },
+      { ...ad({ id: "a2", nome: "Fone", estado: "falhou", capa: null, video: null }) },
+      { ...ad({ id: "a3", nome: "Lâmpada", estado: "produzindo", capa: null, video: null }) },
+    ],
+    conta: account().conta,
+  });
+
+  it("busca, um único filtro e miniaturas verticais", async () => {
+    mockApi({ "GET /anuncios": lista() });
     const user = userEvent.setup();
     renderRoute([{ path: "/meus-videos", element: <LibraryPage /> }], "/meus-videos");
     const grid = await screen.findByTestId("library-grid");
     expect(within(grid).getAllByTestId("ad-thumb")).toHaveLength(3);
-    await user.click(screen.getByRole("tab", { name: /Com problema/ }));
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);                 // nada de fileira de abas
+    await user.click(screen.getByTestId("library-filter"));
+    await user.click(await screen.findByRole("option", { name: /Com problema/ }));
     expect(within(screen.getByTestId("library-grid")).getAllByTestId("ad-thumb")).toHaveLength(1);
-    await user.click(screen.getByRole("tab", { name: /Todos/ }));
+    await user.click(screen.getByTestId("library-filter"));
+    await user.click(await screen.findByRole("option", { name: /Todos/ }));
     await user.type(screen.getByRole("searchbox"), "lâmp");
     const only = within(screen.getByTestId("library-grid")).getAllByTestId("ad-thumb");
     expect(only).toHaveLength(1);
     expect(only[0]).toHaveAttribute("data-state", "produzindo");
+  });
+
+  it("o menu mostra só as ações que se aplicam; renomear e duplicar não produzem nada", async () => {
+    const calls = mockApi({
+      "GET /anuncios": lista(),
+      "PATCH /anuncios/a1": (b: unknown) => ad({ id: "a1", nome: (b as { nome: string }).nome }),
+      "POST /anuncios/a1/duplicar": {
+        rascunho: { foto: "/files/f.png", embalagem: "", referencia: "", formato: "pov_review", narracao: true, voz: "julia",
+          legendas: true, estilo_legenda: "karaoke", idioma: "pt-BR", nome: "Garrafa", preco: "", info: "" },
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute(
+      [{ path: "/meus-videos", element: <LibraryPage /> }, { path: "/criar", element: <p>criar</p> }],
+      "/meus-videos",
+    );
+    const cards = await screen.findAllByTestId("ad-thumb");
+    // vídeo que falhou: sem Assistir, Baixar nem Publicar
+    await user.click(within(cards[1]!).getByTestId("ad-menu"));
+    let menu = await screen.findByRole("menu");
+    expect(within(menu).queryByText("Assistir")).toBeNull();
+    expect(within(menu).queryByText("Baixar MP4")).toBeNull();
+    expect(within(menu).queryByText("Publicar")).toBeNull();
+    expect(within(menu).getByText("Tentar de novo")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    // pronto: todas as ações
+    await user.click(within(cards[0]!).getByTestId("ad-menu"));
+    menu = await screen.findByRole("menu");
+    for (const n of ["Assistir", "Baixar MP4", "Duplicar", "Renomear", "Publicar", "Excluir"]) expect(within(menu).getByText(n)).toBeInTheDocument();
+    await user.click(within(menu).getByText("Renomear"));
+    const input = await screen.findByTestId("rename-input");
+    await user.clear(input);
+    await user.type(input, "Garrafa térmica");
+    await user.click(screen.getByTestId("rename-save"));
+    await waitFor(() => expect(calls.some((c) => c.method === "PATCH" && (c.body as { nome?: string }).nome === "Garrafa térmica")).toBe(true));
+    await user.click(within(cards[0]!).getByTestId("ad-menu"));
+    await user.click(await screen.findByTestId("menu-duplicate"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
+    expect(JSON.parse(localStorage.getItem("cenara.rascunho")!)).toMatchObject({ mode: "pov_review", estilo_legenda: "karaoke" });
+    expect(calls.some((c) => c.method === "POST" && c.path === "/anuncios")).toBe(false);   // nada foi produzido
+  });
+});
+
+describe("vídeo que não terminou e avaliação", () => {
+  it("vídeo que falhou nunca toca", async () => {
+    mockApi({ "GET /anuncios/v1": ad({ estado: "falhou", video: null, capa: null, erro: "Não terminou." }), "GET /conta": account() });
+    video();
+    expect(await screen.findByText("Não foi possível terminar")).toBeInTheDocument();
+    expect(screen.queryByTestId("player")).toBeNull();
+    expect(screen.queryByTestId("download")).toBeNull();
+  });
+
+  it("avaliação com estrelas e problemas, sem prometer treinar modelos", async () => {
+    const calls = mockApi({
+      "GET /anuncios/v1": ad(),
+      "GET /conta": account(),
+      "GET /tiktok": tiktok,
+      "GET /tiktok/contas/ct1/criador": criador,
+      "GET /anuncios/v1/publicacoes": { publicacoes: [] },
+      "POST /anuncios/v1/avaliacao": (b: unknown) => ad({ avaliacao: { ...(b as { estrelas: number; problemas: string[]; comentario: string }) } }),
+    });
+    const user = userEvent.setup();
+    video();
+    const box = await screen.findByTestId("rating");
+    expect(box).not.toHaveTextContent(/trein/i);
+    await user.click(within(box).getByRole("radio", { name: "3 estrelas" }));
+    await user.click(await within(box).findByRole("button", { name: "Mãos estranhas" }));
+    await user.click(within(box).getByTestId("rating-send"));
+    await waitFor(() => expect(calls.some((c) => c.path === "/anuncios/v1/avaliacao")).toBe(true));
+    expect(calls.find((c) => c.path === "/anuncios/v1/avaliacao")!.body).toEqual({ estrelas: 3, problemas: ["maos"], comentario: "" });
   });
 });

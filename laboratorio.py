@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 import comercial
 import criador
+import direcao
 import financeiro
 import hospedagem
 import ias
@@ -98,6 +99,55 @@ def _provedores(cookies: dict) -> list[dict]:
     return out
 
 
+def prontidao_provedores(cookies: dict, modelos: list[dict]) -> list[dict]:
+    """Os provedores de vídeo em estados separados, do mais fraco ao mais forte: implementado (há código que chama),
+    configurado (há chave, sem mostrar o valor), autenticado (a chave foi aceita sem inferência), com saldo (saldo lido
+    e positivo), testado (algum modelo gerou de verdade) e aprovado (algum modelo aprovado pelo dono para clientes).
+    Um estado não implica o seguinte: chave presente não é conta com saldo, e saldo não é modelo aprovado."""
+    out = []
+    for pid, (nome, var) in registro.PROVEDORES.items():
+        k = ias.chave(cookies, pid)
+        saldo = financeiro.ultimo_saldo(pid)
+        dele = [m for m in modelos if registro.provedor(m["id"]) == pid]
+        estados = {
+            "implementado": True,
+            "configurado": bool(ias.chave_de(cookies, pid)),
+            "autenticado": k["estado"] == "validada",
+            "com_saldo": bool(saldo and float(saldo["valor"] or 0) > 0),
+            "testado": any(m["estado"]["testado"]["ok"] for m in dele),
+            "aprovado": any(m["estado"]["aprovado"]["ok"] for m in dele),
+        }
+        out.append({"id": pid, "nome": nome, "variavel": var, "estados": estados, "chave": k["estado"],
+                    "modelos": len(dele), "em_planos": sum(1 for m in dele if m["planos"]),
+                    "papel": "principal" if pid == "fal" else "complementar (preços conferidos; só candidatos do Premium, em validação)"})
+    return out
+
+
+def avaliacoes_clientes() -> dict:
+    """Notas que os clientes deram aos próprios anúncios, por modo e por modelo de vídeo. Serve para o dono decidir;
+    não treina nenhum modelo."""
+    por_modo: dict[str, dict] = {}
+    por_modelo: dict[str, dict] = {}
+    total = 0
+    for v in criador._meus():
+        a = v.get("avaliacao") or {}
+        if not v.get("cliente") or not a.get("estrelas"):
+            continue
+        total += 1
+        modo = (v.get("formato") or {}).get("chave") or direcao.chave_formato((v.get("opcoes") or {}).get("formato") or "auto")
+        mods = {(c.get("clipe") or {}).get("modelo") for c in (v.get("roteiro") or {}).get("cenas") or []} - {None}
+        for chave, grupo in [(modo, por_modo)] + [(m, por_modelo) for m in mods]:
+            g = grupo.setdefault(chave, {"n": 0, "soma": 0, "problemas": {}})
+            g["n"] += 1
+            g["soma"] += int(a["estrelas"])
+            for pr in a.get("problemas") or []:
+                g["problemas"][pr] = g["problemas"].get(pr, 0) + 1
+    def fechar(grupo):
+        return [{"chave": k, "n": g["n"], "media": round(g["soma"] / g["n"], 2), "problemas": g["problemas"]}
+                for k, g in sorted(grupo.items(), key=lambda x: -x[1]["n"])]
+    return {"total": total, "por_modo": fechar(por_modo), "por_modelo": fechar(por_modelo)}
+
+
 @router.get(API + "/painel")
 async def painel(request: Request):
     _exigir(request)
@@ -128,7 +178,11 @@ async def painel(request: Request):
                        "teto_mensal_usd": financeiro.micro_em_usd(financeiro.teto_mensal_micro())},
             "piloto": piloto.resumo(financeiro.teto_mensal_micro(), saldo, bool(ias.chave_de(cookies, "fal"))),
             "anuncios": _anuncios(), "conferido": registro.CONFERIDO, "simulador_padrao": simulador.PADRAO,
-            "medicoes_piloto": medicoes_piloto()}
+            "medicoes_piloto": medicoes_piloto(), "proposta": simulador.proposta(),
+            "prontidao_provedores": prontidao_provedores(cookies, modelos), "avaliacoes": avaliacoes_clientes(),
+            "modos": [{"id": k, "nome": n, "explicacao": e, "primeira_pessoa": k in direcao.POV,
+                       "sem_maos": k in direcao.SEM_MAOS_FORMATO, "exige_narracao": k in direcao.PRECISA_NARRACAO,
+                       "no_piloto": k in piloto.MODOS} for k, (n, e) in direcao.FORMATOS.items()]}
 
 
 def _anuncios() -> list[dict]:
@@ -436,7 +490,12 @@ async def executar_piloto(request: Request):
     foto = str(body.get("foto") or "")
     if not criador._meu_arquivo(foto):
         return error(400, "Envie a foto do produto do piloto.")
-    voz = str(body.get("voz") or piloto.VOZES[0])
+    voz = str(body.get("voz") or piloto.VOZ_DO_ANUNCIO)
+    modo = str(body.get("modo") or "pov_review")
+    if modo not in piloto.MODOS:
+        return error(400, "Modo do piloto inválido.")
+    narrado = modo != "cinematico"                 # o Cinemático do piloto confere a produção sem narração
+    opcoes = {**comercial.OPCOES_PADRAO, "formato": modo, "narracao": narrado, "legendas": narrado}
     plano = piloto.plano_de_teste()
     cid = financeiro.config("piloto_cliente", "")
     if not financeiro.cliente(cid):
@@ -446,16 +505,18 @@ async def executar_piloto(request: Request):
                               f"piloto-{time.strftime('%Y%m')}")
     criados = []
     for mid in piloto.MODELOS:
-        prod = await comercial.montar_producao(plano, voz, cookies, sim=False, forcar=mid)
+        prod = await comercial.montar_producao(plano, voz if narrado else "", cookies, sim=False, forcar=mid,
+                                               opcoes=opcoes)
         if not prod["ok"]:
             criados.append({"modelo": mid, "erro": prod["motivo"]})
             continue
         chave = f"piloto-{uuid.uuid4().hex}"
         v = criador.novo(foto)
         v.update(id=comercial._id_do_video(cid, chave), cliente=cid, duracao=plano["duracao_s"], voz_id=voz,
-                 voz=vozes.VOZES[voz]["genero"], voz_provedor=vozes.VOZES[voz]["voz"], estilo="maos",
+                 voz=vozes.VOZES[voz]["genero"], voz_provedor=vozes.VOZES[voz]["voz"],
                  plano_producao=prod["escolha"]["plano"], producao={**prod["config"], "forcado": mid},
-                 simulado=False, info=str(body.get("info") or "")[:600])
+                 simulado=False, info=str(body.get("info") or "")[:600], opcoes=opcoes, narracao_ativa=narrado,
+                 legendas_ativas=narrado, estilo=direcao.ESTILO_DO_FORMATO[modo])
         ped = financeiro.reservar_pedido(cid, v["id"], chave, prod["orcamento_micro"], False,
                                          json.dumps(prod["config"]))
         v["pedido"] = ped["id"]

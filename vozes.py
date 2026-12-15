@@ -53,11 +53,44 @@ VOZES: dict[str, dict] = {
                 "provedor": "elevenlabs", "voz": "Eric"},
     "daniel": {"nome": "Daniel", "descricao": "Profissional, de quem explica com clareza.", "genero": "masculina",
                "estilo": "profissional", "provedor": "elevenlabs", "voz": "Daniel"},
+    # as outras vozes prontas que o esquema público do fal lista para os endpoints ElevenLabs (2026-12-15)
+    "rogerio": {"nome": "Rogério", "descricao": "Confiante e direto, bom para oferta.", "genero": "masculina",
+                "estilo": "confiante", "provedor": "elevenlabs", "voz": "Roger"},
+    "carlos": {"nome": "Carlos", "descricao": "Leve e natural, como quem conversa.", "genero": "masculina",
+               "estilo": "conversa", "provedor": "elevenlabs", "voz": "Charlie"},
+    "jorge": {"nome": "Jorge", "descricao": "Caloroso e maduro, de narrador.", "genero": "masculina",
+              "estilo": "narrador", "provedor": "elevenlabs", "voz": "George"},
+    "caio": {"nome": "Caio", "descricao": "Intenso e marcante.", "genero": "masculina", "estilo": "intensa",
+             "provedor": "elevenlabs", "voz": "Callum"},
+    "rio": {"nome": "Rio", "descricao": "Calmo e neutro, informativo.", "genero": "neutra", "estilo": "informativa",
+            "provedor": "elevenlabs", "voz": "River"},
+    "carla": {"nome": "Carla", "descricao": "Calma e sofisticada.", "genero": "feminina", "estilo": "sofisticada",
+              "provedor": "elevenlabs", "voz": "Charlotte"},
+    "lilian": {"nome": "Lilian", "descricao": "Acolhedora e clara.", "genero": "feminina", "estilo": "acolhedora",
+               "provedor": "elevenlabs", "voz": "Lily"},
+    "vitor": {"nome": "Vítor", "descricao": "Grave e confiável, tom de documentário.", "genero": "masculina",
+              "estilo": "grave", "provedor": "elevenlabs", "voz": "Bill"},
+    "raquel": {"nome": "Raquel", "descricao": "Serena, boa para explicar com calma.", "genero": "feminina",
+               "estilo": "serena", "provedor": "elevenlabs", "voz": "Rachel"},
     # alternativa de desenvolvimento (cota gratuita do Google), só com autorização no laboratório
     "clara": {"nome": "Clara", "descricao": "Natural e próxima (voz de desenvolvimento).", "genero": "feminina",
               "estilo": "conversa", "provedor": "gemini", "voz": "Aoede", "desenvolvimento": True},
     "pedro": {"nome": "Pedro", "descricao": "Leve e descontraído (voz de desenvolvimento).", "genero": "masculina",
               "estilo": "jovem e casual", "provedor": "gemini", "voz": "Puck", "desenvolvimento": True},
+}
+
+
+# categorias que o cliente usa para filtrar (pela descrição pública de cada voz; nenhuma ouvida em português ainda)
+CATEGORIAS = ("natural", "jovem", "grave", "elegante", "vendedor", "descontraido", "energetico")
+CATEGORIAS_DA_VOZ = {
+    "julia": ("jovem", "descontraido"), "lara": ("energetico", "jovem"), "sara": ("natural", "elegante"),
+    "mariana": ("natural", "descontraido"), "alice": ("elegante", "natural"), "aline": ("vendedor", "energetico"),
+    "gui": ("jovem", "descontraido"), "cris": ("descontraido", "natural"), "leo": ("energetico", "jovem"),
+    "bruno": ("grave", "natural"), "eduardo": ("vendedor", "elegante"), "daniel": ("grave", "elegante"),
+    "rogerio": ("vendedor", "natural"), "carlos": ("descontraido", "natural"), "jorge": ("grave", "elegante"),
+    "caio": ("grave", "energetico"), "rio": ("natural",), "carla": ("elegante",), "lilian": ("natural", "elegante"),
+    "vitor": ("grave",), "raquel": ("natural", "elegante"), "clara": ("natural", "descontraido"),
+    "pedro": ("jovem", "descontraido"),
 }
 
 
@@ -187,7 +220,7 @@ def para_cliente(desenvolvimento_autorizado: bool = False) -> list[dict]:
         if not i["visivel"] or (i["desenvolvimento"] and not desenvolvimento_autorizado):
             continue
         out.append({"id": vid, "nome": i["nome"], "descricao": i["descricao"], "genero": i["genero"],
-                    "estilo": i["estilo"], "previa": f"/api/c/vozes/{vid}/previa",
+                    "estilo": i["estilo"], "categorias": list(CATEGORIAS_DA_VOZ.get(vid, ())), "previa": f"/api/c/vozes/{vid}/previa",
                     "previa_teste": i["previa"]["origem"] == "teste", "idiomas": list(idiomas(vid))})
     return out
 

@@ -43,10 +43,23 @@ def pedido(mid: str, segundos: float) -> tuple[dict, float]:
 
 
 def em_producao() -> set:
+    """Os modelos do fal que um plano ou o piloto podem pedir (o app só monta pedido de vídeo para o fal; os candidatos
+    da Runware ficam fora da produção, ver test_runware_so_em_plano_pendente)."""
     usados = set(piloto.MODELOS)
     for p in planos.todos().values():
         usados |= set(p["video_modelos"])
-    return usados
+    return {m for m in usados if registro.provedor(m) == "fal"}
+
+
+class ForaDaProducao(unittest.TestCase):
+    def test_runware_so_em_plano_pendente(self):
+        """Modelo de outro provedor (sem pedido de vídeo montado no app) só pode estar num plano pendente de validação,
+        que o cliente não consegue assinar."""
+        for p in planos.todos().values():
+            fora = [m for m in p["video_modelos"] if registro.provedor(m) != "fal"]
+            if fora:
+                self.assertEqual(p["validacao"], "pendente", p["id"])
+        self.assertTrue(all(registro.provedor(m) == "fal" for m in piloto.MODELOS))
 
 
 @unittest.skipUnless(CANDIDATOS, "docs/pesquisa/fal_candidatos.json ausente (imagem Docker)")

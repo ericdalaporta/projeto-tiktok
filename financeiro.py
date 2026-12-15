@@ -303,7 +303,7 @@ def reservar_pedido(cid: str, video: str, chave: str, orcamento_micro: int, simu
             return {**dict(ja), "repetido": True}
         p = _periodo_ativo(con, cid, agora_i)
         if not p:
-            raise Recusa(402, "Você ainda não tem um plano ativo. Escolha um plano em “Meu plano”.", "sem período ativo")
+            raise Recusa(402, "Você ainda não tem um plano ativo. Escolha um plano em Configurações.", "sem período ativo")
         uso = _uso(con, p["id"])
         if uso["entregues"] + uso["reservados"] >= p["videos"]:
             raise Recusa(402, "Os vídeos do seu plano neste mês acabaram. Eles renovam no próximo período.",

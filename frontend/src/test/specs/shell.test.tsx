@@ -18,9 +18,11 @@ describe("estrutura do app", () => {
     await setLanguage("pt-BR");
     renderRoute(routes(), "/");
     const nav = (await screen.findAllByRole("navigation", { name: "Navegação principal" }))[0]!;
-    for (const n of ["Visão geral", "Criar vídeo", "Meus vídeos", "Publicações", "Meu plano"]) {
+    for (const n of ["Visão geral", "Criar vídeo", "Meus vídeos", "Publicações", "Configurações"]) {
       expect(within(nav).getByText(n)).toBeInTheDocument();
     }
+    expect(within(nav).queryByText("Meu plano")).toBeNull();            // o plano mora em Configurações
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
     expect(document.querySelector('a[href*="laboratorio"]')).toBeNull();
     expect(await screen.findByTestId("onboarding")).toBeInTheDocument();
     expect(screen.getByTestId("demo-banner")).toBeInTheDocument();
@@ -55,12 +57,12 @@ describe("estrutura do app", () => {
   });
 
   it("franquia vem do servidor, sem números inventados", async () => {
-    mockApi({ "GET /conta": account({ videos_restantes: 7, videos_usados: 53 }), "GET /anuncios": { anuncios: [], conta: account().conta }, "GET /publicacoes": { publicacoes: [], contas: [], real: false } });
+    mockApi({ "GET /conta": account({ videos_restantes: 7, videos_usados: 23 }), "GET /anuncios": { anuncios: [], conta: account().conta }, "GET /publicacoes": { publicacoes: [], contas: [], real: false } });
     await setLanguage("pt-BR");
     renderRoute(routes(), "/");
     const box = await screen.findByTestId("home-allowance");
     expect(within(box).getByText("7")).toBeInTheDocument();
-    expect(within(box).getByText("53 de 60 usados")).toBeInTheDocument();
+    expect(within(box).getByText("23 de 30 usados")).toBeInTheDocument();
   });
 });
 
@@ -77,7 +79,7 @@ describe("separação cliente × laboratório", () => {
     };
     walk(join(process.cwd(), "src"));
     const src = files.map((f) => readFileSync(f, "utf8").toLowerCase()).join("\n");
-    for (const p of ["/api/lab", "/api/v/", "fal.ai", "fal-ai", "elevenlabs", "kling", "seedance", "longcat", "us$"]) {
+    for (const p of ["/api/lab", "/api/v/", "fal.ai", "fal-ai", "elevenlabs", "kling", "seedance", "longcat", "mischief", "runware", "pruna", "us$", "crédito"]) {
       expect(src.includes(p), p).toBe(false);
     }
     expect(i18n.language).toBeTruthy();

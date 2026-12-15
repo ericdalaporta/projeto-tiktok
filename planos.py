@@ -22,40 +22,50 @@ import registro
 D = Decimal
 MIN_GENERATIVO_S = 10                     # nenhum plano entrega menos que isto de vídeo gerado por IA
 
+# Proposta comercial de 2026-12-15 (aprovada pelo fundador como hipótese): 720p nativo no Essencial e no Pro, 1080p
+# nativo no Premium. O vídeo inteiro é gerado por IA (duração gerada = duração do anúncio).
+#   custo_alvo_brl      meta de custo MÉDIO por anúncio aproveitável (com refação), conferida no simulador;
+#   orcamento_video_usd teto DURO de um pedido (pior caso: narração 15% mais longa e 1 cena refeita). Nunca passa.
+# Essencial e Pro sem o quadro POV preparado: com ele, o custo médio passa da meta (o piloto mede se vale a pena).
+# Premium fica "pendente de validação": nenhum modelo 1080p NATIVO cabe (docs/COMERCIAL.md).
 PADRAO: dict[str, dict] = {
     "essencial": {
-        "id": "essencial", "nome": "Essencial", "preco_centavos": 5990, "videos_mes": 60, "duracao_s": 15,
-        "min_generativo_s": 10, "qualidade": "Boa", "resolucao_alvo": "480p",
-        "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/480p", "tbc/mischief-1/image-to-video@480p"],
-        "voz_modelo": "elevenlabs/tts/eleven-v4-turbo", "orcamento_video_usd": "0.25",
-        "quadro_pov_modelo": "fal-ai/flux-2/flash/edit",
-        "descricao": "Anúncios de 15 segundos com pelo menos 10 segundos de vídeo criado por IA."},
+        "id": "essencial", "nome": "Essencial", "preco_centavos": 5990, "videos_mes": 30, "duracao_s": 10,
+        "min_generativo_s": 10, "qualidade": "Alta definição", "resolucao_alvo": "720p",
+        "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"],
+        "voz_modelo": "elevenlabs/tts/eleven-v4-turbo", "orcamento_video_usd": "0.20", "custo_alvo_brl": "0.75",
+        "quadro_pov_modelo": "", "validacao": "experimental",
+        "descricao": "Anúncios de 10 segundos, todo o vídeo criado por IA em 720p."},
     "pro": {
-        "id": "pro", "nome": "Pro", "preco_centavos": 9990, "videos_mes": 60, "duracao_s": 20,
-        "min_generativo_s": 15, "qualidade": "Aprimorada", "resolucao_alvo": "720p",
+        "id": "pro", "nome": "Pro", "preco_centavos": 9990, "videos_mes": 40, "duracao_s": 15,
+        "min_generativo_s": 15, "qualidade": "Alta definição", "resolucao_alvo": "720p",
         "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"],
-        "voz_modelo": "elevenlabs/tts/eleven-v4-turbo", "orcamento_video_usd": "0.45",
-        "quadro_pov_modelo": "fal-ai/flux-2/flash/edit",
-        "descricao": "Anúncios de 20 segundos, 15 segundos de vídeo de IA em 720p nativo."},
+        "voz_modelo": "elevenlabs/tts/eleven-v4-turbo", "orcamento_video_usd": "0.30", "custo_alvo_brl": "1.14",
+        "quadro_pov_modelo": "", "validacao": "experimental",
+        "descricao": "Anúncios de 15 segundos, todo o vídeo criado por IA em 720p."},
     "premium": {
-        "id": "premium", "nome": "Premium", "preco_centavos": 14990, "videos_mes": 60, "duracao_s": 25,
-        "min_generativo_s": 20, "qualidade": "Superior", "resolucao_alvo": "720p",
-        "video_modelos": ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"],
-        "voz_modelo": "elevenlabs/tts/eleven-v4", "orcamento_video_usd": "0.80",
-        "quadro_pov_modelo": "fal-ai/flux-2/flash/edit",
-        "descricao": "Anúncios de 25 segundos, 20 segundos de vídeo de IA em 720p e voz mais expressiva."},
+        "id": "premium", "nome": "Premium", "preco_centavos": 19990, "videos_mes": 60, "duracao_s": 20,
+        "min_generativo_s": 20, "qualidade": "Full HD", "resolucao_alvo": "1080p",
+        "video_modelos": ["runware/prunaai:p-video@1080p", "runware/alibaba:wan@2.6-flash@1080p",
+                          "fal-ai/ltx-2.3/image-to-video/fast"],
+        "voz_modelo": "elevenlabs/tts/eleven-v4", "orcamento_video_usd": "0.50", "custo_alvo_brl": "2.00",
+        "quadro_pov_modelo": "fal-ai/flux-2/flash/edit", "validacao": "pendente",
+        "descricao": "Anúncios de 20 segundos em Full HD nativo (em validação)."},
 }
-INCLUI = ["Formatos POV Unboxing, POV Demonstração e Vitrine", "Narração natural em português (opcional)",
-          "Biblioteca de vozes com prévia", "Legendas automáticas (opcionais)", "Legenda do post e hashtags prontas"]
-CENAS_POR_DURACAO = {15: 3, 20: 4, 25: 5, 30: 5, 45: 7}
+QUADRO_POV_PADRAO = "fal-ai/flux-2/flash/edit"        # o do piloto e do cenário pessimista
+VALIDACOES = {"experimental": "Experimental", "pendente": "Pendente de validação", "validado": "Validado"}
+INCLUI = ["Modos POV Unboxing, POV Review, UGC Review, Demonstração e Cinemático", "Narração natural (opcional)",
+          "Biblioteca de vozes com prévia", "Legendas automáticas em vários estilos (opcionais)",
+          "Texto do post e hashtags prontos", "Vídeo vertical 9:16"]
+CENAS_POR_DURACAO = {10: 3, 15: 3, 20: 4, 25: 5, 30: 5, 45: 7}
 # altura nativa de cada resolução: o plano promete uma resolução de IA e só entra modelo que a gera de verdade
 # (o arquivo final é sempre 1080×1920; abaixo de 1080p as cenas de IA são AMPLIADAS, nunca "Full HD nativo")
 ALTURA = {"480p": 480, "512p": 512, "580p": 580, "720p": 720, "1080p": 1080}
 
 
 def resolucao_ok(modelo: str, alvo: str) -> bool:
-    """O modelo gera nativamente pelo menos a resolução prometida pelo plano."""
-    return ALTURA.get(registro.VIDEO[modelo]["resolucao"], 0) >= ALTURA[alvo]
+    """O modelo gera nativamente pelo menos a resolução prometida pelo plano (rascunho nunca conta como nativo)."""
+    return registro.nativo(modelo) and ALTURA.get(registro.VIDEO[modelo]["resolucao"], 0) >= ALTURA[alvo]
 
 
 def _validar(p: dict) -> dict:
@@ -81,6 +91,8 @@ def _validar(p: dict) -> dict:
     p["quadro_pov_modelo"] = p.get("quadro_pov_modelo") or ""
     if p["quadro_pov_modelo"] and p["quadro_pov_modelo"] not in registro.QUADRO:
         raise ValueError("modelo de imagem do quadro POV desconhecido")
+    p["validacao"] = p.get("validacao") if p.get("validacao") in VALIDACOES else "experimental"
+    p["custo_alvo_brl"] = str(D(str(p.get("custo_alvo_brl") or "0")))
     p["orcamento_video_usd"] = str(D(str(p["orcamento_video_usd"])))
     p["orcamento_video_micro"] = financeiro.usd_micro(p["orcamento_video_usd"])
     return p
@@ -109,7 +121,7 @@ def salvar(pid: str, mudancas: dict) -> dict:
         raise ValueError("plano desconhecido")
     permitidos = {"nome", "preco_centavos", "videos_mes", "duracao_s", "min_generativo_s", "qualidade",
                   "resolucao_alvo", "video_modelos", "voz_modelo", "orcamento_video_usd", "descricao",
-                  "quadro_pov_modelo"}
+                  "quadro_pov_modelo", "validacao", "custo_alvo_brl"}
     atual = todos()[pid]
     novo = _validar({**atual, **{k: v for k, v in mudancas.items() if k in permitidos}})
     try:
@@ -126,15 +138,16 @@ def para_cliente(p: dict) -> dict:
     return {"id": p["id"], "nome": p["nome"], "preco": financeiro.centavos_em_brl(p["preco_centavos"]),
             "videos_mes": p["videos_mes"], "duracao_s": p["duracao_s"], "min_generativo_s": p["min_generativo_s"],
             "qualidade": p["qualidade"], "descricao": p["descricao"], "inclui": [*INCLUI, arquivo_final(p)],
-            "experimental": True}
+            "resolucao": p["resolucao_alvo"], "experimental": True, "disponivel": p["validacao"] != "pendente",
+            "validacao": VALIDACOES[p["validacao"]]}
 
 
 def arquivo_final(p: dict) -> str:
     """O que o arquivo é, sem exagero: sempre 1080×1920; cenas de IA na resolução do plano, ampliadas se menores."""
     alvo = p["resolucao_alvo"]
     if ALTURA[alvo] >= 1080:
-        return "Vídeo vertical 1080×1920, cenas de IA em Full HD"
-    return f"Vídeo vertical 1080×1920 (cenas de IA criadas em {alvo} e ampliadas)"
+        return "Arquivo final 1080×1920, cenas criadas em Full HD nativo"
+    return f"Arquivo final 1080×1920 (cenas criadas em {alvo} e ampliadas)"
 
 
 # ── produção: quantas cenas, quanto de IA, qual modelo ────────────────────────────────────
@@ -154,10 +167,10 @@ def custo_previsto(p: dict, modelo_video: str, modelo_voz: Optional[str] = None,
     formatos POV com quadro preparado, um primeiro quadro por cena com o máximo de referências (produto, embalagem e
     o quadro da cena 1)."""
     n = cenas(p)
-    por_cena = p["duracao_s"] / n + 0.6                  # cenas reais variam; folga para a maior
+    por_cena = p["duracao_s"] * 1.15 / n + 0.6           # a narração pode passar 15% da duração; folga para a maior
     uma_cena = registro.custo_clipe(modelo_video, por_cena)["usd"]
     video = uma_cena * n
-    if registro.cobertura(modelo_video, por_cena - 1.2) * n < p["min_generativo_s"]:
+    if registro.cobertura(modelo_video, p["duracao_s"] / n) * n < p["min_generativo_s"] - 0.05:
         video = D("Infinity")                            # o modelo não consegue cobrir o mínimo gerado do plano
     voz = registro.custo_voz(modelo_voz or p["voz_modelo"], caracteres_previstos(p)) if narracao else D(0)
     quadros = registro.custo_quadro(quadro_modelo, 3) * n if quadro_modelo else D(0)

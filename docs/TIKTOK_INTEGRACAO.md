@@ -81,3 +81,38 @@
 5. Para âncora de produto: cadastro no TikTok Shop Partner Center e confirmação de disponibilidade no Brasil.
 
 Até lá, `publicacao.REAL = False`. Uma publicação "Publicada (simulação)" **nunca** é apresentada como post real.
+
+## Atualização de 2026-12-15: Brasil, calendário e importação por link
+
+### Elegibilidade no Brasil (pesquisa pública, não é parecer)
+
+- **Vender no TikTok Shop Brasil:** o Seller Center oficial descreve o cadastro, mas o trecho público não lista os
+  documentos aceitos. Guias de terceiros divergem: a maioria diz que **só CNPJ** (MEI, Empresário Individual, SLU) é
+  aceito; outros dizem CPF ou CNPJ. Requisitos citados por todos: 18 anos, conta TikTok ativa, conta bancária no
+  Brasil; produtos restritos passam por aprovação. **Confirmar no Seller Center** antes de prometer algo ao cliente.
+  Fonte oficial: https://ads.tiktok.com/help/article/set-up-tiktok-shop-using-tiktok-seller-center?lang=pt
+- **Publicar pela API (Content Posting API):** o país não aparece como restrição na documentação. A restrição é a
+  auditoria: cliente **não auditado só publica em conta privada** (`SELF_ONLY`; tentativa em conta pública é barrada
+  no `/publish/video/init/`) e no máximo 5 usuários por 24 h. Fontes oficiais:
+  https://developers.tiktok.com/doc/content-posting-api-reference-direct-post e
+  https://developers.tiktok.com/doc/content-sharing-guidelines
+- **Conclusão:** a publicação real continua **desligada**. Precisa de: app no TikTok for Developers com o escopo
+  `video.publish`, revisão do app, auditoria da Content Posting API, política de privacidade e termos públicos, e um
+  domínio verificado. Nada disso foi pedido; nenhuma conta real foi conectada; nada foi publicado.
+
+### Calendário de publicações
+
+A página Publicações ganhou um calendário mensal (segunda a domingo, hoje destacado, mês anterior/seguinte) com as
+publicações agendadas e publicadas **da simulação**. Ele não fala com o TikTok: mostra o que está no banco local.
+
+### Importar o produto pelo link do TikTok Shop: não implementado (de propósito)
+
+- Não há API pública para um terceiro ler a página de um produto de outra loja. As APIs de produto do TikTok Shop
+  (Partner Center) servem para o **vendedor gerenciar os próprios produtos**, com autorização dele e app de parceiro
+  aprovado. A Research API tem consulta de produtos, mas exige acesso de pesquisa acadêmica.
+- Ler a página por raspagem esbarraria em login, proteção anti-robô e nos termos da plataforma — exatamente o que a
+  missão proíbe contornar.
+- **Por isso a tela não tem campo de link.** Nada de resultado falso ou "importação" que só copia o endereço.
+  Caminho legítimo para o futuro: o vendedor conecta a própria loja (OAuth do Partner Center) e escolhe um produto
+  dele; ou envia o print da página (já aceito como foto, tratado como dado não confiável).
+- Referência: https://developers.tiktok.com/doc/product-management

@@ -5,9 +5,10 @@ produção SIMULADA e marcada) com dados temporários. A foto do "produto" é um
 (SVG → PNG), sem marca nem imagem de terceiros. Prepara pela API: um cliente com plano, dois anúncios prontos, um em
 produção (o servidor falso segura o vídeo), uma conta de DEMONSTRAÇÃO do TikTok e uma publicação agendada (simulada).
 
-Fotografa: início vazio (sem plano) e com dados, biblioteca vazia e cheia, as quatro etapas da criação (galeria de
-modos, erro de envio, produto com foto, voz e legendas, revisão), vídeo em produção, vídeo pronto, publicações,
-plano, conta, carregamento, erro (vídeo inexistente) e as nove abas do laboratório (só no computador, tema claro).
+Fotografa: início vazio (sem plano) e com dados, biblioteca vazia e cheia, as três etapas da criação (produto e modo,
+erro de envio, personalização com vozes e legendas, revisão), vídeo em produção, vídeo pronto, publicações (com
+calendário), configurações, carregamento, erro (vídeo inexistente) e as abas do laboratório (só no computador, tema
+claro).
 
 Em cada página confere: rolagem horizontal, alvos de toque menores que 40 px no celular, botões/links sem nome
 acessível, imagens sem texto alternativo, campos sem rótulo e erros de JavaScript.
@@ -40,7 +41,9 @@ TODAS = {"1920x1080": (1920, 1080, False), "1440x900": (1440, 900, False), "1366
          "390x844": (390, 844, True), "360x800": (360, 800, True)}
 TELAS = {k: TODAS[k] for k in (sys.argv[5].split(",") if len(sys.argv) > 5 and sys.argv[5] else TODAS)}
 TEMAS = sys.argv[6].split(",") if len(sys.argv) > 6 and sys.argv[6] else ["light", "dark"]
-ABAS_LAB = ("visao", "provedores", "vozes", "modelos", "qualidade", "piloto", "financeiro", "comercial", "publicacao")
+# "tela": só o que cabe na janela (barra lateral e barras fixas no lugar certo); padrão: a página inteira
+PAGINA_INTEIRA = not (len(sys.argv) > 7 and sys.argv[7] == "tela")
+ABAS_LAB = ("visao", "provedores", "modelos", "vozes", "modos", "qualidade", "piloto", "financeiro", "comercial", "publicacao")
 
 # uma garrafa ilustrada, sem marca: a "foto do produto" das capturas
 PRODUTO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 900 1200">
@@ -179,7 +182,7 @@ def main() -> int:
             base.close()
             paginas = {"inicio": "/", "meus-videos": "/meus-videos", "anuncio-pronto": f"/anuncio/{ids['pronto']}",
                        "produzindo": f"/anuncio/{ids['produzindo']}", "publicacoes": "/publicacoes",
-                       "meu-plano": "/meu-plano", "minha-conta": "/minha-conta",
+                       "configuracoes": "/configuracoes",
                        "erro-video-inexistente": "/anuncio/" + "0" * 32}
             for tela, (w, h, movel) in TELAS.items():
                 for tema in TEMAS:
@@ -200,7 +203,7 @@ def main() -> int:
 
                     def foto_de(pg, nome):
                         pg.wait_for_timeout(500)
-                        pg.screenshot(path=str(SAIDA / f"{nome}_{chave}.png"), full_page=True)
+                        pg.screenshot(path=str(SAIDA / f"{nome}_{chave}.png"), full_page=PAGINA_INTEIRA)
                         rel[nome] = pg.evaluate(CONFERIR, movel)
 
                     # sem plano: início vazio e biblioteca vazia (outro navegador, outra sessão)
@@ -221,36 +224,35 @@ def main() -> int:
                     pg.wait_for_timeout(900)
                     pg.screenshot(path=str(SAIDA / f"carregando_{chave}.png"), full_page=False)
                     pg.unroute("**/api/c/anuncios*")
-                    # criação, como uma pessoa: modo → produto → voz e legendas → revisão
+                    # criação, como uma pessoa: produto e modo → personalização → revisar e gerar
                     pg.goto(BASE + "/criar", wait_until="networkidle")
-                    pg.evaluate("sessionStorage.removeItem('cenara.rascunho')")
+                    pg.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
                     pg.reload(wait_until="networkidle")
-                    foto_de(pg, "criar-1-modos")
-                    pg.locator("[data-mode=pov_review]").first.click()
-                    pg.get_by_test_id("next").click()
-                    pg.wait_for_selector("input[type=file]", state="attached")
-                    pg.locator("input[type=file]").first.set_input_files(str(DATA / "fixtures" / "nao_e_imagem.png"))
+                    foto_de(pg, "criar-1-inicio")
+                    pg.locator("[data-testid=upload-photo] input[type=file]").set_input_files(str(DATA / "fixtures" / "nao_e_imagem.png"))
                     pg.wait_for_timeout(1500)
-                    foto_de(pg, "criar-2-erro-envio")
-                    pg.locator("input[type=file]").first.set_input_files(str(foto))
-                    pg.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
+                    foto_de(pg, "criar-1-erro-envio")
+                    pg.locator("[data-testid=upload-photo] input[type=file]").set_input_files(str(foto))
+                    pg.wait_for_selector("[data-testid=upload-photo] img", timeout=30000)
+                    pg.locator("[data-mode=pov_unboxing]").first.click()
+                    pg.get_by_test_id("details-toggle").click()
                     pg.get_by_label("Nome", exact=True).fill("Garrafa térmica 500 ml")
-                    pg.get_by_label("Preço", exact=True).fill("R$ 59,90")
-                    foto_de(pg, "criar-2-produto")
+                    pg.wait_for_function("() => !document.querySelector('[data-testid=next]').disabled", timeout=30000)
+                    foto_de(pg, "criar-1-produto-modo")
                     pg.get_by_test_id("next").click()
                     pg.wait_for_selector("[data-testid=voice-library]")
                     pg.get_by_role("radio", name="Escolher Júlia").first.click()
-                    foto_de(pg, "criar-3-voz-legendas")
+                    foto_de(pg, "criar-2-personalizacao")
                     pg.get_by_test_id("next").click()
                     pg.wait_for_selector("[data-testid=summary]")
                     pg.wait_for_timeout(800)
-                    foto_de(pg, "criar-4-revisao")
+                    foto_de(pg, "criar-3-revisao")
                     rel["_erros_js"] = erros
                     if not movel and tema == "light" and tela in ("1440x900", "1920x1080"):
                         for aba in ABAS_LAB:
                             pg.goto(BASE + f"/laboratorio#{aba}", wait_until="networkidle")
                             pg.wait_for_timeout(700)
-                            pg.screenshot(path=str(SAIDA / f"lab-{aba}_{tela}.png"), full_page=True)
+                            pg.screenshot(path=str(SAIDA / f"lab-{aba}_{tela}.png"), full_page=PAGINA_INTEIRA)
                     ctx.close()
             nav.close()
     finally:

@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { toRequest, type Draft } from "@/features/create/CreatePage";
+import { EMPTY_DRAFT, fromDuplicate, toRequest, withPreferences, type Draft } from "@/features/create/draft";
+import type { ModeKey } from "@/types/api";
 import en from "@/i18n/locales/en";
 import es from "@/i18n/locales/es";
 import ptBR from "@/i18n/locales/pt-BR";
 import { ApiError, api, newKey } from "@/services/api";
-import { mockApi } from "../utils";
+import { formatPrice } from "@/lib/format";
+import { mockApi, setLanguage } from "../utils";
 
-const base: Draft = {
+const base: Draft & { mode: ModeKey } = {
   mode: "pov_review",
   foto: "/files/p.png",
   embalagem: "/files/e.png",
+  referencia: "",
   nome: " Garrafa ",
   preco: "",
   caracteristicas: "",
@@ -63,6 +66,28 @@ describe("pedido de criação", () => {
   it("legendas desligadas continuam explícitas no pedido", () => {
     expect(toRequest({ ...base, legendas: false }).legendas).toBe(false);
   });
+
+  it("a foto de referência extra vai em qualquer modo", () => {
+    expect(toRequest({ ...base, mode: "cinematico", referencia: "/files/r.png" }).referencia).toBe("/files/r.png");
+    expect(toRequest(base)).not.toHaveProperty("referencia");
+  });
+});
+
+describe("rascunho", () => {
+  it("nenhum modo vem escolhido", () => {
+    expect(EMPTY_DRAFT.mode).toBe("");
+  });
+  it("preferências criativas preenchem só o que dizem", () => {
+    const d = withPreferences(EMPTY_DRAFT, { idioma: "es", estilo_legenda: "karaoke" });
+    expect(d).toMatchObject({ idioma: "es", estilo_legenda: "karaoke", narracao: true, voz: "", mode: "" });
+  });
+  it("duplicar traz as mesmas escolhas e fotos", () => {
+    const d = fromDuplicate({
+      foto: "/f.png", embalagem: "/e.png", referencia: "/r.png", formato: "pov_unboxing", narracao: false, voz: "",
+      legendas: true, estilo_legenda: "marca", idioma: "en", nome: "Garrafa", preco: "", info: "alça",
+    });
+    expect(d).toMatchObject({ mode: "pov_unboxing", foto: "/f.png", embalagem: "/e.png", referencia: "/r.png", narracao: false, estilo_legenda: "marca", idioma: "en", nome: "Garrafa", info: "alça" });
+  });
 });
 
 describe("dicionários", () => {
@@ -92,5 +117,13 @@ describe("cliente da API", () => {
     const k = newKey("criar");
     expect(k).toMatch(/^[\w-]{8,80}$/);
     expect(newKey("criar")).not.toBe(k);
+  });
+});
+
+describe("preço", () => {
+  it("número cru vira reais; texto pronto passa igual", async () => {
+    await setLanguage("pt-BR");
+    expect(formatPrice("59.90").replace(/\s/g, " ")).toBe("R$ 59,90");
+    expect(formatPrice("R$ 97,00")).toBe("R$ 97,00");
   });
 });

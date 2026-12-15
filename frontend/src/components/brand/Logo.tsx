@@ -18,7 +18,7 @@ export function Mark({ className, title }: { className?: string; title?: string 
         strokeWidth="3.4"
         strokeLinecap="round"
       />
-      <circle cx="16" cy="16" r="3.4" fill="var(--brand, currentColor)" />
+      <circle cx="16" cy="16" r="3.4" fill="currentColor" />
     </svg>
   );
 }

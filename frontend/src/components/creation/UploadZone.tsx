@@ -18,6 +18,7 @@ export function UploadZone({
   pasteTarget = false,
   size = "lg",
   badge,
+  required = false,
   testId,
 }: {
   label: string;
@@ -27,6 +28,7 @@ export function UploadZone({
   pasteTarget?: boolean;
   size?: "lg" | "sm";
   badge?: string;
+  required?: boolean;
   testId?: string;
 }) {
   const { t } = useTranslation();
@@ -75,8 +77,9 @@ export function UploadZone({
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-[13px] font-medium">
           {label}
+          {required && <span className="ml-1 text-muted-foreground" aria-hidden>*</span>}
         </label>
-        {badge && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-2xs font-semibold text-brand-ink">{badge}</span>}
+        {badge && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-muted-foreground">{badge}</span>}
       </div>
       <div
         onDragOver={(e) => {
@@ -92,7 +95,7 @@ export function UploadZone({
         className={cn(
           "relative flex items-center gap-4 rounded-xl border border-dashed transition-colors",
           size === "lg" ? "min-h-40 p-4" : "min-h-24 p-3",
-          drag ? "border-brand bg-brand-soft" : value ? "border-border bg-surface" : "border-border-strong bg-surface hover:bg-surface-2/60",
+          drag ? "border-tint bg-tint-soft" : value ? "border-border bg-surface" : "border-border-strong bg-surface hover:bg-surface-2/60",
         )}
       >
         {value ? (
@@ -130,7 +133,7 @@ export function UploadZone({
               ) : (
                 <>
                   {pasteTarget ? t("create.product.drop") : null}{" "}
-                  <span className="font-medium text-brand-ink underline-offset-2 hover:underline">{t("create.product.pick")}</span>
+                  <span className="font-medium text-foreground underline underline-offset-2">{t("create.product.pick")}</span>
                 </>
               )}
             </span>
@@ -139,13 +142,14 @@ export function UploadZone({
         )}
         {busy && (
           <div className="absolute inset-x-3 bottom-2 h-1 overflow-hidden rounded-full bg-surface-3">
-            <div className="h-full bg-brand transition-[width]" style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />
+            <div className="h-full bg-tint transition-[width]" style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />
           </div>
         )}
         <input
           ref={input}
           id={id}
           type="file"
+          aria-required={required || undefined}
           accept={TYPES.join(",")}
           className="sr-only"
           onChange={(e) => {

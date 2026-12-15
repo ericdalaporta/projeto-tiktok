@@ -198,9 +198,8 @@ def painel():
 @app.get("/videos")
 @app.get("/video/{vid}")
 @app.get("/ias")
-@app.get("/configuracoes")
 async def root(request: Request, vid: str = ""):
-    """App local: a área do cliente (criar vídeo, meus vídeos, publicações, meu plano, conta); o estúdio técnico de
+    """App local: a área do cliente (criar vídeo, meus vídeos, publicações, configurações); o estúdio técnico de
     antes mora em /laboratorio/estudio (os endereços antigos levam até lá). Site (TSS_WEB=1): o aplicativo de sempre."""
     if hospedagem.ATIVO:
         return page("app/index.html")
@@ -210,6 +209,7 @@ async def root(request: Request, vid: str = ""):
 
 
 @app.get("/meus-videos")
+@app.get("/configuracoes")
 @app.get("/meu-plano")
 @app.get("/minha-conta")
 @app.get("/publicacoes")

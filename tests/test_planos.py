@@ -120,8 +120,13 @@ class Planos(unittest.TestCase):
 
     def test_planos_experimentais(self):
         t = planos.todos()
-        self.assertEqual([(p["preco_centavos"], p["videos_mes"], p["min_generativo_s"], p["qualidade"]) for p in t.values()],
-                         [(5990, 60, 10, "Boa"), (9990, 60, 15, "Aprimorada"), (14990, 60, 20, "Superior")])
+        self.assertEqual([(p["preco_centavos"], p["videos_mes"], p["duracao_s"], p["min_generativo_s"],
+                           p["resolucao_alvo"]) for p in t.values()],
+                         [(5990, 30, 10, 10, "720p"), (9990, 40, 15, 15, "720p"), (19990, 60, 20, 20, "1080p")])
+        # o Premium não cabe na meta com nenhum 1080p nativo: fica pendente, não é rebaixado em silêncio
+        self.assertEqual([p["validacao"] for p in t.values()], ["experimental", "experimental", "pendente"])
+        self.assertFalse(planos.para_cliente(t["premium"])["disponivel"])
+        self.assertIsNone(planos.escolher_modelo(t["premium"], set(t["premium"]["video_modelos"]))[0])
 
     def test_nenhum_plano_abaixo_de_10_s_gerados(self):
         with self.assertRaises(ValueError):
@@ -136,15 +141,17 @@ class Planos(unittest.TestCase):
 
     def test_para_cliente_sem_nada_interno(self):
         texto = str([planos.para_cliente(p) for p in planos.todos().values()]).lower()
-        for proibido in ("fal", "longcat", "mischief", "orcamento", "usd", "modelo", "eleven", "voz_modelo"):
-            self.assertNotIn(proibido, texto)
+        for proibido in ("fal", "longcat", "mischief", "orcamento", "usd", "modelo", "eleven", "voz_modelo", "runware",
+                         "pruna", "custo_alvo"):
+            self.assertNotRegex(texto, rf"\b{proibido}\b")
 
     def test_escolha_deterministica_e_so_com_aprovado(self):
-        p = planos.plano("essencial")
+        p = planos.plano("pro")
         self.assertEqual(planos.escolher_modelo(p, set())[0], None)
-        self.assertEqual(planos.escolher_modelo(p, {MISCHIEF480})[0], MISCHIEF480)
-        self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, MISCHIEF480})[0], LONGCAT480)
-        self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, MISCHIEF480}, prontos={MISCHIEF480})[0], MISCHIEF480)
+        self.assertEqual(planos.escolher_modelo(p, {MISCHIEF})[0], MISCHIEF)
+        self.assertEqual(planos.escolher_modelo(p, {LONGCAT720, MISCHIEF})[0], LONGCAT720)
+        self.assertEqual(planos.escolher_modelo(p, {LONGCAT720, MISCHIEF}, prontos={MISCHIEF})[0], MISCHIEF)
+        self.assertIsNone(planos.escolher_modelo(p, {LONGCAT480, MISCHIEF480})[0])        # 480p fora dos planos
 
     def test_nunca_cai_para_um_modelo_fora_da_lista_ou_acima_do_teto(self):
         p = planos.plano("essencial") | {"video_modelos": ["kling/v4/flash/image-to-video", LONGCAT480]}
@@ -159,7 +166,10 @@ class Planos(unittest.TestCase):
             planos.salvar("pro", {"video_modelos": [LONGCAT720, LONGCAT480]})
         with self.assertRaises(ValueError):
             planos.salvar("essencial", {"resolucao_alvo": "4k"})
-        planos.salvar("essencial", {"video_modelos": [LONGCAT720, LONGCAT480]})       # acima do alvo pode
+        with self.assertRaises(ValueError):                                            # 480p saiu dos planos
+            planos.salvar("essencial", {"video_modelos": [LONGCAT720, LONGCAT480]})
+        with self.assertRaises(ValueError):                    # rascunho não conta como 1080p nativo
+            planos.salvar("premium", {"video_modelos": ["runware/prunaai:p-video@1080p-rascunho"]})
         p = planos.plano("pro") | {"video_modelos": [LONGCAT480, LONGCAT720]}         # montado à mão, sem validar
         self.assertEqual(planos.escolher_modelo(p, {LONGCAT480, LONGCAT720})[0], LONGCAT720)
         mid, motivo = planos.escolher_modelo(p, {LONGCAT480})
@@ -170,21 +180,25 @@ class Planos(unittest.TestCase):
 
     def test_cliente_nao_le_full_hd_nativo_onde_a_ia_e_ampliada(self):
         t = {pid: planos.para_cliente(p) for pid, p in planos.todos().items()}
-        for pid, c in t.items():
-            self.assertNotIn("full hd", str(c).lower(), pid)
-        self.assertIn("Vídeo vertical 1080×1920 (cenas de IA criadas em 480p e ampliadas)", t["essencial"]["inclui"])
-        self.assertIn("Vídeo vertical 1080×1920 (cenas de IA criadas em 720p e ampliadas)", t["pro"]["inclui"])
+        for pid in ("essencial", "pro"):
+            self.assertNotIn("full hd", str(t[pid]).lower(), pid)
+            self.assertIn("Arquivo final 1080×1920 (cenas criadas em 720p e ampliadas)", t[pid]["inclui"])
+        self.assertIn("Arquivo final 1080×1920, cenas criadas em Full HD nativo", t["premium"]["inclui"])
 
     def test_custo_previsto_infinito_se_o_modelo_nao_cobre_o_minimo(self):
         p = planos.plano("premium") | {"video_modelos": [WAN]}
         self.assertFalse(planos.custo_previsto(p, LONGCAT720)["total_usd"].is_infinite())
-        curto = planos.plano("essencial") | {"duracao_s": 15, "min_generativo_s": 15}
-        self.assertTrue(planos.custo_previsto(curto, MISCHIEF)["total_usd"].is_infinite())
+        curto = planos.plano("essencial") | {"duracao_s": 45, "min_generativo_s": 45}   # 7 cenas de 6,4 s
+        self.assertTrue(planos.custo_previsto(curto, MISCHIEF)["total_usd"].is_infinite())   # clipes de no máx. 5 s
 
     def test_custos_dos_planos_cabem_no_teto(self):
         for p in planos.todos().values():
             c = planos.custo_previsto(p, p["video_modelos"][0])
-            self.assertLessEqual(c["total_micro"], p["orcamento_video_micro"], p["id"])
+            if p["validacao"] == "pendente":            # o Premium não cabe: por isso está pendente
+                self.assertGreater(c["total_micro"], p["orcamento_video_micro"], p["id"])
+            else:                                        # 720p sem o quadro POV preparado (fora da meta de custo)
+                self.assertLessEqual(c["total_micro"], p["orcamento_video_micro"], p["id"])
+                self.assertEqual(p["quadro_pov_modelo"], "", p["id"])
 
 
 class Simulador(unittest.TestCase):

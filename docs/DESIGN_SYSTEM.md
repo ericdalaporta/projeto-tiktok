@@ -39,6 +39,8 @@ Conclusões aplicadas:
 - **Isto não é liberação de marca.** Nenhuma busca no INPI nem em outro órgão foi feita. Antes de usar
   comercialmente, é preciso uma busca de anterioridade com um profissional.
 - **Alternativas consideradas:** Kadro, Vitrina, Revela (já existe uma ferramenta de imagem "Revela AI") e Montra.
+- **Três propostas desenhadas (2026-12-15):** Cenara, Auvra e Vitrena, com verificação pública preliminar de
+  domínios e nomes parecidos, em `docs/marca/propostas/README.md`. Nenhuma foi liberada juridicamente.
 - **Símbolo** (`docs/marca/simbolo.svg`): um quadro 9:16 aberto à direita (a cena) com um ponto no centro (o
   produto). Geométrico, monolinha, original.
 - **Nome desenhado** (`docs/marca/nome.svg`): "cenara" em minúsculas, desenhado à mão em traço geométrico. Não usa
@@ -49,69 +51,76 @@ Conclusões aplicadas:
   - não usa "…AI" no nome;
   - não tem robô nem faísca.
 
-## 3. Tokens
+## 3. Tokens (refinamento de 2026-12-15: monocromático, sem laranja)
 
-| Token | Claro | Escuro | Uso |
+A referência visual desta rodada é a captura do dono (barra lateral clara, botões pretos, cartões de modo compactos,
+painel de prévia à direita, três etapas). O acento laranja ("brasa") saiu: o produto é grafite e branco, com um azul
+acinzentado discreto (`--tint`) só para seleção e progresso.
+
+| Token | Claro | Escuro (grafite) | Uso |
 |---|---|---|---|
-| `--background` | `#f7f7f5` | `#0c0c0e` | fundo da página |
-| `--surface` | `#ffffff` | `#141417` | cartões |
-| `--surface-2` / `-3` | `#f2f2ef` / `#ebebe7` | `#1b1b1f` / `#232328` | camadas, trilhos, campos |
-| `--foreground` | `#121214` | `#f2f2f0` | texto |
-| `--muted-foreground` | `#63636b` | `#a1a1aa` | texto secundário |
-| `--subtle-foreground` | `#74747c` | `#898992` | legenda, metadado |
-| `--border` / `--border-strong` | `rgb(18 18 20/.09)` / `/.16` | equivalentes claros | bordas finas |
-| `--brand` (acento "brasa") | `#c4410f` (texto branco 5,11:1) | `#ff6a33` (texto `#1a0a03`, 6,76:1) | ação principal, seleção |
-| `--brand-ink` | `#b23b0d` | — | texto no acento suave |
-| botão principal | quase preto | quase branco | ação neutra (Continuar, Salvar) |
-| estados | success / info / warning / danger + versões `-soft` | idem | selos de estado |
+| `--background` | `#F5F6F8` | `#111214` | fundo da página |
+| `--surface` | `#FFFFFF` | `#17191C` | cartões |
+| `--surface-2` / `-3` | `#EEF0F3` / `#E6E9ED` | `#1E2024` / `#272A2F` | camadas, trilhos, campos |
+| `--foreground` | `#15171B` | `#ECEEF1` | texto |
+| `--muted-foreground` | `#676D78` | `#9AA0AA` | texto secundário |
+| `--border` | `#E2E5EA` | equivalente claro | bordas finas |
+| `--primary` (ação principal) | `#202226` (texto branco) | `#ECEEF1` (texto grafite) | botão principal, item selecionado |
+| `--tint` / `--tint-soft` | `#879AB5` / `#E9EDF3` | `#8FA2BD` a 14% | seleção de cartão, barra de franquia, avisos neutros |
+| `--brand*` | mapeado para o grafite | idem | mantido só por compatibilidade; nenhum laranja |
+| estados | success / warning / danger + `-soft` | idem | só onde o estado importa (falhou, em produção) |
 
-- **Tipografia:** Inter Variable, servida pelo próprio app (`@fontsource-variable/inter`, licença OFL), sem
-  Google Fonts e sem chamada externa. Números tabulares (`.tabular`) em contadores e datas.
-- **Raio:** base de 0,75rem; cartões em `rounded-2xl`, controles em `rounded-md`/`lg`, selos em `rounded-full`.
-- **Sombras:** `shadow-xs` e `shadow-sm`; nada de brilho colorido.
-- **Movimento:** 120 / 200 / 320 ms com curva `cubic-bezier(.2,.8,.2,1)`, via Motion.
-  - `MotionConfig reducedMotion="user"`.
-  - `prefers-reduced-motion` zera animações e transições no CSS.
-  - As ilustrações dos modos ficam paradas.
-- **Utilitários:** `.glass` (barra móvel translúcida), `.hairline`, `.tabular`, `.scrollbar-none`, `.touch-link`.
+- **Sombras em camadas:** `shadow-xs` (1 px + 2 px difusa) em cartões, `shadow-md` em menus e diálogos; sem brilho
+  colorido, sem neon, sem gradiente.
+- **Tipografia:** Inter Variable (OFL, servida pelo app). As amostras de legenda usam **Poppins** (OFL), a mesma
+  fonte que o FFmpeg/libass grava no vídeo (`web/app/fontes/`, `@font-face "Poppins Legenda"`): a prévia mostra a
+  legenda que sai de verdade.
+- **Movimento:** 120 / 200 / 320 ms; `prefers-reduced-motion` desliga animação, legendas animadas e vídeos de exemplo
+  em reprodução automática.
 
 ## 4. Temas
 
-- **Claro, Escuro e Sistema**, guardados em `localStorage["cenara.tema"]`.
+- **Claro, Escuro e Sistema** (Configurações → Aparência), guardados em `localStorage["cenara.tema"]`.
 - **Sem flash:** um script curto em `frontend/index.html` aplica a classe `dark` antes de o React carregar.
-- **Sistema** acompanha `prefers-color-scheme` ao vivo.
+- **Escuro grafite** (`#111214`), não preto puro; as notificações (Sonner) seguem o tema.
 
 ## 5. Componentes
 
-- **Base:** shadcn/ui oficial (CLI `shadcn@4.24.1`), copiado para `src/components/ui/`, sobre Radix (`radix-ui`):
-  - button, dialog, dropdown-menu, select, switch, tabs, tooltip, sheet;
-  - input, textarea, badge, skeleton, separator, radio-group, label, progress, scroll-area, popover, toggle,
-    toggle-group.
+- **Base:** shadcn/ui sobre Radix (`radix-ui`), copiado para `src/components/ui/`.
+- **Bibliotecas novas desta rodada (só duas, ambas MIT):**
+  - `sonner` 2.0.8: avisos curtos (vídeo pronto, vídeo falhou, preferências salvas);
+  - `media-chrome` 4.19.5: o player do vídeo pronto (barra de controles acessível, tema por variáveis CSS).
+  Carregado só na página do vídeo (pedaço separado, ~48 KB gzip).
+- **Avaliadas e não adotadas:** Embla/Swiper (a galeria cabe em grade CSS), wavesurfer.js (a forma de onda das vozes
+  sai de 60 linhas com Web Audio), react-dropzone (o `UploadZone` já trata arrastar, colar e escolher), Lottie
+  (os exemplos são vídeo real licenciado), date-fns/dayjs (o calendário usa `Intl`).
 - **Do produto:**
-  - `ModeArt`: ilustração SVG animada e original de cada modo;
-  - `ModeCard` e `ModeGallery`;
-  - `UploadZone`: arrastar, colar ou escolher, com progresso e validação;
-  - `VoiceLibrary`: prévia, filtro por gênero e idioma;
-  - `CaptionSample`: amostra realista de cada estilo de legenda;
-  - `PhoneFrame` e `CreationPreview`;
-  - `AdThumb` e `StatusBadge`;
-  - `PublishPanel` e `PublicationRow`;
-  - `States`: carregando, erro, vazio, cabeçalho.
+  - `ModeGallery` / `ModeCard` / `ModeExample`: seis modos com vídeo de exemplo licenciado (Mixkit), pôster leve,
+    vídeo carregado só quando o cartão aparece, mudo, toca no passar do mouse ou no foco, **um por vez**; no toque,
+    toca o cartão selecionado. Selo "Exemplo ilustrativo" sempre visível. Nenhum modo vem pré-selecionado.
+  - `UploadZone`: arrastar, colar ou escolher; troca sem recorte; marca de obrigatório.
+  - `VoiceLibrary`: busca, gênero, favoritas, recentes, categorias, forma de onda, uma prévia por vez, selo
+    "prévia de teste" quando o áudio não é a voz real.
+  - `CaptionGallery` + `CaptionSample`: 15 estilos animados, com as cores e o contorno do ASS usado no FFmpeg.
+  - `PhoneFrame`, `Stepper` (3 etapas), `SidePanel` (prévia e resumo à direita no computador).
+  - `AdThumb` + `AdMenu` (menu de três pontos só com as ações que valem para o estado), `VideoPlayer`,
+    `RatingForm`, `Calendar` (publicações), `Notifications` (sino + avisos).
 - **Ícones:** Lucide, com `aria-hidden`, sempre ao lado de texto ou dentro de um botão com `aria-label`.
 
 ## 6. Layout e navegação
 
-- **Computador:**
-  - barra lateral de 240 px: Visão geral, Criar vídeo, Meus vídeos, Publicações, Meu plano;
-  - abaixo, o cartão da franquia;
-  - no rodapé, Conta, idioma e tema.
-- **Celular:**
-  - barra superior translúcida com a marca, a franquia, o idioma, o tema e a conta;
-  - barra inferior com as 5 abas, respeitando a área segura.
-- **Aviso de demonstração:** a faixa superior aparece sempre que a produção é simulada. A publicação simulada tem
-  selo próprio ("Simulado").
-- **Toque:** em telas de toque (`pointer: coarse`), botões, gatilhos, abas e links compactos têm pelo menos 40 px.
-- **Pulo para o conteúdo:** link `#conteudo`. Foco visível com anel de 3 px.
+- **Computador:** barra lateral de 240 px com **Visão geral, Criar vídeo, Meus vídeos, Publicações, Configurações**;
+  abaixo, o painel compacto do plano (nome, "23 de 30 vídeos", barra, renovação) que leva a Configurações → Plano;
+  sino de avisos no topo da barra.
+- **Celular:** barra superior com a marca e o sino; barra inferior com as 5 abas ("Ajustes" no lugar de
+  "Configurações" para caber em 360 px).
+- **Criação:** três etapas (Produto e modo → Personalização → Revisar e gerar), com o rascunho salvo no navegador a
+  cada mudança (sobrevive a recarregar); painel à direita (≥1024 px) com o exemplo do modo ou a foto enviada, rotulado,
+  e o resumo. **Nunca** aparece um "vídeo pronto" antes de existir um.
+- **Plano** não é mais um item do menu: fica em Configurações (`/configuracoes#plano`); `/meu-plano` e
+  `/minha-conta` redirecionam.
+- **Toque:** em `pointer: coarse`, botões, rádios, gatilhos e ícones de menu têm pelo menos 40 px.
+- **Aviso de demonstração:** faixa neutra enquanto a produção for simulada.
 
 ## 7. Escrita
 

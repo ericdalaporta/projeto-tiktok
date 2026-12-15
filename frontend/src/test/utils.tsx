@@ -7,7 +7,7 @@ import "@/i18n";
 import i18n from "@/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/hooks/useTheme";
-import type { AccountResponse, Ad, Voice } from "@/types/api";
+import { CAPTION_STYLES, type AccountResponse, type Ad, type CaptionStyle, type Voice } from "@/types/api";
 
 export type Handler = (body: unknown, url: string) => unknown | Promise<unknown>;
 export interface Call {
@@ -63,30 +63,37 @@ export async function setLanguage(l: string) {
 export const plan = {
   id: "essencial",
   nome: "Essencial",
-  preco: "R$ 97,00",
-  videos_mes: 60,
-  duracao_s: 15,
+  preco: "R$ 59,90",
+  videos_mes: 30,
+  duracao_s: 10,
   min_generativo_s: 10,
-  qualidade: "720p",
+  qualidade: "Alta definição",
   descricao: "Para começar",
   inclui: ["Narração"],
   experimental: true,
+  resolucao: "720p",
+  disponivel: true,
+  validacao: "Experimental",
 };
+
+export const premium = { ...plan, id: "premium", nome: "Premium", preco: "R$ 199,90", disponivel: false, validacao: "Em validação" };
+
+export const ESTILOS = Object.fromEntries(CAPTION_STYLES.map((s) => [s, s])) as Record<CaptionStyle, string>;
 
 export function account(over: Partial<AccountResponse["conta"]> = {}): AccountResponse {
   return {
     conta: {
       cliente: { id: "c1", nome: "Cliente de demonstração", simulado: true },
       plano: plan,
-      videos_total: 60,
+      videos_total: 30,
       videos_usados: 2,
       videos_em_producao: 0,
-      videos_restantes: 58,
+      videos_restantes: 28,
       periodo_fim: 1_800_000_000,
       renovacao_paga: false,
       ...over,
     },
-    planos: [plan],
+    planos: [plan, premium],
     demonstracao: true,
     formatos: {
       auto: { nome: "Automático", descricao: "", precisa_narracao: false, maos: "automatico" },
@@ -97,14 +104,16 @@ export function account(over: Partial<AccountResponse["conta"]> = {}): AccountRe
       demonstracao: { nome: "Demonstração", descricao: "", precisa_narracao: false, maos: "lateral" },
     },
     idiomas: { "pt-BR": "Português (Brasil)", en: "English (US)", es: "Español (Latinoamérica)" },
-    estilos_legenda: { padrao: "Padrão", dinamica: "Dinâmica", minima: "Mínima", contraste: "Alto contraste", destaque: "Destaque" },
+    estilos_legenda: ESTILOS,
     aviso_conta: "",
+    problemas: { maos: "Mãos estranhas", borrado: "Imagem borrada" },
   };
 }
 
 export const voices: Voice[] = [
-  { id: "julia", nome: "Júlia", descricao: "Jovem", genero: "feminina", estilo: "", previa: "/p/julia", previa_teste: true, idiomas: ["pt-BR", "en", "es"] },
-  { id: "bruno", nome: "Bruno", descricao: "Grave", genero: "masculina", estilo: "", previa: "/p/bruno", previa_teste: false, idiomas: ["pt-BR"] },
+  { id: "julia", nome: "Júlia", descricao: "Jovem", genero: "feminina", estilo: "", categorias: ["Jovem", "Natural"], previa: "/p/julia", previa_teste: true, idiomas: ["pt-BR", "en", "es"] },
+  { id: "bruno", nome: "Bruno", descricao: "Grave", genero: "masculina", estilo: "", categorias: ["Grave"], previa: "/p/bruno", previa_teste: false, idiomas: ["pt-BR"] },
+  { id: "rio", nome: "Rio", descricao: "Calma", genero: "neutra", estilo: "", categorias: ["Natural"], previa: "/p/rio", previa_teste: false, idiomas: ["pt-BR", "en"] },
 ];
 
 export function ad(over: Partial<Ad> = {}): Ad {
@@ -128,7 +137,7 @@ export function ad(over: Partial<Ad> = {}): Ad {
     hashtags: ["#tiktokshop"],
     falas: ["Olha"],
     estilo_legenda: "padrao",
-    estilos_legenda: { padrao: "", dinamica: "", minima: "", contraste: "", destaque: "" },
+    estilos_legenda: ESTILOS,
     voz: { id: "julia", nome: "Júlia" },
     formato: "POV Review",
     modo: "pov_review",

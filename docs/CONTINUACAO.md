@@ -1,23 +1,76 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** reconstrução do produto (frontend, marca, experiência e modos de criação). Branch `app-simples`.
-Ponto de recuperação antes dela: `37afbff`.
-- **Sistema de design e referências:** `docs/DESIGN_SYSTEM.md`.
-- **Frontend:** pilha, versões, comandos, Windows e Docker em `docs/FRONTEND.md`.
-- **Modos A–F, mãos, pipelines e idioma do vídeo:** `docs/POV.md`.
-- **Publicação no TikTok (simulada) e o que falta:** `docs/TIKTOK_INTEGRACAO.md`.
-- **Piloto e prontidão do fal:** `docs/PILOTO.md`.
-- **Visão geral:** `docs/PRODUTO.md`. **Auditoria anterior:** `docs/AUDITORIA_PRE_PILOTO.md`.
+**Missão atual:** refinamento do produto — design premium e prontidão comercial. Branch `app-simples`.
+Ponto de recuperação antes dela: `73753d3`. **Relatório completo: `docs/RELATORIO_GERAL.md` (e `.pdf`).**
+- **Sistema de design:** `docs/DESIGN_SYSTEM.md`. **Frontend:** `docs/FRONTEND.md`.
+- **Modos, POV, legendas e idioma:** `docs/POV.md`. **Mídia de exemplo e licenças:** `docs/MIDIA_EXEMPLOS.md`.
+- **Planos, metas e cenários:** `docs/COMERCIAL.md` (seção 0). **Piloto:** `docs/PILOTO.md`.
+- **TikTok (Brasil, calendário, link):** `docs/TIKTOK_INTEGRACAO.md`. **Marca:** `docs/marca/propostas/README.md`.
 
 **Vídeo aprovado de referência:** `data/files/d3b119ea55a84f8e933c46e6f8195a26.mp4`, sha256 `46703db4…44e3`.
-Conferido nesta missão, sem alteração. Não alterar nem apagar.
+Conferido nesta missão (antes e depois da medição de ampliação), sem alteração. Não alterar nem apagar.
 
-**Orçamento:** R$ 0 de gasto real autorizado e R$ 0 gasto nesta missão.
-- Nenhuma compra de crédito, fonte, template ou assinatura.
-- Nenhuma inferência paga.
-- Os créditos promocionais da Magic Hour estão preservados.
+**Orçamento:** R$ 0 de gasto real autorizado e R$ 0 gasto nesta missão. Nenhuma inferência paga, compra de crédito,
+recarga, assinatura, domínio ou recurso de design. Créditos da Magic Hour intocados. Nenhuma publicação real.
 
 ## Checklist desta missão
+
+- [x] **Visual:** paleta monocromática (sem laranja), escuro grafite, sombras em camadas; laboratório na mesma paleta.
+- [x] **Navegação:** Visão geral / Criar vídeo / Meus vídeos / Publicações / Configurações; plano em Configurações;
+  painel compacto do plano na barra lateral; sino de avisos.
+- [x] **Criação em 3 etapas** com rascunho persistente, painel de prévia/resumo, nenhum modo pré-escolhido, nenhuma
+  prévia de vídeo pronto antes de existir.
+- [x] **Seis modos com vídeo de exemplo licenciado** (Mixkit Free License, conferido item a item), rotulado.
+- [x] **Produto:** foto obrigatória; embalagem, referência, nome e detalhes opcionais; produtos salvos; sem recorte.
+- [x] **Vozes:** 23 (21 ElevenLabs + 2 de desenvolvimento) com busca, filtros, categorias, favoritas, recentes e
+  forma de onda. A meta de 30–50 **não** foi atingida: não inventamos vozes.
+- [x] **Legendas:** 15 estilos em FFmpeg/ASS, independentes da narração, com prévia fiel.
+- [x] **Meus vídeos:** grade, busca, um filtro, menu de três pontos; vídeo que falhou não toca.
+- [x] **Extras:** duplicar (sem inferência), renomear, versões, avaliação, preferências criativas, produtos salvos,
+  notificações, calendário.
+- [x] **Planos** Essencial/Pro/Premium com metas; simulador com 3 cenários; Premium "em validação".
+- [x] **Laboratório:** prontidão por provedor em 6 estados, modos criativos + avaliações, proposta 3×3, modo do piloto.
+- [x] **Piloto redesenhado** (720p, 4 modos, quadro POV, fase 1080p): US$ 2,22, teto US$ 2,78 ≈ R$ 15,55. Não executado.
+- [x] **Realce:** 4 variantes FFmpeg medidas (SSIM/PSNR/nitidez/tempo); Real-ESRGAN, RealBasicVSR e RIFE só documentados.
+- [x] **Marca:** 3 propostas SVG + verificação pública preliminar; Cenara mantida.
+- [ ] **Lote (vários produtos de uma vez):** só investigado (ver relatório); não implementado.
+- [ ] **Importação por link do TikTok Shop:** não implementada de propósito (sem API pública; sem raspagem).
+
+## Próximos passos (decisões do dono)
+
+1. Revogar a chave do fal exposta numa conversa anterior e criar outra (só no `.env`).
+2. Autorizar (ou não) o piloto, conforme `docs/PILOTO.md` (recarga mínima US$ 10; uso previsto ≈ US$ 2,2–2,8).
+3. Se autorizar: conferir a chave e ler o saldo pela aba **Prontidão dos provedores** do laboratório (grátis) antes de qualquer
+   geração.
+4. Rodar o piloto por modo (POV Unboxing, POV Review, Demonstração, Cinematográfico) e aprovar só o que passar.
+5. Decidir as metas do Essencial (R$ 0,75 não fecha no cenário realista) e o desenho do Premium.
+6. Decidir nome e marca definitivos (busca de anterioridade com profissional).
+7. Só depois: contas reais, cobrança, hospedagem e o app do TikTok (`docs/TIKTOK_INTEGRACAO.md`).
+
+## Como verificar
+
+```
+python -m unittest discover -s tests          # com o ffmpeg no PATH
+cd frontend && npm ci && npm test && npm run build
+<venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente (React, provedores falsos)
+<venv com playwright>/python tests/e2e/fluxo.py <python do app> 8797     # estúdio técnico
+<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta>   # 5 tamanhos × claro/escuro
+python docs/auditoria/verificar_controles.py
+python docs/pesquisa/precos_fal.py            # preços e licenças de novo (só leitura, sem chave)
+```
+
+## Bloqueios
+
+- **Sem `FAL_KEY` neste computador.**
+  - A produção real está indisponível.
+  - A área do cliente funciona com a produção simulada, ligada no laboratório.
+- **Nenhum modelo nem voz está aprovado.** Aprovar exige teste real (piloto) e prévia real.
+- **Sem pacote compilado** (`npm run build`), a área do cliente mostra só um aviso. O pacote não vai para o git.
+- **Playwright** fica num ambiente isolado, com o Edge do sistema; não é dependência do app.
+
+## Missões anteriores (resumo)
+
+### Reconstrução do produto (`73753d3`)
 
 - [x] **Área do cliente nova:**
   - React 19 + TypeScript estrito + Vite + Tailwind 4 + shadcn/ui (Radix) + Motion + Lucide + TanStack Query +
@@ -85,37 +138,6 @@ Conferido nesta missão, sem alteração. Não alterar nem apagar.
 - [ ] **Aberto:** qualidade real de cada modo, pronúncia em inglês e espanhol, OAuth real do TikTok e âncora do TikTok
   Shop. Tudo depende de autorização e gasto.
 
-## Próximos passos (decisões do dono)
-
-1. Autorizar (ou não) o piloto, conforme `docs/PILOTO.md`. Hoje não há `FAL_KEY` neste computador.
-2. Se autorizar: conferir a chave e ler o saldo pela aba **Prontidão para publicar** (grátis) antes de qualquer
-   geração.
-3. Rodar o piloto por modo (POV Review, Cinematográfico, POV Unboxing) e aprovar só o que passar.
-4. Decidir nome e marca definitivos (busca de anterioridade com profissional).
-5. Só depois: contas reais, cobrança, hospedagem e o app do TikTok (`docs/TIKTOK_INTEGRACAO.md`).
-
-## Como verificar
-
-```
-python -m unittest discover -s tests          # com o ffmpeg no PATH
-cd frontend && npm ci && npm test && npm run build
-<venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente (React, provedores falsos)
-<venv com playwright>/python tests/e2e/fluxo.py <python do app> 8797     # estúdio técnico
-<venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta>   # 5 tamanhos × claro/escuro
-python docs/auditoria/verificar_controles.py
-python docs/pesquisa/precos_fal.py            # preços e licenças de novo (só leitura, sem chave)
-```
-
-## Bloqueios
-
-- **Sem `FAL_KEY` neste computador.**
-  - A produção real está indisponível.
-  - A área do cliente funciona com a produção simulada, ligada no laboratório.
-- **Nenhum modelo nem voz está aprovado.** Aprovar exige teste real (piloto) e prévia real.
-- **Sem pacote compilado** (`npm run build`), a área do cliente mostra só um aviso. O pacote não vai para o git.
-- **Playwright** fica num ambiente isolado, com o Edge do sistema; não é dependência do app.
-
-## Missões anteriores (resumo)
 
 ### Motor POV e publicação simulada (`37afbff`)
 

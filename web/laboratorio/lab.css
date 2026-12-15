@@ -5,7 +5,7 @@ section > h2 small { font: 400 14px var(--fonte); color: var(--suave); }
 .tabela { width: 100%; overflow-x: auto; border: 1px solid var(--linha); border-radius: 14px; background: #fff; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--linha); vertical-align: top; }
-th { background: #faf9fe; color: var(--texto2); font-weight: 600; white-space: nowrap; position: sticky; top: 0; }
+th { background: #f8f9fa; color: var(--texto2); font-weight: 600; white-space: nowrap; position: sticky; top: 0; }
 tr:last-child td { border-bottom: 0; }
 td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .etapas { display: flex; flex-wrap: wrap; gap: 3px; max-width: 300px; }

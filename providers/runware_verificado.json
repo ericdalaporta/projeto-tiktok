@@ -1,0 +1,2634 @@
+{
+ "conferido_em": "2026-12-15",
+ "fonte": "catálogo público da Runware (runware.ai/docs/models/index.json e schema.json de cada modelo, campo x-pricing); só leitura, sem chave",
+ "modelos": {
+  "alibaba:happyhorse@1.0": {
+   "estado": "deprecated",
+   "licenca": null,
+   "nome": "HappyHorse-1.0",
+   "precos": [
+    {
+     "rotulo": "1080p",
+     "usd": 0.24,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of the video to edit, added to the output",
+     "usd": 0.24,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of the video to edit, added to the output",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:happyhorse@1.1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "HappyHorse 1.1",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.18,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:happywan@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "HappyWan",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p, per second of input video, added to the output",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of input video, added to the output",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of input video, added to the output",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:happywan@prime": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "HappyWan Prime",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.068,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p, per second of input video, added to the output",
+     "usd": 0.0408,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of input video, added to the output",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of input video, added to the output",
+     "usd": 0.168,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "runware:201@1": {
+   "estado": "deprecated",
+   "licenca": null,
+   "nome": "Wan2.5-Preview",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.0946,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.1476,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:wan@2.6": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Wan2.6",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of reference video, up to 5 s",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of reference video, up to 5 s",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:wan@2.6-flash": {
+   "estado": "deprecated",
+   "licenca": null,
+   "nome": "Wan2.6 Flash",
+   "precos": [
+    {
+     "rotulo": "720p · audio",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · no audio",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · audio",
+     "usd": 0.075,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · no audio",
+     "usd": 0.0375,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · R2V · audio",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · R2V · no audio",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · R2V · audio",
+     "usd": 0.075,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · R2V · no audio",
+     "usd": 0.0375,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · audio, per second of reference video, up to 5 s",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · no audio, per second of reference video, up to 5 s",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · audio, per second of reference video, up to 5 s",
+     "usd": 0.075,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · no audio, per second of reference video, up to 5 s",
+     "usd": 0.0375,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:wan@2.7": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Wan2.7",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of reference video, up to 5 s",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of reference video, up to 5 s",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:wan@3.0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Wan3.0",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p, per second of reference video, added to the output",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of reference video, added to the output",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of reference video, added to the output",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "alibaba:wan@3.0-prime": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Wan3.0 Prime",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.068,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p, per second of reference video, added to the output",
+     "usd": 0.068,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p, per second of reference video, added to the output",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p, per second of reference video, added to the output",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bfl:flux@3.1-video": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "FLUX 3.1 Video",
+   "precos": [
+    {
+     "rotulo": "Quality · T2V & I2V · 720p",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · T2V & I2V · 1080p",
+     "usd": 0.22,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · T2V & I2V · 2K",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · T2V & I2V · 4K",
+     "usd": 0.41,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · References · 720p",
+     "usd": 0.13,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · References · 1080p",
+     "usd": 0.23,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · References · 2K",
+     "usd": 0.3,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Quality · References · 4K",
+     "usd": 0.44,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · T2V & I2V · 720p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · T2V & I2V · 1080p",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · T2V & I2V · 2K",
+     "usd": 0.26,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · T2V & I2V · 4K",
+     "usd": 0.39,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · References · 720p",
+     "usd": 0.11,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · References · 1080p",
+     "usd": 0.21,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · References · 2K",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Fast · References · 4K",
+     "usd": 0.42,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bfl:flux@3-video": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "FLUX 3 Video",
+   "precos": [
+    {
+     "rotulo": "Draft · 720p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "T2V & I2V · 720p",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "T2V & I2V · 1080p",
+     "usd": 0.24,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "T2V & I2V · 2K",
+     "usd": 0.28,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "T2V & I2V · 4K",
+     "usd": 0.41,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "V2V · 720p",
+     "usd": 0.21,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "V2V · 1080p",
+     "usd": 0.27,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "V2V · 2K",
+     "usd": 0.31,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "V2V · 4K",
+     "usd": 0.45,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:2@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 1.0 Pro",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.0243,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.1224,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:2@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 1.0 Pro Fast",
+   "precos": [
+    {
+     "rotulo": "16:9 · 480p",
+     "usd": 0.00972,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "9:16 · 480p",
+     "usd": 0.00972,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4:3 · 480p",
+     "usd": 0.00938,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "3:4 · 480p",
+     "usd": 0.00938,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1:1 · 480p",
+     "usd": 0.0096,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "21:9 · 480p",
+     "usd": 0.00936,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "16:9 · 720p",
+     "usd": 0.02059,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "9:16 · 720p",
+     "usd": 0.02059,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4:3 · 720p",
+     "usd": 0.02184,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "3:4 · 720p",
+     "usd": 0.02184,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1:1 · 720p",
+     "usd": 0.0216,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "21:9 · 720p",
+     "usd": 0.02256,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "16:9 · 1080p",
+     "usd": 0.04896,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "9:16 · 1080p",
+     "usd": 0.04896,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4:3 · 1080p",
+     "usd": 0.04867,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "3:4 · 1080p",
+     "usd": 0.04867,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1:1 · 1080p",
+     "usd": 0.0486,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "21:9 · 1080p",
+     "usd": 0.04733,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:seedance@2.0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 2.0",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.07393,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.15899,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.40674,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K",
+     "usd": 0.82328,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · video to video",
+     "usd": 0.21942,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · video to video",
+     "usd": 0.53663,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · video to video",
+     "usd": 1.15911,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:seedance@2.0-fast": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 2.0 Fast",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.06077,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.13068,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · video to video",
+     "usd": 0.16695,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:seedance@2.0-mini": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 2.0 Mini",
+   "precos": [
+    {
+     "rotulo": "480p · text/image to video",
+     "usd": 0.03798,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · text/image to video",
+     "usd": 0.08168,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p · video to video",
+     "usd": 0.043,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · video to video",
+     "usd": 0.10637,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:seedance@2.5": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 2.5",
+   "precos": [
+    {
+     "rotulo": "Text/Image to Video · 480p",
+     "usd": 0.10366,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/Image to Video · 720p",
+     "usd": 0.23305,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/Image to Video · 1080p",
+     "usd": 0.61354,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/Image to Video · 4K",
+     "usd": 0.92129,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 480p",
+     "usd": 0.1313,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 720p",
+     "usd": 0.2953,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 1080p",
+     "usd": 0.73415,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 4K",
+     "usd": 1.13692,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "bytedance:seedance@2.5-flash": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Seedance 2.5 Flash",
+   "precos": [
+    {
+     "rotulo": "Text/Image to Video · 480p",
+     "usd": 0.06781,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/Image to Video · 720p",
+     "usd": 0.15246,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 480p",
+     "usd": 0.08331,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video-to-Video · 720p",
+     "usd": 0.18731,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "google:gemini@omni-flash-1.2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Gemini Omni Flash 1.2",
+   "precos": [
+    {
+     "rotulo": "360p",
+     "usd": 0.024,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.07,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.105,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K",
+     "usd": 0.21,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": null,
+     "usd": 1.5e-06,
+     "unidade": "inputToken"
+    },
+    {
+     "rotulo": "Text output",
+     "usd": 9e-06,
+     "unidade": "outputToken"
+    }
+   ]
+  },
+  "google:3@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Veo 3.1",
+   "precos": [
+    {
+     "rotulo": "720p / 1080p · without audio",
+     "usd": 0.2,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p / 1080p · with audio",
+     "usd": 0.4,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · without audio",
+     "usd": 0.4,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · with audio",
+     "usd": 0.6,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "google:3@3": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Veo 3.1 Fast",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · with audio",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · with audio",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K",
+     "usd": 0.25,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · with audio",
+     "usd": 0.3,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Extend",
+     "usd": 0.15,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "google:veo@3.1-lite": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Veo 3.1 Lite",
+   "precos": [
+    {
+     "rotulo": "720p · without audio",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · with audio",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · without audio",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · with audio",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:6@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "KlingAI 2.5 Turbo Pro",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.07,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:6@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "KlingAI 2.5 Turbo Standard",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.042,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@2.6-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 2.6 Pro",
+   "precos": [
+    {
+     "rotulo": "without audio",
+     "usd": 0.07,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "with audio",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@2.6-standard": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 2.6 Standard",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@3-4k": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 4K",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.42,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@o3-4k": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 Omni 4K",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.42,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@o3-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 Omni Pro",
+   "precos": [
+    {
+     "rotulo": "1080p · no video input + no audio",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · no video input + audio",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · video input + no audio",
+     "usd": 0.168,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@o3-standard": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 Omni Standard",
+   "precos": [
+    {
+     "rotulo": "720p · no input + no audio",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · video input + no audio",
+     "usd": 0.126,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · audio + no input",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@3-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 Pro",
+   "precos": [
+    {
+     "rotulo": "1080p · no audio",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · audio",
+     "usd": 0.168,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · motion control",
+     "usd": 0.168,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@3-standard": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO 3.0 Standard",
+   "precos": [
+    {
+     "rotulo": "720p · no audio",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · audio",
+     "usd": 0.126,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · motion control",
+     "usd": 0.126,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@3.0-turbo": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling 3.0 Turbo",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@4.0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling 4.0",
+   "precos": [
+    {
+     "rotulo": "720p · No video input",
+     "usd": 0.157,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · No video input",
+     "usd": 0.235,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · No video input",
+     "usd": 0.549,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · Video input",
+     "usd": 0.188,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Video input",
+     "usd": 0.282,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K · Video input",
+     "usd": 0.658,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 1080p · No video input",
+     "usd": 0.282,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 4K · No video input",
+     "usd": 0.627,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 1080p · Video input",
+     "usd": 0.329,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 4K · Video input",
+     "usd": 0.736,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@4.0-flash": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling 4.0 Flash",
+   "precos": [
+    {
+     "rotulo": "720p · No video input",
+     "usd": 0.094,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · Video input",
+     "usd": 0.126,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling-video@4.5-preview": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling 4.5 Preview",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.066,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.246,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling@o1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO O1 Pro",
+   "precos": [
+    {
+     "rotulo": "1080p · T2V",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · I2V",
+     "usd": 0.112,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · R2V",
+     "usd": 0.168,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "klingai:kling@o1-standard": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Kling VIDEO O1 Standard",
+   "precos": [
+    {
+     "rotulo": "720p · T2V",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · I2V",
+     "usd": 0.084,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · R2V",
+     "usd": 0.126,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2.3": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2.3",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.16,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2.3-fast": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2.3 Fast",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2.3-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2.3 Pro",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.16,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K",
+     "usd": 0.32,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Audio to video · 720p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Audio to video · 1080p",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Audio to video · 2K",
+     "usd": 0.18,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Audio to video · 4K",
+     "usd": 0.34,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Extend · 1080p, per second added or used as context",
+     "usd": 0.1,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2.5-fast": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2.5 Fast",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.09,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.13,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.19,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "4K",
+     "usd": 0.3,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "lightricks:ltx@2.5-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "LTX-2.5 Pro",
+   "precos": [
+    {
+     "rotulo": "720p",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.17,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "luma:ray@3.2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Ray3.2",
+   "precos": [
+    {
+     "rotulo": "Text/image to video · 360p",
+     "usd": 0.012,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/image to video · 540p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/image to video · 720p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/image to video · 1080p",
+     "usd": 0.24,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 720p",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR · 1080p",
+     "usd": 0.48,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR+EXR · 720p",
+     "usd": 0.18,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "HDR+EXR · 1080p",
+     "usd": 0.72,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit · 360p",
+     "usd": 0.108,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit · 540p",
+     "usd": 0.144,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit · 720p",
+     "usd": 0.216,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit · 1080p",
+     "usd": 0.432,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Extend · 540p",
+     "usd": 0.15,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "Extend · 720p",
+     "usd": 0.3,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "Extend · 1080p",
+     "usd": 1.2,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "Reframe · 320p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reframe · 540p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reframe · 720p",
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reframe · 1080p",
+     "usd": 0.36,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit HDR · 720p",
+     "usd": 0.432,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit HDR+EXR · 720p",
+     "usd": 0.648,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit HDR · 1080p",
+     "usd": 0.864,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video edit HDR+EXR · 1080p",
+     "usd": 1.296,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:1@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax 01",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.28,
+     "unidade": "output"
+    }
+   ]
+  },
+  "minimax:2@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax 01 Director",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.056,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:2@3": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax 01 Live",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.056,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:h3@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3",
+   "precos": [
+    {
+     "rotulo": "768p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.13,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "each image beyond the first five",
+     "usd": 0.04,
+     "unidade": "inputImage"
+    },
+    {
+     "rotulo": "uploaded video",
+     "usd": 0.13,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:h3@fast": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3 Fast",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.046,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p · uploaded video",
+     "usd": 0.046,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p · uploaded video",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:h3@highspeed": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3 Highspeed",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p · uploaded video",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p · uploaded video",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "each image beyond the first five",
+     "usd": 0.03,
+     "unidade": "inputImage"
+    }
+   ]
+  },
+  "minimax:h3@lite": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3 Lite",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "480p · uploaded video",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p · uploaded video",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "each image beyond the first five",
+     "usd": 0.02,
+     "unidade": "inputImage"
+    }
+   ]
+  },
+  "minimax:h3@max": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3 Max",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:h3@max-turbo": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax H3 Max Turbo",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "768p",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:3@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax Hailuo 02",
+   "precos": [
+    {
+     "rotulo": "768p",
+     "usd": 0.056,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.0816667,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "minimax:4@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax Hailuo 2.3",
+   "precos": [
+    {
+     "rotulo": "768p · 6s",
+     "usd": 0.28,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "768p · 10s",
+     "usd": 0.56,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 6s",
+     "usd": 0.49,
+     "unidade": "output"
+    }
+   ]
+  },
+  "minimax:4@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "MiniMax Hailuo 2.3 Fast",
+   "precos": [
+    {
+     "rotulo": "768p",
+     "usd": 0.0316667,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.055,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V3.5",
+   "precos": [
+    {
+     "rotulo": "360p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.0598,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V4",
+   "precos": [
+    {
+     "rotulo": "360p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.0598,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@3": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V4.5",
+   "precos": [
+    {
+     "rotulo": "360p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.0598,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@5": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V5",
+   "precos": [
+    {
+     "rotulo": "360p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p",
+     "usd": 0.0224,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.0598,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@6": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V5.5",
+   "precos": [
+    {
+     "rotulo": "360p · 5s",
+     "usd": 0.1326,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p · 8s",
+     "usd": 0.2652,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p · 10s",
+     "usd": 0.2917,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 5s",
+     "usd": 0.1326,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 8s",
+     "usd": 0.2652,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 10s",
+     "usd": 0.2917,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 5s",
+     "usd": 0.1768,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s",
+     "usd": 0.3536,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 10s",
+     "usd": 0.389,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 5s",
+     "usd": 0.3536,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s",
+     "usd": 0.7072,
+     "unidade": "output"
+    }
+   ]
+  },
+  "pixverse:1@7": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V5.6",
+   "precos": [
+    {
+     "rotulo": "360p · audio",
+     "usd": 0.04714,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "360p · no audio",
+     "usd": 0.02062,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p · audio",
+     "usd": 0.04714,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p · no audio",
+     "usd": 0.02062,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · audio",
+     "usd": 0.05304,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · no audio",
+     "usd": 0.02652,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · audio",
+     "usd": 0.07072,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · no audio",
+     "usd": 0.0442,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:1@5-fast": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V5 Fast",
+   "precos": [
+    {
+     "rotulo": "360p · 5s",
+     "usd": 0.0943,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p · 8s",
+     "usd": 0.1856,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 5s",
+     "usd": 0.0943,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 8s",
+     "usd": 0.1856,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 5s",
+     "usd": 0.1238,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s",
+     "usd": 0.2475,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 5s",
+     "usd": 0.2475,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s",
+     "usd": 0.495,
+     "unidade": "output"
+    }
+   ]
+  },
+  "pixverse:1@8": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V6",
+   "precos": [
+    {
+     "rotulo": "360p without audio",
+     "usd": 0.022,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "360p with audio",
+     "usd": 0.031,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p without audio",
+     "usd": 0.031,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p with audio",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p without audio",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p with audio",
+     "usd": 0.053,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p without audio",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p with audio",
+     "usd": 0.102,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:pixverse@6-max": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V6 Max",
+   "precos": [
+    {
+     "rotulo": "360p · No audio",
+     "usd": 0.027,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "360p · Audio",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p · No audio",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "540p · Audio",
+     "usd": 0.049,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · No audio",
+     "usd": 0.049,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · Audio",
+     "usd": 0.067,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · No audio",
+     "usd": 0.098,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Audio",
+     "usd": 0.124,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "pixverse:pixverse@7": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "PixVerse V7",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.035,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.07,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "2K",
+     "usd": 0.26,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "prunaai:p-video@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "P-Video",
+   "precos": [
+    {
+     "rotulo": "720p · Standard",
+     "usd": 0.02,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · Draft",
+     "usd": 0.005,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Standard",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Draft",
+     "usd": 0.01,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "prunaai:p-video@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "P-Video-2",
+   "precos": [
+    {
+     "rotulo": "720p · Standard",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · Draft",
+     "usd": 0.015,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Standard",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p · Draft",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "prunaai:p-video@2-pro": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "P-Video-2-Pro",
+   "precos": [
+    {
+     "rotulo": "From text or frames · 480p · Cost",
+     "usd": 0.01,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From text or frames · 480p · Speed",
+     "usd": 0.02,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From text or frames · 480p · Quality",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From text or frames · 768p · Cost",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From text or frames · 768p · Speed",
+     "usd": 0.035,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From text or frames · 768p · Quality",
+     "usd": 0.075,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From references · 480p · Cost",
+     "usd": 0.015,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From references · 480p · Speed",
+     "usd": 0.02,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From references · 768p · Cost",
+     "usd": 0.025,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "From references · 768p · Speed",
+     "usd": 0.035,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reference video · 480p · Cost",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reference video · 480p · Speed",
+     "usd": 0.04,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reference video · 768p · Cost",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Reference video · 768p · Speed",
+     "usd": 0.06,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Images with references · Cost",
+     "usd": 0.005,
+     "unidade": "inputImage"
+    },
+    {
+     "rotulo": "Images with references · Speed",
+     "usd": 0.01,
+     "unidade": "inputImage"
+    }
+   ]
+  },
+  "runway:1@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Runway Gen-4.5",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.12,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "runway:1@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Runway Gen-4 Turbo",
+   "precos": [
+    {
+     "rotulo": null,
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "skywork:skyreels@v4": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "SkyReels V4",
+   "precos": [
+    {
+     "rotulo": "Text/image to video · 480p",
+     "usd": 0.11,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/image to video · 720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Text/image to video · 1080p",
+     "usd": 0.35,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video to video · 480p",
+     "usd": 0.18,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video to video · 720p",
+     "usd": 0.25,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "Video to video · 1080p",
+     "usd": 0.625,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "vidu:2@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu 2.0",
+   "precos": [
+    {
+     "rotulo": "720p · 4s",
+     "usd": 0.11,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s",
+     "usd": 0.275,
+     "unidade": "output"
+    }
+   ]
+  },
+  "vidu:1@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q1",
+   "precos": [
+    {
+     "rotulo": "1080p",
+     "usd": 0.22,
+     "unidade": "output"
+    }
+   ]
+  },
+  "vidu:1@0": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q1 Classic",
+   "precos": [
+    {
+     "rotulo": "1080p",
+     "usd": 0.22,
+     "unidade": "output"
+    }
+   ]
+  },
+  "vidu:3@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q2 Pro",
+   "precos": [
+    {
+     "rotulo": "540p · 4s",
+     "usd": 0.055,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 8s",
+     "usd": 0.11,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 4s",
+     "usd": 0.12375,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s",
+     "usd": 0.23375,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 4s",
+     "usd": 0.275,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s",
+     "usd": 0.44,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p or 540p · 4s · reference images",
+     "usd": 0.0825,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p or 540p · 8s · reference images",
+     "usd": 0.1375,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 4s · reference images",
+     "usd": 0.11,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s · reference images",
+     "usd": 0.165,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 4s · reference images",
+     "usd": 0.28875,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s · reference images",
+     "usd": 0.39875,
+     "unidade": "output"
+    }
+   ]
+  },
+  "vidu:3@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q2 Turbo",
+   "precos": [
+    {
+     "rotulo": "540p · 4s",
+     "usd": 0.033,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "540p · 8s",
+     "usd": 0.055,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 4s",
+     "usd": 0.0825,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s",
+     "usd": 0.1925,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 4s",
+     "usd": 0.17875,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s",
+     "usd": 0.28875,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p or 540p · 4s · reference images",
+     "usd": 0.0825,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "360p or 540p · 8s · reference images",
+     "usd": 0.1375,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 4s · reference images",
+     "usd": 0.11,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · 8s · reference images",
+     "usd": 0.165,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 4s · reference images",
+     "usd": 0.28875,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "1080p · 8s · reference images",
+     "usd": 0.39875,
+     "unidade": "output"
+    }
+   ]
+  },
+  "vidu:4@1": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q3",
+   "precos": [
+    {
+     "rotulo": "540p",
+     "usd": 0.02925,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "360p",
+     "usd": 0.0325,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.065,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.078,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "vidu:4@2": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Vidu Q3 Turbo",
+   "precos": [
+    {
+     "rotulo": "540p",
+     "usd": 0.02275,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "360p",
+     "usd": 0.026,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.03575,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.04225,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "xai:grok-imagine@video": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Grok Imagine Video",
+   "precos": [
+    {
+     "rotulo": "480p · text to video · up to 6s",
+     "usd": 0.3,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · text to video · up to 6s",
+     "usd": 0.42,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "480p · image to video · up to 6s",
+     "usd": 0.302,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · image to video · up to 6s",
+     "usd": 0.422,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "480p · video to video · up to 6s",
+     "usd": 0.36,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "720p · video to video · up to 6s",
+     "usd": 0.48,
+     "unidade": "output"
+    },
+    {
+     "rotulo": "480p · each second beyond the first six",
+     "usd": 0.05,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p · each second beyond the first six",
+     "usd": 0.07,
+     "unidade": "durationSecond"
+    }
+   ]
+  },
+  "xai:grok-imagine@video-1.5": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Grok Imagine Video 1.5",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.08,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.25,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": null,
+     "usd": 0.01,
+     "unidade": "inputImage"
+    }
+   ]
+  },
+  "xai:grok-imagine@video-1.5-lite": {
+   "estado": "live",
+   "licenca": null,
+   "nome": "Grok Imagine Video 1.5 Lite",
+   "precos": [
+    {
+     "rotulo": "480p",
+     "usd": 0.02,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "720p",
+     "usd": 0.03,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": "1080p",
+     "usd": 0.14,
+     "unidade": "durationSecond"
+    },
+    {
+     "rotulo": null,
+     "usd": 0.01,
+     "unidade": "inputImage"
+    }
+   ]
+  }
+ }
+}

@@ -35,3 +35,9 @@ export function localInputValue(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/** Preço do plano: o servidor manda "59.90" (reais); mostra "R$ 59,90" no idioma do app. Texto já formatado passa igual. */
+export function formatPrice(v: string): string {
+  if (!/^\d+(\.\d{1,2})?$/.test(v.trim())) return v;
+  return new Intl.NumberFormat(i18n.language, { style: "currency", currency: "BRL" }).format(Number(v));
+}

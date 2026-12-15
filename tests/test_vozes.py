@@ -33,10 +33,10 @@ class Vozes(unittest.TestCase):
 
     def test_doze_vozes_elevenlabs_com_nome_e_estilo(self):
         eleven = [v for v in vozes.VOZES.values() if v["provedor"] == "elevenlabs"]
-        self.assertEqual(len(eleven), 12)
-        self.assertEqual(len({v["nome"] for v in eleven}), 12)
+        self.assertEqual(len(eleven), 21)
+        self.assertEqual(len({v["nome"] for v in eleven}), 21)
         for v in eleven:
-            self.assertTrue(v["nome"] and v["descricao"] and v["estilo"] and v["genero"] in ("feminina", "masculina"))
+            self.assertTrue(v["nome"] and v["descricao"] and v["estilo"] and v["genero"] in ("feminina", "masculina", "neutra"))
         self.assertEqual(vozes.modelo_de("julia"), registro.VOZ_PADRAO)
         self.assertEqual(vozes.modelo_de("julia", "elevenlabs/tts/eleven-v4"), "elevenlabs/tts/eleven-v4")
 
@@ -68,10 +68,10 @@ class Vozes(unittest.TestCase):
             vozes.guardar_previa(vid, b"RIFF....WAVE", "wav", "teste")
             vozes.definir(vid, visivel=True)
         lista = vozes.para_cliente(desenvolvimento_autorizado=False)
-        self.assertEqual(len(lista), 12)                              # as de desenvolvimento ficam de fora
-        self.assertEqual(len(vozes.para_cliente(desenvolvimento_autorizado=True)), 14)
+        self.assertEqual(len(lista), 21)                              # as de desenvolvimento ficam de fora
+        self.assertEqual(len(vozes.para_cliente(desenvolvimento_autorizado=True)), 23)     # 21 + 2 de desenvolvimento
         for v in lista:
-            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "previa", "previa_teste", "idiomas"})
+            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "categorias", "previa", "previa_teste", "idiomas"})
             texto = str(v).lower()
             for proibido in ("eleven", "fal", "gemini", "modelo", "usd", "custo", "provedor"):
                 self.assertNotIn(proibido, texto, v)
