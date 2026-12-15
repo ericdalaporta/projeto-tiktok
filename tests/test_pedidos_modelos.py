@@ -18,7 +18,9 @@ import planos  # noqa: E402
 import registro  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parent.parent
-CANDIDATOS = json.loads((RAIZ / "docs" / "pesquisa" / "fal_candidatos.json").read_text("utf-8"))["modelos"]
+_PESQUISA = RAIZ / "docs" / "pesquisa" / "fal_candidatos.json"
+# A imagem Docker não leva docs/ (.dockerignore): sem o esquema guardado, a conferência é pulada, não quebrada.
+CANDIDATOS = json.loads(_PESQUISA.read_text("utf-8"))["modelos"] if _PESQUISA.exists() else {}
 FAMILIAS = {"tbc/mischief-1/image-to-video@480p", "tbc/mischief-1/image-to-video",
             "fal-ai/longcat-video/distilled/image-to-video/480p", "fal-ai/longcat-video/distilled/image-to-video/720p",
             "wan/v2.6/image-to-video/flash", "fal-ai/minimax/hailuo-02-fast/image-to-video"}
@@ -47,6 +49,7 @@ def em_producao() -> set:
     return usados
 
 
+@unittest.skipUnless(CANDIDATOS, "docs/pesquisa/fal_candidatos.json ausente (imagem Docker)")
 class PedidosValidos(unittest.TestCase):
     def test_todo_modelo_de_plano_ou_do_piloto_monta_pedido(self):
         """Um modelo na lista de um plano que não consegue montar o pedido é uma opção morta (era o Wan 2.2 Turbo)."""
