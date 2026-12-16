@@ -74,8 +74,8 @@ def limpar(cid: str, bruto: object) -> dict:
     d["estilo_legenda"] = estilo if estilo in criador.LEGENDAS else "padrao"
     em = str(bruto.get("estilo_moda") or moda.PADRAO)
     d["estilo_moda"] = em if em in moda.ESTILOS else moda.PADRAO
-    pm = str(bruto.get("pessoa_moda") or moda.PESSOA_PADRAO)
-    d["pessoa_moda"] = pm if pm in moda.PESSOAS else moda.PESSOA_PADRAO
+    pm = str(bruto.get("pessoa_moda") or "")
+    d["pessoa_moda"] = pm if pm in moda.PESSOAS else ""        # sem escolha continua sem escolha (nada de padrão)
     d["autorizacao_pessoa"] = False                         # confirmada de novo ao gerar
     return d
 

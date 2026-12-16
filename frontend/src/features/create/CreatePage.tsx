@@ -457,14 +457,20 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
       </Card>
 
       <Card title={t("create.product.extraTitle")} hint={t("create.product.extraHint")}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* mesmo visual do envio principal; um campo ocupa a largura toda (sem coluna vazia), dois dividem a linha
+            só quando o CONTÊINER tem espaço */}
+        <div className="@container">
+        <div
+          className={cn("grid gap-4", usesPackaging(d.mode) && "@2xl:grid-cols-2")}
+          data-testid="extra-photos"
+          data-count={usesPackaging(d.mode) ? 2 : 1}
+        >
           {usesPackaging(d.mode) && (
             <UploadZone
               label={t("create.product.packaging")}
               hint={t("create.product.packagingHint")}
               value={d.embalagem}
               onChange={(u) => set("embalagem", u)}
-              size="sm"
               badge={d.mode === "pov_unboxing" ? t("create.product.packagingRecommended") : t("common.optional")}
               testId="upload-packaging"
             />
@@ -474,10 +480,10 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
             hint={fashion ? t("create.fashion.referenceHint") : t("create.product.referenceHint")}
             value={d.referencia}
             onChange={(u) => set("referencia", u)}
-            size="sm"
             badge={t("common.optional")}
             testId="upload-reference"
           />
+        </div>
         </div>
         <div className="mt-4 border-t border-border pt-3">
           <button
@@ -613,7 +619,7 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
               ...(fashion
                 ? [
                     [t("create.review.fashionStyle"), t(`create.fashion.styles.${d.estilo_moda}.name`)],
-                    [t("create.review.person"), d.pessoa ? t("create.review.personAuthorized") : `${t("create.review.personFictional")} · ${t(`create.fashion.wearers.${d.pessoa_moda}`)}`],
+                    [t("create.review.person"), d.pessoa ? t("create.review.personAuthorized") : `${t("create.review.personFictional")} · ${d.pessoa_moda ? t(`create.fashion.wearers.${d.pessoa_moda}`) : "—"}`],
                     [t("create.review.narration"), t("create.review.silent")],
                     [t("create.review.onScreenText"), d.texto_tela.trim() || t("create.review.noText")],
                   ]
@@ -669,7 +675,7 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
 
   const last = step === STEPS.length - 1;
   const canCreate = !!summary.data?.pode_criar && !summary.isFetching;
-  const blocked = !valid[step] ? (step === 0 ? (!d.foto ? t("create.product.required") : t("modes.required")) : fashion ? t("create.fashion.authorizationRequired") : t("create.voice.voiceRequired")) : "";
+  const blocked = !valid[step] ? (step === 0 ? (!d.foto ? t("create.product.required") : t("modes.required")) : fashion ? (d.pessoa ? t("create.fashion.authorizationRequired") : t("create.fashion.wearerRequired")) : t("create.voice.voiceRequired")) : "";
   return (
     <div lang={i18n.language}>
       {/* só a etapa atual aparece; a sequência continua a mesma (sem linha do tempo de etapas) */}

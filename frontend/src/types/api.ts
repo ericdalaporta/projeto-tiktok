@@ -73,6 +73,8 @@ export interface Voice {
   previa: string;
   previa_teste: boolean;
   idiomas: VideoLanguage[];
+  /** curadoria editorial (vozes principais); não é ranking de qualidade */
+  destaque?: boolean;
 }
 
 export interface Upload {
@@ -158,6 +160,10 @@ export interface Ad {
   aviso_ia: string;
   demonstracao: boolean;
   falas_mudaram: boolean;
+  /** o texto do post foi editado (dá para restaurar a sugestão sem custo) */
+  texto_editado?: boolean;
+  /** a narração ou o texto na tela chamam para o carrinho: o produto precisa ser adicionado no TikTok */
+  chamada_carrinho?: boolean;
   conta?: AccountSummary;
   embalagem?: string | null;
   referencia?: string | null;
@@ -376,4 +382,28 @@ export interface SavedDraft {
   criado: number;
   atualizado: number;
   dados?: Record<string, unknown>;
+}
+
+/** Envio como rascunho para a caixa de entrada do TikTok. Rascunho enviado nunca é "publicado". */
+export type DraftUploadState =
+  | "preparado"
+  | "upload_iniciado"
+  | "enviado"
+  | "aguardando_cliente"
+  | "publicado_verificado"
+  | "falhou"
+  | "desconhecido";
+
+export interface DraftUpload {
+  id: string;
+  conta: string;
+  video: string;
+  estado: DraftUploadState;
+  estado_nome: string;
+  simulado: boolean;
+  erro: string;
+  criado: number;
+  atualizado: number;
+  legenda_transferida: boolean;
+  ancora_produto: boolean;
 }

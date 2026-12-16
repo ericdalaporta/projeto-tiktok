@@ -106,6 +106,7 @@ describe("criar vídeo", () => {
     await user.click(within(group).getByRole("radio", { name: /POV Unboxing/ }));
     expect(within(group).getByRole("radio", { name: /POV Unboxing/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Recomendado para este modo")).toBeInTheDocument();
+    expect(screen.getByTestId("extra-photos")).toHaveAttribute("data-count", "2");     // dois campos dividem a linha
     await upload(user, "upload-packaging", "/files/caixa.png");
     await upload(user, "upload-reference", "/files/ref.png");
     expect(screen.queryByLabelText("Nome")).toBeNull();                     // detalhes recolhidos
@@ -134,6 +135,8 @@ describe("criar vídeo", () => {
     await user.click(within(lib).getByRole("button", { name: "Favoritar Júlia" }));
     expect(JSON.parse(localStorage.getItem("cenara.vozes.favoritas")!)).toEqual(["julia"]);
     const styles = screen.getByRole("radiogroup", { name: "Estilo das legendas" });
+    expect(within(styles).getAllByRole("radio")).toHaveLength(6);           // compacta: 6 e "Ver todos"
+    await user.click(screen.getByRole("button", { name: "Ver todos os estilos (15)" }));
     expect(within(styles).getAllByRole("radio")).toHaveLength(15);
     await user.click(within(styles).getByRole("radio", { name: "Caixa preta" }));
     await user.click(screen.getByTestId("next"));
@@ -186,6 +189,9 @@ describe("criar vídeo", () => {
     await user.click(within(group).getByRole("radio", { name: /Moda/ }));
     expect(screen.queryByTestId("upload-packaging")).toBeNull();
     expect(screen.getByText(/Foto da peça inteira/)).toBeInTheDocument();
+    const extra = screen.getByTestId("extra-photos");                          // um campo só: largura toda
+    expect(extra).toHaveAttribute("data-count", "1");
+    expect(extra.className).not.toContain("grid-cols-2");
     await user.click(screen.getByTestId("next"));
 
     // personalização: nada de voz; estilos de apresentação; quem veste
@@ -196,6 +202,11 @@ describe("criar vídeo", () => {
     const styles = screen.getByRole("radiogroup", { name: "Estilo" });
     expect(within(styles).getAllByRole("radio")).toHaveLength(6);
     await user.click(within(styles).getByRole("radio", { name: /Lookbook/ }));
+    // quem veste: escolha obrigatória, nada pré-marcado
+    const wearer = screen.getByTestId("fashion-wearer");
+    for (const r of within(wearer).getAllByRole("radio")) expect(r).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("next")).toBeDisabled();
+    expect(screen.getAllByText("Escolha quem veste a peça.").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("radio", { name: "Homem" }));
     expect(screen.queryByRole("radiogroup", { name: "Estilo das legendas" })).toBeNull(); // sem texto, sem legenda
     await user.type(screen.getByTestId("fashion-text"), "Camisa de linho");

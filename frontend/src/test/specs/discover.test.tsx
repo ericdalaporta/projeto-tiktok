@@ -56,11 +56,13 @@ describe("descobrir", () => {
     expect(screen.queryByText(/Prefira vídeos de/)).toBeNull();
     expect(screen.queryByText(/É correlação/)).toBeNull();
     expect(screen.queryByText("Projetos recentes")).toBeNull();
-    // o que criar agora: dois produtos do radar (rotulados) e um modo ainda não usado
+    // o que criar agora: só produtos do radar (rotulados), sem cartões de modo nem miniatura vertical
     const next = await screen.findByTestId("create-next");
     expect(within(next).getByTestId("next-product-vestido-midi")).toHaveTextContent("Modo sugerido: Moda");
-    expect(within(next).getByTestId("next-mode-auto")).toBeInTheDocument();
-    expect(within(next).queryByTestId("next-mode-pov_review")).toBeNull();      // já usado
+    expect(within(next).getByTestId("next-product-vestido-midi")).toHaveTextContent("Moda · R$ 49,90 · comissão 16%");
+    expect(within(next).getAllByTestId(/^next-product-/)).toHaveLength(2);       // só os que existem
+    expect(within(next).queryAllByTestId(/^next-mode-/)).toHaveLength(0);
+    expect(next.querySelector("img")).toBeNull();
     expect(within(next).getByText(/demonstração/)).toBeInTheDocument();
     expect(screen.getByTestId("radar-link")).toHaveAttribute("href", "/radar");
     await user.click(within(screen.getByTestId("next-product-vestido-midi")).getByRole("button", { name: /Criar vídeo/ }));
@@ -69,7 +71,7 @@ describe("descobrir", () => {
     expect(calls.some((c) => c.method !== "GET")).toBe(false);                   // sugerir não produz nada
   });
 
-  it("cliente real: nenhum número, só o motivo; as sugestões viram modos ainda não usados", async () => {
+  it("cliente real: nenhum número nem produto inventado, só o motivo", async () => {
     mockApi({
       ...home,
       "GET /perfil/analise": { disponivel: false, demonstracao: false, motivo: "Precisa da conexão oficial com o TikTok." },
@@ -78,9 +80,8 @@ describe("descobrir", () => {
     renderRoute([{ path: "/", element: <HomePage /> }], "/");
     expect(await screen.findByTestId("insights-unavailable")).toHaveTextContent("conexão oficial");
     expect(screen.queryByText("Curtidas")).toBeNull();
-    const next = await screen.findByTestId("create-next");
-    expect(within(next).queryAllByTestId(/^next-product-/)).toHaveLength(0);
-    expect(within(next).getAllByTestId(/^next-mode-/)).toHaveLength(3);
+    expect(await screen.findByTestId("create-next-empty")).toHaveTextContent("Fonte licenciada.");
+    expect(screen.queryByTestId("create-next")).toBeNull();
     expect(screen.queryByText("Demonstração")).toBeNull();
   });
 

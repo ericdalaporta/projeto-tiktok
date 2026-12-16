@@ -232,10 +232,13 @@ function cartaoAnuncio(a) {
 }
 
 // ── C. vozes ────────────────────────────────────────────────────────────────────────────
+// rubrica da avaliação de voz (vozes.RUBRICA): ouvir a prévia REAL antes de aprovar; nada disso foi executado ainda
+const RUBRICA_VOZ = [["pronuncia", "pronúncia pt-BR"], ["naturalidade", "natural"], ["emocao", "emoção"], ["persuasao", "persuasão"],
+  ["precos_e_nomes", "preços e nomes"], ["inteligibilidade", "clareza"], ["cabe_em_10s", "cabe em 10 s"]];
 function secVozes() {
   return h("section", { id: "vozes" }, h("h2", {}, "Biblioteca de vozes", h("small", {}, `frase das prévias: “${D.frase}”`)),
     tabela(["Voz", "No provedor", "Estado", "Prévia", "Notas (0–5)", "Ações"], D.vozes.map((v) => {
-      const notas = ["pronuncia", "naturalidade", "emocao"].map((k) => h("input", { type: "number", min: "0", max: "5", value: v.notas[k] ?? "", "data-k": k }));
+      const notas = RUBRICA_VOZ.map(([k]) => k).map((k) => h("input", { type: "number", min: "0", max: "5", value: v.notas[k] ?? "", "data-k": k }));
       return h("tr", {},
         h("td", {}, h("strong", {}, v.nome), v.desenvolvimento ? h("span", { class: "etiqueta demo", style: "margin-left:6px" }, "desenvolvimento") : "",
           h("div", { class: "mini" }, `${v.genero} · ${v.estilo}`)),
@@ -244,7 +247,7 @@ function secVozes() {
           v.visivel ? h("div", { class: "mini" }, "visível ao cliente") : h("div", { class: "mini" }, "oculta")),
         h("td", {}, v.previa ? h("audio", { src: `/api/lab/vozes/${v.id}/previa?${v.previa.gerado_em}`, controls: true, preload: "none" }) : "—",
           v.previa ? h("div", { class: "mini" }, `${v.previa.origem} · custo ${usd(v.previa.custo_usd)} · ${quando(v.previa.gerado_em)}`) : h("div", { class: "mini" }, `gerar custa ≈ ${usd(v.custo_previa_usd, 5)}`)),
-        h("td", {}, h("div", { class: "notas" }, notas.map((n, i) => h("label", {}, ["pronúncia", "natural", "emoção"][i], n))),
+        h("td", {}, h("div", { class: "notas" }, notas.map((n, i) => h("label", {}, RUBRICA_VOZ[i][1], n))),
           h("button", { class: "botao pequeno", style: "margin-top:4px", onclick: () => {
             const body = {}; notas.forEach((n) => { if (n.value !== "") body[n.dataset.k] = Number(n.value); });
             acao(() => api(`/api/lab/vozes/${v.id}`, { method: "POST", body: { notas: body } }), "Notas salvas.");

@@ -72,7 +72,8 @@ class Configuracao(unittest.TestCase):
 
 class Pedido(Base):
     def corpo(self, **extra):
-        return {"formato": "moda", "foto": self.foto(), "narracao": False, "estilo_moda": "espelho", **extra}
+        return {"formato": "moda", "foto": self.foto(), "narracao": False, "estilo_moda": "espelho",
+                "pessoa_moda": "mulher", **extra}
 
     def test_moda_recusa_narracao_e_pessoa_sem_autorizacao(self):
         self.preparar()
@@ -92,13 +93,17 @@ class Pedido(Base):
     def test_quem_veste_e_duplicar(self):
         self.preparar()
         self.assertEqual(comercial.opcoes_do_pedido(self.corpo(pessoa_moda="homem"))["pessoa_moda"], "homem")
-        self.assertEqual(comercial.opcoes_do_pedido(self.corpo())["pessoa_moda"], moda.PESSOA_PADRAO)
+        for vazio in ({}, {"pessoa_moda": ""}, {"pessoa_moda": None}):     # sem escolha explícita: recusado
+            corpo = {k: v for k, v in self.corpo().items() if k != "pessoa_moda"} | vazio
+            with self.assertRaises(financeiro.Recusa):
+                comercial.opcoes_do_pedido(corpo)
         with self.assertRaises(financeiro.Recusa):
             comercial.opcoes_do_pedido(self.corpo(pessoa_moda="crianca"))
         o = comercial.opcoes_do_pedido(self.corpo(estilo_moda="pose", texto_tela="Linho", pessoa_moda="homem",
                                                   pessoa=self.foto(), autorizacao_pessoa=True))
         r = comercial._configuracao({"print": "/files/x.png", "opcoes": o, "pessoa_img": o["pessoa"], "narracao_ativa": False})
-        self.assertEqual((r["formato"], r["estilo_moda"], r["texto_tela"], r["pessoa_moda"]), ("moda", "pose", "Linho", "homem"))
+        # com a foto autorizada, quem veste é a pessoa da foto: o duplicado pede a escolha de novo (nada de padrão)
+        self.assertEqual((r["formato"], r["estilo_moda"], r["texto_tela"], r["pessoa_moda"]), ("moda", "pose", "Linho", ""))
         self.assertNotIn("pessoa", r)          # a autorização vale para um vídeo: a foto da pessoa não é copiada
         self.assertFalse(r["narracao"])
 
@@ -124,6 +129,15 @@ class Pedido(Base):
         self.assertIn(moda.QUADRO_MODELO, comercial.aprovados("moda"))
 
     @unittest.skipUnless(TEM_FFMPEG, "precisa do ffmpeg")
+    def test_api_direta_sem_quem_veste_e_recusada_antes_de_reservar(self):
+        self.preparar()
+        corpo = {k: v for k, v in self.corpo(chave="moda-sem-pessoa-01", confirmado=True).items() if k != "pessoa_moda"}
+        r = self.cliente("POST", "/api/c/anuncios", json=corpo)
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn("quem veste", r.json()["error"]["message"])
+        self.assertEqual(financeiro._ler("SELECT id FROM pedidos"), [])
+        self.assertEqual(financeiro._ler("SELECT id FROM gastos"), [])
+
     def test_fluxo_simulado_mudo_com_texto_e_sem_voz(self):
         self.preparar()
         chamadas = []
@@ -149,6 +163,21 @@ class Pedido(Base):
         etapas = [g["etapa"] for g in financeiro.gastos_do_pedido(v["pedido"])]
         self.assertIn("quadro", etapas)
         self.assertNotIn("narracao", etapas)
+        # descrição do post sem promessa de carrinho (quem adiciona o produto é o cliente, no TikTok); o texto na tela
+        # fala do carrinho, então a revisão avisa (Missão 9)
+        self.assertNotIn("carrinho", a["legenda"].lower())
+        self.assertTrue(a["legenda"].endswith("Vídeo criado com IA."))
+        self.assertTrue(a["chamada_carrinho"])
+        self.assertTrue(3 <= len(a["hashtags"]) <= 6, a["hashtags"])
+        # vídeo com foto de pessoa real: nem rascunho nem publicação pela Cenara
+        v["opcoes"]["pessoa"] = "/files/pessoa.png"
+        criador.salvar(v)
+        for rota, corpo in ((f"/api/c/anuncios/{a['id']}/rascunho-tiktok", {"conta": "x", "chave": "rasc-pessoa-01"}),
+                            (f"/api/c/anuncios/{a['id']}/publicacoes", {"conta": "x", "chave": "pub-pessoa-01"})):
+            r = self.cliente("POST", rota, json=corpo)
+            self.assertEqual(r.status_code, 403, (rota, r.text))
+            self.assertIn("pessoa real", r.json()["error"]["message"])
+        self.assertTrue(self.cliente("GET", f"/api/c/anuncios/{a['id']}/rascunho-tiktok").json()["pessoa_real"])
         self.conferir_sem_vazamento()
 
 

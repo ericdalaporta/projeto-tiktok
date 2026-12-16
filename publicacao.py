@@ -672,6 +672,9 @@ async def publicar(request: Request, vid: str):
     a = comercial.anuncio_para_cliente(v)
     if a["estado"] != "pronto" or not a["video"]:
         return error(409, "O vídeo ainda não está pronto.")
+    if (v.get("opcoes") or {}).get("pessoa"):         # foto de pessoa real: política comercial incerta (Missão 9)
+        return error(403, "Vídeos com foto de pessoa real não são publicados pela Cenara. Baixe o vídeo e publique "
+                          "você mesmo, conferindo as regras do TikTok.")
     body = await json_body(request)
     try:
         return criar(c["id"], str(body.get("conta") or ""), vid, a["video"], float(a["duracao_s"] or 0), body)

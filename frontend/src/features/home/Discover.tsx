@@ -1,12 +1,9 @@
 import { ArrowRight, Info, Lightbulb, TrendingUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { MODE_ORDER } from "@/components/creation/ModeGallery";
 import { Button } from "@/components/ui/button";
 import { EMPTY_DRAFT, type Draft, type StartState } from "@/features/create/draft";
 import { useProfile, useRadar } from "@/hooks/queries";
-import { exampleMedia } from "@/lib/media";
-import type { ModeKey } from "@/types/api";
 
 function DemoBadge() {
   const { t } = useTranslation();
@@ -78,26 +75,28 @@ export function Performance() {
   );
 }
 
-/** "O que devo criar agora?": oportunidades de produto do radar (demonstração, rotulada) e modos que a pessoa ainda
- *  não usou. Cada sugestão abre a criação já preenchida; nada aqui gera vídeo nem promete alcance. */
-export function CreateNext({ usedModes }: { usedModes: ModeKey[] }) {
+/** "O que devo criar agora?": só oportunidades de produto (até três), do radar. Enquanto não houver fonte licenciada,
+ *  os produtos são de demonstração e vêm rotulados; cliente real vê o motivo. Cada cartão abre a criação já preenchida
+ *  com o que se sabe do produto; nada aqui gera vídeo nem promete alcance. */
+export function CreateNext() {
   const { t } = useTranslation();
   const nav = useNavigate();
   const radar = useRadar({ q: "", categoria: "", ordem: "tendencia" });
-  const products = radar.data?.disponivel ? (radar.data.produtos ?? []) : [];
-  const uses = (mm: ModeKey) => usedModes.filter((x) => x === mm).length;
-  const modes = [...MODE_ORDER].sort((x, y) => uses(x) - uses(y));
-  const fresh = modes.filter((mm) => uses(mm) === 0);
-  const pickedProducts = products.slice(0, fresh.length ? 2 : 3);
-  const pickedModes = (fresh.length ? fresh : modes).slice(0, 3 - pickedProducts.length);
+  const products = radar.data?.disponivel ? (radar.data.produtos ?? []).slice(0, 3) : [];
   const start = (s: Partial<Draft>) => void nav("/criar", { state: { start: { ...EMPTY_DRAFT, ...s } } satisfies StartState });
 
   if (radar.isPending) return <div className="h-40 animate-pulse rounded-2xl bg-surface-2" />;
+  if (!products.length)
+    return (
+      <p className="flex items-start gap-2 rounded-xl border border-dashed border-border-strong px-4 py-3 text-[13px] text-muted-foreground" data-testid="create-next-empty">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> {radar.data?.motivo || t("next.empty")}
+      </p>
+    );
   return (
     <div className="space-y-3" data-testid="create-next">
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {pickedProducts.map((p) => (
-          <li key={p.id} className="card card-interactive flex flex-col gap-3 p-4" data-testid={`next-product-${p.id}`}>
+        {products.map((p) => (
+          <li key={p.id} className="card card-interactive flex h-full flex-col gap-3 p-4" data-testid={`next-product-${p.id}`}>
             <div className="flex items-start justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
                 <TrendingUp className="size-3.5" aria-hidden /> {t("next.product")} · {t(`radar.trend.${p.tendencia}`)}
@@ -105,9 +104,9 @@ export function CreateNext({ usedModes }: { usedModes: ModeKey[] }) {
               {p.demonstracao && <DemoBadge />}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 text-[14px] font-semibold">{p.nome}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {p.categoria_nome} · {p.preco} · {t("radar.commission", { n: p.comissao_pct })}
+              <p className="line-clamp-2 min-h-[2.6em] text-[14px] leading-[1.3] font-semibold">{p.nome}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {[p.categoria_nome, p.preco, p.comissao_pct ? t("radar.commission", { n: p.comissao_pct }) : ""].filter(Boolean).join(" · ")}
               </p>
               <p className="mt-1.5 text-xs">{t("next.suggested", { mode: t(`modes.${p.modo_sugerido}.name`) })}</p>
             </div>
@@ -116,30 +115,13 @@ export function CreateNext({ usedModes }: { usedModes: ModeKey[] }) {
             </Button>
           </li>
         ))}
-        {pickedModes.map((mm) => (
-          <li key={mm} className="card card-interactive flex gap-3 p-4" data-testid={`next-mode-${mm}`}>
-            <img src={exampleMedia(mm).poster} alt="" className="aspect-[9/16] w-14 shrink-0 rounded-lg object-cover" loading="lazy" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-2xs font-medium text-muted-foreground">{fresh.length ? t("next.mode") : t("modes.title")}</p>
-                <p className="text-[14px] font-semibold">{t(`modes.${mm}.name`)}</p>
-                <p className="line-clamp-2 text-xs text-muted-foreground">{t(`modes.${mm}.short`)}</p>
-              </div>
-              <Button size="sm" variant="outline" className="self-start" onClick={() => start({ mode: mm })}>
-                {t("next.create")} <ArrowRight aria-hidden />
-              </Button>
-            </div>
-          </li>
-        ))}
       </ul>
-      {products.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-subtle-foreground">
-          <span>{radar.data?.demonstracao ? t("next.demo") : ""}</span>
-          <Link to="/radar" className="touch-link inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground" data-testid="radar-link">
-            {t("next.more")} <ArrowRight className="size-3.5" aria-hidden />
-          </Link>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-subtle-foreground">
+        <span>{radar.data?.demonstracao ? t("next.demo") : ""}</span>
+        <Link to="/radar" className="touch-link inline-flex items-center gap-1 text-[13px] font-medium text-muted-foreground hover:text-foreground" data-testid="radar-link">
+          {t("next.more")} <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      </div>
     </div>
   );
 }

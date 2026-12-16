@@ -11,7 +11,7 @@ const WEARERS: FashionWearer[] = ["mulher", "homem"];
 
 export interface FashionValue {
   estilo_moda: FashionStyle;
-  pessoa_moda: FashionWearer;
+  pessoa_moda: FashionWearer | "";
   texto_tela: string;
   pessoa: string;
   autorizacao_pessoa: boolean;
@@ -28,9 +28,17 @@ export function FashionOptions({ value, onChange }: { value: FashionValue; onCha
       {!value.pessoa && (
         <div className="space-y-2">
           <p className="text-[13px] font-medium" id={`${id}-wearer`}>
-            {t("create.fashion.wearer")}
+            {t("create.fashion.wearer")} <span className="text-destructive" aria-hidden>*</span>
           </p>
-          <div role="radiogroup" aria-labelledby={`${id}-wearer`} className="inline-flex gap-1 rounded-xl bg-surface-2 p-1">
+          <p className="text-xs text-muted-foreground">{t("create.fashion.wearerHint")}</p>
+          <div
+            role="radiogroup"
+            aria-labelledby={`${id}-wearer`}
+            aria-required
+            aria-invalid={!value.pessoa_moda}
+            data-testid="fashion-wearer"
+            className={cn("inline-flex gap-1 rounded-xl bg-surface-2 p-1", !value.pessoa_moda && "ring-1 ring-warning/60")}
+          >
             {WEARERS.map((w) => (
               <button
                 key={w}
@@ -40,7 +48,7 @@ export function FashionOptions({ value, onChange }: { value: FashionValue; onCha
                 data-wearer={w}
                 onClick={() => onChange({ pessoa_moda: w })}
                 className={cn(
-                  "h-8 rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors",
+                  "h-10 min-w-24 rounded-lg px-4 text-[13px] font-medium text-muted-foreground transition-colors",
                   value.pessoa_moda === w && "bg-surface text-foreground shadow-xs",
                 )}
               >

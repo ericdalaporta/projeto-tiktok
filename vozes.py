@@ -94,6 +94,16 @@ CATEGORIAS_DA_VOZ = {
 }
 
 
+# vozes principais (Missão 9): curadoria EDITORIAL pela descrição pública de cada voz, não ranking de qualidade
+# (nenhuma foi ouvida em português ainda). Aparecem primeiro; as outras ficam em "Todas as vozes".
+PRINCIPAIS = ("julia", "sara", "lara", "aline", "raquel", "gui", "bruno", "rogerio", "leo", "daniel")
+
+# rubrica da avaliação futura (NÃO executada; a prévia real é paga): 0–5 cada, ouvida no laboratório antes de
+# aprovar uma voz. "pronuncia" = pronúncia em pt-BR; "precos_e_nomes" = preços ("R$ 49,90") e nomes de produto;
+# "cabe_em_10s" = o roteiro típico cabe em 10 s sem pressa. As três primeiras chaves antigas continuam valendo.
+RUBRICA = ("pronuncia", "naturalidade", "emocao", "persuasao", "precos_e_nomes", "inteligibilidade", "cabe_em_10s")
+
+
 def _pasta() -> Path:
     p = library.data_dir() / "vozes"
     p.mkdir(parents=True, exist_ok=True)
@@ -157,7 +167,7 @@ def guardar_previa(vid: str, dados: bytes, extensao: str, origem: str, custo_usd
 def definir(vid: str, visivel: Optional[bool] = None, aprovada: Optional[bool] = None,
             notas: Optional[dict] = None) -> dict:
     """Laboratório: mostrar ao cliente (precisa de prévia), aprovar para produção real (precisa de prévia REAL) e
-    as notas do dono (pronúncia, naturalidade, emoção)."""
+    as notas do dono pela RUBRICA (0–5)."""
     if vid not in VOZES:
         raise ValueError("voz desconhecida")
     p = previa(vid)
@@ -173,7 +183,7 @@ def definir(vid: str, visivel: Optional[bool] = None, aprovada: Optional[bool] =
         atual["aprovada"] = bool(aprovada)
     if notas is not None:
         atual["notas"] = {k: max(0, min(5, int(v))) for k, v in notas.items()
-                          if k in ("pronuncia", "naturalidade", "emocao") and str(v).lstrip("-").isdigit()}
+                          if k in RUBRICA and str(v).lstrip("-").isdigit()}
         atual["notas_em"] = int(time.time())
     _gravar_estado(e)
     return item(vid)
@@ -221,7 +231,8 @@ def para_cliente(desenvolvimento_autorizado: bool = False) -> list[dict]:
             continue
         out.append({"id": vid, "nome": i["nome"], "descricao": i["descricao"], "genero": i["genero"],
                     "estilo": i["estilo"], "categorias": list(CATEGORIAS_DA_VOZ.get(vid, ())), "previa": f"/api/c/vozes/{vid}/previa",
-                    "previa_teste": i["previa"]["origem"] == "teste", "idiomas": list(idiomas(vid))})
+                    "previa_teste": i["previa"]["origem"] == "teste", "idiomas": list(idiomas(vid)),
+                    "destaque": vid in PRINCIPAIS})
     return out
 
 

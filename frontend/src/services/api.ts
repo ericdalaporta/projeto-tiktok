@@ -6,6 +6,7 @@ import type {
   CreateOptions,
   CreateSummary,
   CreatorInfo,
+  DraftUpload,
   DuplicateDraft,
   Preferences,
   ProfileResponse,
@@ -100,7 +101,7 @@ export const api = {
   create: (o: CreateOptions & { chave: string; confirmado: true }) => request<Ad>("POST", "/anuncios", o),
   ads: () => request<{ anuncios: AdListItem[]; conta: AccountSummary }>("GET", "/anuncios"),
   ad: (id: string) => request<Ad>("GET", `/anuncios/${encodeURIComponent(id)}`),
-  editAd: (id: string, body: { legenda?: string; hashtags?: string[]; estilo_legenda?: string; nome?: string }) =>
+  editAd: (id: string, body: { legenda?: string; hashtags?: string[]; estilo_legenda?: string; nome?: string; restaurar_texto?: boolean }) =>
     request<Ad>("PATCH", `/anuncios/${encodeURIComponent(id)}`, body),
   retry: (id: string, chave: string) =>
     request<Ad>("POST", `/anuncios/${encodeURIComponent(id)}/tentar`, { chave, confirmado: true }),
@@ -137,6 +138,10 @@ export const api = {
   publish: (id: string, body: PublishRequest) =>
     request<Publication>("POST", `/anuncios/${encodeURIComponent(id)}/publicacoes`, body),
   cancelPublication: (id: string) => request<Publication>("POST", `/publicacoes/${encodeURIComponent(id)}/cancelar`),
+  draftUploads: (id: string) =>
+    request<{ envios: DraftUpload[]; real: boolean; pessoa_real: boolean }>("GET", `/anuncios/${encodeURIComponent(id)}/rascunho-tiktok`),
+  sendDraft: (id: string, body: { conta: string; chave: string }) =>
+    request<DraftUpload>("POST", `/anuncios/${encodeURIComponent(id)}/rascunho-tiktok`, body),
 };
 
 /** Uma chave por clique: o mesmo clique repetido nunca cria dois pedidos (o servidor deduplica pela chave). */

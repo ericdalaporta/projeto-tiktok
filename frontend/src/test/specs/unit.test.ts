@@ -1,6 +1,7 @@
+import { CAPTION_INITIAL, visibleCaptionStyles } from "@/components/creation/CaptionGallery";
 import { describe, expect, it } from "vitest";
-import { EMPTY_DRAFT, fromDuplicate, toRequest, withPreferences, type Draft } from "@/features/create/draft";
-import type { ModeKey } from "@/types/api";
+import { EMPTY_DRAFT, asDraft, fashionReady, fromDuplicate, toRequest, withPreferences, type Draft } from "@/features/create/draft";
+import { CAPTION_STYLES, type ModeKey } from "@/types/api";
 import en from "@/i18n/locales/en";
 import es from "@/i18n/locales/es";
 import ptBR from "@/i18n/locales/pt-BR";
@@ -23,7 +24,7 @@ const base: Draft & { mode: ModeKey } = {
   estilo_legenda: "dinamica",
   idioma: "en",
   estilo_moda: "espelho",
-  pessoa_moda: "mulher",
+  pessoa_moda: "",
   texto_tela: "",
   pessoa: "",
   autorizacao_pessoa: false,
@@ -83,6 +84,17 @@ describe("pedido de criação", () => {
     expect(p).toMatchObject({ pessoa: "/files/pessoa.png", autorizacao_pessoa: true });
     expect(p).not.toHaveProperty("pessoa_moda");
     expect(toRequest({ ...base, mode: "moda", texto_tela: "x".repeat(200) }).texto_tela).toHaveLength(90);
+  });
+
+  it("Moda: quem veste é escolha explícita (sem padrão), e o rascunho não inventa valor", () => {
+    const d = { ...base, mode: "moda" as const };
+    expect(fashionReady(d)).toBe(false);
+    expect(toRequest(d)).not.toHaveProperty("pessoa_moda");                  // o servidor recusa: nada de "mulher" silencioso
+    expect(fashionReady({ ...d, pessoa_moda: "mulher" })).toBe(true);
+    expect(fashionReady({ ...d, pessoa: "/files/p.png" })).toBe(false);       // foto sem autorização
+    expect(fashionReady({ ...d, pessoa: "/files/p.png", autorizacao_pessoa: true })).toBe(true);
+    expect(asDraft({ mode: "moda", pessoa_moda: "crianca" }).pessoa_moda).toBe("");
+    expect(asDraft({ mode: "moda" }).pessoa_moda).toBe("");
   });
 
   it("a foto de uma pessoa nunca vai fora da Moda", () => {
@@ -147,5 +159,16 @@ describe("preço", () => {
     await setLanguage("pt-BR");
     expect(formatPrice("59.90").replace(/\s/g, " ")).toBe("R$ 59,90");
     expect(formatPrice("R$ 97,00")).toBe("R$ 97,00");
+  });
+});
+
+describe("galeria de legendas compacta (Missão 9)", () => {
+  it("recolhida mostra 6 e o estilo escolhido nunca some; aberta mostra os 15", () => {
+    expect(visibleCaptionStyles("padrao", false)).toEqual(CAPTION_STYLES.slice(0, CAPTION_INITIAL));
+    const last = CAPTION_STYLES[CAPTION_STYLES.length - 1]!;
+    const v = visibleCaptionStyles(last, false);
+    expect(v).toHaveLength(CAPTION_INITIAL);
+    expect(v).toContain(last);
+    expect(visibleCaptionStyles("padrao", true)).toHaveLength(15);
   });
 });

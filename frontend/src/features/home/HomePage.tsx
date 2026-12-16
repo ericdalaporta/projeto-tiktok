@@ -129,7 +129,7 @@ export function HomePage() {
       </Section>
 
       <Section title={t("next.title")}>
-        <CreateNext usedModes={list.flatMap((a) => (a.modo ? [a.modo] : []))} />
+        <CreateNext />
       </Section>
 
       <Section

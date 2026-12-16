@@ -47,6 +47,7 @@ class Rascunhos(Base):
         item = r.json()
         d = item["dados"]
         self.assertEqual((item["etapa"], d["mode"], d["foto"], d["estilo_moda"]), (1, "moda", foto, "lookbook"))
+        self.assertEqual(d["pessoa_moda"], "")                              # sem escolha: continua sem escolha
         self.assertFalse(d["autorizacao_pessoa"])                        # autorização nunca fica guardada
         self.assertNotIn("campo_estranho", d)
         self.assertEqual(d["estilo_legenda"], "padrao")

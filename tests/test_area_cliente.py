@@ -204,6 +204,13 @@ class Fluxo(Base):
         # editar detalhes: legenda e hashtags sem custo
         r = self.cliente("PATCH", f"/api/c/anuncios/{a['id']}", json={"legenda": "Nova legenda", "hashtags": "#a #b"})
         self.assertEqual((r.json()["legenda"], r.json()["hashtags"]), ("Nova legenda", ["#a", "#b"]))
+        self.assertTrue(r.json()["texto_editado"])
+        self.assertFalse(pronto["texto_editado"])
+        # restaurar a sugestão: sem IA, sem custo e sem tocar na franquia (Missão 9)
+        r = self.cliente("PATCH", f"/api/c/anuncios/{a['id']}", json={"restaurar_texto": True}).json()
+        self.assertEqual((r["legenda"], r["hashtags"]), (pronto["legenda"], pronto["hashtags"]))
+        self.assertFalse(r["texto_editado"])
+        self.assertEqual(self.lab("GET", "/api/lab/painel")["financeiro"]["gasto_simulado_micro"], f["gasto_simulado_micro"])
         lista = self.cliente("GET", "/api/c/anuncios").json()
         self.assertEqual([x["estado"] for x in lista["anuncios"]], ["pronto"])
         self.conferir_sem_vazamento()

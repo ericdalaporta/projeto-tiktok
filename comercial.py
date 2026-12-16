@@ -575,19 +575,52 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
                 criador._running.pop(item["video"], None)
 
 
+# A descrição não promete carrinho nem link: quem prende o produto ao vídeo é o cliente, dentro do TikTok (a âncora da
+# Cenara é simulada). Frases assim saem da sugestão; a tela de revisão lembra de adicionar o produto ao publicar.
+_CARRINHO = re.compile(r"carrinh|carrito|\bcart\b|link (na|da|in|en)( (la|mi|my))? bio|\blink\b|clique|toque no", re.I)
+_TAG = re.compile(r"^#[0-9A-Za-zÀ-ÖØ-öø-ÿ_]{1,30}$")
+HASHTAGS_MIN, HASHTAGS_MAX = 3, 6
+
+
+def hashtags_validas(tags, limite: int = HASHTAGS_MAX) -> list[str]:
+    """Normaliza: "#" na frente, sem espaço nem pontuação, sem repetidas (maiúscula ou não), até `limite`."""
+    out, vistos = [], set()
+    for t in tags if isinstance(tags, list) else re.split(r"[\s,]+", str(tags or "")):
+        h = "#" + re.sub(r"[^0-9A-Za-zÀ-ÖØ-öø-ÿ_]", "", str(t).strip().lstrip("#"))
+        if _TAG.match(h) and h.casefold() not in vistos and not h[1:].isdigit():
+            vistos.add(h.casefold())
+            out.append(h)
+    return out[:limite]
+
+
+def _sem_chamada_de_carrinho(texto: str) -> str:
+    frases = re.split(r"(?<=[.!?…])\s+|\n+", texto)
+    return " ".join(f.strip() for f in frases if f.strip() and not _CARRINHO.search(f))
+
+
 def _legenda_do_post(v: dict) -> None:
-    """O texto do post no idioma do vídeo, sempre com a linha de IA desse idioma e as hashtags fixas dele."""
+    """O texto do post no idioma do vídeo (Missão 9): 1–3 frases da própria sugestão do roteiro (nenhuma chamada nova
+    paga), sem promessa de carrinho/link, sempre com a linha de IA; 3 a 6 hashtags válidas, as fixas do idioma
+    incluídas. A sugestão fica guardada para "Restaurar texto sugerido" (sem custo)."""
     r = v["roteiro"]
     _, _, _, _, linha_ia, fixas = direcao.IDIOMAS[direcao.idioma(v)]
-    texto = (r.get("legenda_post") or v["produto"].get("nome") or "").strip()
-    if linha_ia.lower() not in texto.lower():
-        texto = f"{texto}\n\n{linha_ia}".strip()
-    r["legenda_post"] = texto[:2000]
-    tags = [h for h in r.get("hashtags") or [] if h.startswith("#")]
-    for extra in fixas:
-        if extra not in tags:
-            tags.append(extra)
-    r["hashtags"] = tags[:8]
+    nome = ((v.get("produto") or {}).get("nome") or (v.get("fornecido") or {}).get("nome") or "").strip()
+    texto = _sem_chamada_de_carrinho((r.get("legenda_post") or "").replace(linha_ia, " ").strip())
+    texto = " ".join(texto.split()) or (nome + "." if nome else "")
+    r["legenda_post"] = f"{texto}\n\n{linha_ia}".strip()[:2000]
+    proprias = hashtags_validas(r.get("hashtags") or [], HASHTAGS_MAX - len(fixas))
+    tags = hashtags_validas(proprias + list(fixas))
+    if len(tags) < HASHTAGS_MIN and nome:          # poucas: a palavra principal do nome (relevante, nada inventado)
+        palavra = max(re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]{4,}", nome) or [""], key=len).lower()
+        tags = hashtags_validas(tags + ([palavra] if palavra else []))
+    r["hashtags"] = tags
+    r["legenda_sugerida"], r["hashtags_sugeridas"] = r["legenda_post"], list(tags)
+
+
+def fala_cita_carrinho(v: dict) -> bool:
+    """A narração ou o texto na tela chamam para o carrinho: o vídeo só faz sentido com o produto adicionado no TikTok."""
+    r = v.get("roteiro") or {}
+    return any(_CARRINHO.search(f"{c.get('narracao') or ''} {c.get('texto_tela') or ''}") for c in r.get("cenas") or [])
 
 
 # ── o que o cliente vê ────────────────────────────────────────────────────────────────────
@@ -627,6 +660,9 @@ def anuncio_para_cliente(v: dict) -> dict:
             "duracao_s": render.get("dur") if estado == "pronto" else None,
             "arquivo": re.sub(r"[^\w-]+", "-", direcao.norm(nome))[:40].strip("-") + ".mp4",
             "legenda": r.get("legenda_post") or "", "hashtags": r.get("hashtags") or [],
+            "texto_editado": bool(r.get("legenda_sugerida")) and (r.get("legenda_post") != r.get("legenda_sugerida") or
+                                                                 (r.get("hashtags") or []) != r.get("hashtags_sugeridas")),
+            "chamada_carrinho": fala_cita_carrinho(v),
             "falas": [c.get("narracao") or "" for c in r.get("cenas") or []],
             "estilo_legenda": criador.edicao(v)["legenda"], "estilos_legenda": criador.LEGENDAS,
             "voz": {"id": v.get("voz_id"), "nome": voz.get("nome", "")}, "estilo": v.get("estilo_cliente") or "auto",
@@ -800,8 +836,9 @@ def opcoes_do_pedido(body: dict) -> dict:
     estilo_moda = str(body.get("estilo_moda") or moda.PADRAO)
     if estilo_moda not in moda.ESTILOS:
         raise financeiro.Recusa(400, "Estilo de apresentação inválido.")
-    pessoa_moda = str(body.get("pessoa_moda") or moda.PESSOA_PADRAO)
-    if pessoa_moda not in moda.PESSOAS:
+    # quem veste é escolha explícita (Missão 8/9): pessoa fictícia (mulher/homem) ou a foto autorizada; nada de padrão
+    pessoa_moda = "" if pessoa else str(body.get("pessoa_moda") or "")
+    if not pessoa and pessoa_moda not in moda.PESSOAS:
         raise financeiro.Recusa(400, "Escolha quem veste a peça.")
     texto = " ".join(str(body.get("texto_tela") or "").split())
     if len(texto) > 90:
@@ -1021,11 +1058,14 @@ async def editar_anuncio(request: Request, vid: str):
     r = v.get("roteiro") or {}
     if not r:
         return error(409, "O roteiro ainda não está pronto.")
+    if body.get("restaurar_texto"):                 # volta à sugestão guardada: sem IA, sem custo, sem franquia
+        if r.get("legenda_sugerida"):
+            r["legenda_post"] = r["legenda_sugerida"]
+            r["hashtags"] = list(r.get("hashtags_sugeridas") or r.get("hashtags") or [])
     if "legenda" in body:
         r["legenda_post"] = str(body["legenda"] or "")[:2000]
     if "hashtags" in body:
-        tags = body["hashtags"] if isinstance(body["hashtags"], list) else re.split(r"[\s,]+", str(body["hashtags"]))
-        r["hashtags"] = [("#" + t.lstrip("#"))[:40] for t in tags if str(t).strip("# ")][:10]
+        r["hashtags"] = hashtags_validas(body["hashtags"], 10)
     if "falas" in body and not criador.com_narracao(v):
         return error(409, "Este vídeo não tem narração.")
     if "falas" in body:

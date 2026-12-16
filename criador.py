@@ -357,13 +357,41 @@ async def ff(*args: str, cwd: Optional[str] = None) -> str:
 
 
 async def sonda(path: Path) -> dict:
-    out = await _rodar(_exe("ffprobe"), "-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration",
+    out = await _rodar(_exe("ffprobe"), "-v", "error", "-show_entries",
+                       "stream=codec_type,codec_name,width,height,pix_fmt,avg_frame_rate:format=duration",
                        "-of", "json", str(path))
     data = json.loads(out[out.index("{"):])
     streams = data.get("streams") or []
     video = next((s for s in streams if s.get("codec_type") == "video"), {})
-    return {"w": video.get("width"), "h": video.get("height"), "audio": any(s.get("codec_type") == "audio" for s in streams),
-            "dur": float((data.get("format") or {}).get("duration") or 0)}
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
+    try:
+        num, den = (float(x) for x in str(video.get("avg_frame_rate") or "0/1").split("/"))
+        fps = num / den if den else 0.0
+    except ValueError:
+        fps = 0.0
+    return {"w": video.get("width"), "h": video.get("height"), "audio": bool(audio),
+            "dur": float((data.get("format") or {}).get("duration") or 0), "vcodec": video.get("codec_name"),
+            "acodec": audio.get("codec_name"), "pix_fmt": video.get("pix_fmt"), "fps": round(fps, 3)}
+
+
+def problemas_do_final(info: dict, esperado_s: Optional[float]) -> list[str]:
+    """O que impede um MP4 de ser entregue (Missão 9): o arquivo final precisa ser exatamente o prometido — 1080×1920,
+    H.264 yuv420p a 30 fps, com faixa de áudio AAC (mesmo muda) e a duração do cronograma. Vazio = pode entregar."""
+    p = []
+    if (info.get("w"), info.get("h")) != (W, H):
+        p.append(f"resolução {info.get('w')}×{info.get('h')} (esperado {W}×{H})")
+    if info.get("vcodec") != "h264" or info.get("pix_fmt") != "yuv420p":
+        p.append(f"vídeo {info.get('vcodec')}/{info.get('pix_fmt')} (esperado h264/yuv420p)")
+    if abs(float(info.get("fps") or 0) - FPS) > 0.5:
+        p.append(f"{info.get('fps')} fps (esperado {FPS})")
+    if not info.get("audio") or info.get("acodec") != "aac":
+        p.append("sem faixa de áudio AAC")
+    dur = float(info.get("dur") or 0)
+    if dur < 1.0:
+        p.append(f"duração {dur:.2f} s")
+    elif esperado_s and abs(dur - esperado_s) > max(1.0, 0.15 * esperado_s):
+        p.append(f"duração {dur:.2f} s (esperado ≈ {esperado_s:.2f} s)")
+    return p
 
 
 # ── defeito fatal de mídia (antes de usar um clipe pago) ─────────────────────────────────────
@@ -1070,8 +1098,8 @@ Responda só com JSON:
       "movimento": "IN ENGLISH: the real physical action with the product in this scene, from start to end"
     }}
   ],
-  "legenda_post": "texto para a descrição do post, sem inventar nada",
-  "hashtags": ["#tiktokshop", "..."]
+  "legenda_post": "descrição do post: 1 a 3 frases curtas (o que é, um detalhe que se vê, uma chamada leve), sem preço, números, promessas ou carrinho/link",
+  "hashtags": ["3 a 6 hashtags específicas do produto e da categoria, minúsculas, sem espaço nem marca de outros"]
 }}
 "quadro": "produto" usa a foto do próprio produto como primeiro quadro (bom para mostrar detalhes);
 "cena" cria um primeiro quadro com o produto num ambiente (bom para uso real, mãos, pessoas)."""
@@ -2480,6 +2508,11 @@ async def _montar(v: dict) -> None:
             await ff("-i", "juntas.mp4", "-filter_complex", f"[0:v]{filtro}[v];[0:a]alimiter=limit=0.95[a]",
                      "-map", "[v]", "-map", "[a]", *saida, cwd=work)
         info = await sonda(Path(work, "final.mp4"))
+        lims_final = limites(v)
+        problemas = problemas_do_final(info, lims_final[-1]["fim"] if lims_final else None)
+        if problemas:                                  # nunca marca como pronto um arquivo incompleto ou fora do padrão
+            log.error("criador: montagem final recusada (%s): %s", v.get("id"), "; ".join(problemas))
+            raise ProviderError("A montagem final saiu com defeito e foi descartada. Tente montar de novo.", 500)
         url = library.save_file(Path(work, "final.mp4").read_bytes(), "video/mp4", "mp4")
         await ff("-ss", "0.8", "-i", "final.mp4", "-frames:v", "1", "-vf", "scale=360:-2", "capa.jpg", cwd=work)
         capa = library.save_file(Path(work, "capa.jpg").read_bytes(), "image/jpeg", "jpg")

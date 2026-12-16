@@ -22,7 +22,8 @@ export interface Draft {
   idioma: VideoLanguage;
   /** Moda: variação de apresentação, texto na tela opcional e foto opcional de uma pessoa adulta com autorização */
   estilo_moda: FashionStyle;
-  pessoa_moda: FashionWearer;
+  /** quem veste (Moda): escolha explícita; "" = ainda não escolheu (não há padrão) */
+  pessoa_moda: FashionWearer | "";
   texto_tela: string;
   pessoa: string;
   autorizacao_pessoa: boolean;
@@ -43,7 +44,7 @@ export const EMPTY_DRAFT: Draft = {
   estilo_legenda: "padrao",
   idioma: "pt-BR",
   estilo_moda: "espelho",
-  pessoa_moda: "mulher",
+  pessoa_moda: "",
   texto_tela: "",
   pessoa: "",
   autorizacao_pessoa: false,
@@ -70,6 +71,7 @@ export function asDraft(raw: unknown): Draft {
   for (const k of Object.keys(EMPTY_DRAFT) as (keyof Draft)[]) {
     if (k in r && typeof r[k] === typeof EMPTY_DRAFT[k]) out[k] = r[k];
   }
+  if (out.pessoa_moda !== "mulher" && out.pessoa_moda !== "homem") out.pessoa_moda = "";
   return out as unknown as Draft;
 }
 
@@ -144,7 +146,7 @@ export function fromDuplicate(r: DuplicateDraft): Draft {
     estilo_legenda: r.estilo_legenda,
     idioma: r.idioma,
     estilo_moda: r.estilo_moda && (FASHION_STYLES as readonly string[]).includes(r.estilo_moda) ? r.estilo_moda : "espelho",
-    pessoa_moda: r.pessoa_moda === "homem" ? "homem" : "mulher",
+    pessoa_moda: r.pessoa_moda === "homem" || r.pessoa_moda === "mulher" ? r.pessoa_moda : "",
     texto_tela: r.texto_tela ?? "",
   };
 }
@@ -152,7 +154,8 @@ export function fromDuplicate(r: DuplicateDraft): Draft {
 export const isFashion = (m: Draft["mode"]) => m === "moda";
 
 /** Moda sem voz: o vídeo é mudo e a única legenda é o texto na tela, se houver. */
-export const fashionReady = (d: Draft) => !d.pessoa || d.autorizacao_pessoa;
+/** Moda pronta para seguir: quem veste foi escolhido (pessoa fictícia) ou a foto da pessoa tem a autorização. */
+export const fashionReady = (d: Draft) => (d.pessoa ? d.autorizacao_pessoa : !!d.pessoa_moda);
 
 export const usesPackaging = (m: Draft["mode"]) => m === "pov_unboxing" || m === "auto";
 
@@ -172,7 +175,7 @@ export function toRequest(d: Draft & { mode: ModeKey }): CreateOptions {
     if (d.pessoa) {
       r.pessoa = d.pessoa;
       r.autorizacao_pessoa = d.autorizacao_pessoa;
-    } else r.pessoa_moda = d.pessoa_moda;
+    } else if (d.pessoa_moda) r.pessoa_moda = d.pessoa_moda;
     if (texto) r.texto_tela = texto;
     if (d.referencia) r.referencia = d.referencia;
     if (d.nome.trim()) r.nome = d.nome.trim();

@@ -71,13 +71,31 @@ class Vozes(unittest.TestCase):
         self.assertEqual(len(lista), 21)                              # as de desenvolvimento ficam de fora
         self.assertEqual(len(vozes.para_cliente(desenvolvimento_autorizado=True)), 23)     # 21 + 2 de desenvolvimento
         for v in lista:
-            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "categorias", "previa", "previa_teste", "idiomas"})
-            texto = str(v).lower()
+            self.assertEqual(set(v), {"id", "nome", "descricao", "genero", "estilo", "categorias", "previa", "previa_teste", "idiomas",
+                                          "destaque"})
+            texto = str({k: x for k, x in v.items() if not isinstance(x, bool)}).lower()     # "False" contém "fal"
             for proibido in ("eleven", "fal", "gemini", "modelo", "usd", "custo", "provedor"):
                 self.assertNotIn(proibido, texto, v)
             tecnico = vozes.VOZES[v["id"]]["voz"]                   # o nome da voz no provedor (quando é outro)
             if tecnico.lower() != v["nome"].lower():
                 self.assertIsNone(re.search(rf"\b{tecnico}\b", str(v), re.I), v)
+
+    def test_principais_sao_as_dez_curadas_cinco_de_cada_genero(self):
+        for vid in vozes.VOZES:
+            vozes.guardar_previa(vid, b"RIFF....WAVE", "wav", "teste")
+            vozes.definir(vid, visivel=True)
+        lista = vozes.para_cliente()
+        principais = [v for v in lista if v["destaque"]]
+        self.assertEqual({v["id"] for v in principais}, set(vozes.PRINCIPAIS))
+        self.assertEqual(sorted(v["genero"] for v in principais), ["feminina"] * 5 + ["masculina"] * 5)
+        # a voz no provedor é a mesma que o catálogo já usava (nada de ID inventado)
+        self.assertEqual({vozes.VOZES[v]["voz"] for v in vozes.PRINCIPAIS},
+                         {"Jessica", "Sarah", "Laura", "Aria", "Rachel", "Will", "Brian", "Roger", "Liam", "Daniel"})
+        self.assertEqual(len(lista) - len(principais), 11)          # o resto fica em "Todas as vozes"
+
+    def test_notas_seguem_a_rubrica_e_ignoram_o_resto(self):
+        vozes.definir("julia", notas={"pronuncia": 4, "persuasao": 9, "cabe_em_10s": "-2", "qualquer": 5, "emocao": "x"})
+        self.assertEqual(vozes.item("julia")["notas"], {"pronuncia": 4, "persuasao": 5, "cabe_em_10s": 0})
 
     def test_previa_fica_guardada_com_assinatura_da_frase_e_da_voz(self):
         meta = vozes.guardar_previa("sara", b"RIFF....WAVE", "wav", "teste")

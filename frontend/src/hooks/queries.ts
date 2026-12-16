@@ -10,6 +10,7 @@ export const keys = {
   tiktok: ["tiktok"] as const,
   publications: ["publicacoes"] as const,
   adPublications: (id: string) => ["publicacoes", id] as const,
+  draftUploads: (id: string) => ["rascunho-tiktok", id] as const,
   creator: (id: string) => ["criador", id] as const,
   preferences: ["preferencias"] as const,
   products: ["produtos"] as const,
@@ -81,6 +82,15 @@ export function useAdPublications(id: string, enabled = true) {
     enabled,
     refetchInterval: (q) =>
       q.state.data?.publicacoes.some((p) => ["enviando", "processando", "agendada"].includes(p.estado)) ? 4000 : false,
+  });
+}
+
+export function useDraftUploads(id: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.draftUploads(id),
+    queryFn: () => api.draftUploads(id),
+    enabled,
+    refetchInterval: (q) => (q.state.data?.envios.some((e) => ["preparado", "upload_iniciado", "enviado"].includes(e.estado)) ? 3000 : false),
   });
 }
 

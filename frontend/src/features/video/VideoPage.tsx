@@ -10,6 +10,7 @@ import { PhoneFrame } from "@/components/media/Phone";
 import { AdMenu } from "@/components/media/AdMenu";
 import { StatusBadge } from "@/components/media/Thumb";
 import { VideoPlayer } from "@/components/media/VideoPlayer";
+import { SharePanel } from "@/components/publishing/SharePanel";
 import { PublishPanel } from "@/components/publishing/PublishPanel";
 import { Button } from "@/components/ui/button";
 import {
@@ -119,6 +120,11 @@ function PostEditor({ ad }: { ad: Ad }) {
     mutationFn: () => api.editAd(ad.id, { legenda, hashtags: tags.split(/[\s,]+/).filter(Boolean) }),
     onSuccess: (a) => qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a })),
   });
+  // volta à sugestão guardada no servidor: sem IA, sem custo, sem franquia
+  const restore = useMutation({
+    mutationFn: () => api.editAd(ad.id, { restaurar_texto: true }),
+    onSuccess: (a) => qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a })),
+  });
   return (
     <section className="space-y-3 card p-5">
       <div className="space-y-1.5">
@@ -144,9 +150,26 @@ function PostEditor({ ad }: { ad: Ad }) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="tags">{t("video.hashtags")}</Label>
-        <Input id="tags" value={tags} placeholder={t("video.hashtagsPh")} onChange={(e) => setTags(e.target.value)} />
+        <Input id="tags" value={tags} placeholder={t("video.hashtagsPh")} onChange={(e) => setTags(e.target.value)} aria-describedby="tags-hint" />
+        <p id="tags-hint" className="text-2xs text-subtle-foreground">
+          {t("video.hashtagsHint")}
+        </p>
       </div>
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {ad.texto_editado && !dirty && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mr-auto"
+            onClick={() => restore.mutate()}
+            disabled={restore.isPending}
+            title={t("video.restoreTextHint")}
+            data-testid="post-restore"
+          >
+            <RotateCw aria-hidden /> {t("video.restoreText")}
+          </Button>
+        )}
+        {restore.isError && <span className="text-xs text-danger">{errorMessage(restore.error, t)}</span>}
         {save.isError && <span className="text-xs text-danger">{errorMessage(save.error, t)}</span>}
         {save.isSuccess && !dirty && <span className="text-xs text-success">{t("common.saved")}</span>}
         <Button size="sm" variant="outline" disabled={!dirty || save.isPending} onClick={() => save.mutate()} data-testid="post-save">
@@ -422,7 +445,8 @@ export default function VideoPage() {
             <>
               <PostEditor ad={ad} />
               <CaptionStylePicker ad={ad} />
-              <div id="publicar" className="scroll-mt-8">
+              <div id="publicar" className="scroll-mt-8 space-y-5">
+                <SharePanel ad={ad} src={src} />
                 <PublishPanel ad={ad} />
               </div>
               <RatingForm ad={ad} problems={account.data?.problemas ?? {}} />
