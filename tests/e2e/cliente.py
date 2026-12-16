@@ -259,6 +259,8 @@ def passos(pagina) -> None:
         assert pagina.locator("[role=radiogroup][aria-label='Estilo das legendas']").count() == 0
         tid("toggle-captions").click()
         estilos = pagina.locator("[role=radiogroup][aria-label='Estilo das legendas'] [role=radio]")
+        assert estilos.count() == 6                                          # Missão 9: compacta, 6 + "Ver todos"
+        pagina.get_by_role("button", name="Ver todos os estilos (15)").click()
         assert estilos.count() == 15
         pagina.get_by_role("radio", name="Dinâmico").click()
         sem_vazamento("Personalização")

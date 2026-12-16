@@ -7,9 +7,11 @@ variável de ambiente com KEY, TOKEN, SECRET, SENHA ou PASSWORD no nome, e os fo
 Cópia de segurança (SQLite online backup: consistente mesmo com o app aberto, sem parar nada):
 
     python operacao.py backup [pasta]        # padrão: data/backups/AAAAMMDD-HHMMSS
+    python operacao.py midia [pasta]         # espelho incremental da mídia (padrão: data/backups/midia)
     python operacao.py conferir <pasta>      # integridade de cada banco e o sha256 do manifesto
 
-Os arquivos de mídia (data/files) não entram: são grandes e se recriam; o que não se recria (razão financeiro,
+O "backup" leva só os bancos; a mídia (data/files: fotos enviadas e vídeos prontos) tem o "midia", incremental, que
+nunca apaga nada do espelho. O que não se recria de jeito nenhum (razão financeiro,
 clientes, rascunhos, publicações) está nos bancos. Restaurar = parar o app, copiar os .db da cópia para a pasta de
 dados e abrir de novo (docs/OPERACAO.md)."""
 from __future__ import annotations
@@ -19,6 +21,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import time
@@ -95,6 +98,54 @@ def backup(destino: Optional[Path] = None, dados: Optional[Path] = None) -> Path
     return destino
 
 
+def backup_midia(destino: Optional[Path] = None, dados: Optional[Path] = None) -> dict:
+    """Espelho INCREMENTAL da mídia (data/files: fotos enviadas, quadros e vídeos prontos). Copia só o que é novo ou
+    mudou (tamanho/data), NUNCA apaga nada do espelho (apagar no app não apaga a cópia) e grava o sha256 de cada
+    arquivo em midia.json. Leitura apenas da origem: o app pode estar aberto."""
+    dados = Path(dados or _pasta_dados())
+    origem = dados / "files"
+    destino = Path(destino or dados / "backups" / "midia")
+    destino.mkdir(parents=True, exist_ok=True)
+    manifesto_path = destino / "midia.json"
+    manifesto = json.loads(manifesto_path.read_text(encoding="utf-8")) if manifesto_path.is_file() else {"arquivos": {}}
+    copiados = iguais = 0
+    for arq in sorted(origem.rglob("*")) if origem.is_dir() else []:
+        if not arq.is_file() or arq.name.endswith(".part"):
+            continue
+        rel = arq.relative_to(origem).as_posix()
+        alvo = destino / "files" / rel
+        st = arq.stat()
+        if alvo.is_file() and alvo.stat().st_size == st.st_size and int(alvo.stat().st_mtime) == int(st.st_mtime) \
+                and rel in manifesto["arquivos"]:
+            iguais += 1
+            continue
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        temp = alvo.with_name(alvo.name + ".part")
+        shutil.copy2(arq, temp)                  # copia para .part e troca: cópia interrompida nunca vira "ok"
+        os.replace(temp, alvo)
+        manifesto["arquivos"][rel] = {"sha256": hashlib.sha256(alvo.read_bytes()).hexdigest(), "bytes": st.st_size}
+        copiados += 1
+    manifesto["atualizado"] = int(time.time())
+    manifesto_path.write_text(json.dumps(manifesto, indent=1), encoding="utf-8")
+    return {"destino": str(destino), "copiados": copiados, "iguais": iguais, "total": len(manifesto["arquivos"])}
+
+
+def conferir_midia(destino: Path) -> dict:
+    """{"ok": n, "problemas": {arquivo: motivo}} contra o midia.json do espelho."""
+    destino = Path(destino)
+    manifesto = json.loads((destino / "midia.json").read_text(encoding="utf-8"))
+    problemas, ok = {}, 0
+    for rel, info in manifesto["arquivos"].items():
+        arq = destino / "files" / rel
+        if not arq.is_file():
+            problemas[rel] = "faltando"
+        elif hashlib.sha256(arq.read_bytes()).hexdigest() != info["sha256"]:
+            problemas[rel] = "sha256 diferente do manifesto"
+        else:
+            ok += 1
+    return {"ok": ok, "problemas": problemas}
+
+
 def conferir(pasta: Path) -> dict:
     """{banco: "ok" | motivo}: integridade do SQLite e o sha256 contra o manifesto."""
     pasta = Path(pasta)
@@ -124,6 +175,12 @@ if __name__ == "__main__":
         print(f"Cópia criada em {pasta}")
         for nome, estado in conferir(pasta).items():
             print(f"  {nome}: {estado}")
+    elif comando == "midia":
+        r = backup_midia(Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+        print(f"Mídia em {r['destino']}: {r['copiados']} copiados, {r['iguais']} já iguais, {r['total']} no espelho")
+        c = conferir_midia(Path(r["destino"]))
+        print(f"  conferidos: {c['ok']}; problemas: {len(c['problemas'])}")
+        sys.exit(0 if not c["problemas"] else 1)
     elif comando == "conferir" and len(sys.argv) > 2:
         resultado = conferir(Path(sys.argv[2]))
         for nome, estado in resultado.items():

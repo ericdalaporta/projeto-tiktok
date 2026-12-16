@@ -72,5 +72,26 @@ class CopiaDeSeguranca(unittest.TestCase):
             self.assertEqual(operacao.conferir(pasta)["financeiro.db"], "sha256 diferente do manifesto")
 
 
+    def test_midia_incremental_nunca_apaga_e_detecta_adulteracao(self):
+        with tempfile.TemporaryDirectory() as d:
+            dados, espelho = Path(d) / "dados", Path(d) / "espelho"
+            (dados / "files" / "sub").mkdir(parents=True)
+            (dados / "files" / "video.mp4").write_bytes(b"v" * 500)
+            (dados / "files" / "sub" / "foto.png").write_bytes(b"p" * 40)
+            (dados / "files" / "pela-metade.mp4.part").write_bytes(b"?")            # envio em andamento: fica fora
+            r = operacao.backup_midia(espelho, dados=dados)
+            self.assertEqual((r["copiados"], r["iguais"], r["total"]), (2, 0, 2))
+            self.assertFalse((espelho / "files" / "pela-metade.mp4.part").exists())
+            self.assertEqual(operacao.backup_midia(espelho, dados=dados)["copiados"], 0)    # nada novo: nada copiado
+            (dados / "files" / "video.mp4").unlink()                                 # apagado no app...
+            (dados / "files" / "novo.mp4").write_bytes(b"n" * 10)
+            r = operacao.backup_midia(espelho, dados=dados)
+            self.assertEqual((r["copiados"], r["total"]), (1, 3))
+            self.assertTrue((espelho / "files" / "video.mp4").is_file())             # ...continua no espelho
+            self.assertEqual(operacao.conferir_midia(espelho), {"ok": 3, "problemas": {}})
+            (espelho / "files" / "sub" / "foto.png").write_bytes(b"adulterado")
+            self.assertEqual(operacao.conferir_midia(espelho)["problemas"], {"sub/foto.png": "sha256 diferente do manifesto"})
+
+
 if __name__ == "__main__":
     unittest.main()

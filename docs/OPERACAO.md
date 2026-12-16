@@ -62,8 +62,14 @@ python operacao.py conferir <pasta>    # integridade do SQLite + sha256 do manif
 ```
 
 - **O que entra:** todos os `.db` da pasta de dados: razão financeiro, clientes, pedidos, rascunhos, biblioteca e publicações.
-- **O que não entra:** a mídia (`data/files`). Ela é grande, e cada vídeo pode ser montado de novo.
-  - Para guardar mídia também, copie a pasta `files` à parte.
+- **O que não entra no `backup`:** a mídia (`data/files`), que é grande. Ela tem comando próprio:
+  ```
+  python operacao.py midia [pasta]       # padrão: data/backups/midia
+  ```
+  - O espelho é **incremental**: copia só o que é novo ou mudou e **nunca apaga** (apagar no app não apaga a cópia).
+  - Grava o sha256 de cada arquivo em `midia.json` e confere na hora.
+  - Leva as fotos enviadas, os quadros e os vídeos prontos. Arquivos `.part` (envio em andamento) ficam fora.
+  - Guarde o espelho fora do servidor (disco externo ou outra máquina).
 - **Frequência sugerida:** diária, mantendo 14 cópias, guardadas **fora** do servidor.
 - **Restaurar:** `iniciar.ps1 -Parar`, depois `operacao.py conferir <cópia>`, copiar os `.db` da cópia para a pasta de dados e `iniciar.ps1`.
   - Antes de copiar, mova os `.db` atuais para uma pasta à parte; nunca apague.

@@ -20,6 +20,7 @@ telas: separadas por vírgula (ex.: 1440x900,390x844); temas: light,dark.
 from __future__ import annotations
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -243,6 +244,12 @@ def main() -> int:
                     pg.wait_for_selector("[data-testid=voice-library]")
                     pg.get_by_role("radio", name="Escolher Júlia").first.click()
                     foto_de(pg, "criar-2-personalizacao")
+                    # Missão 9: todas as vozes e todos os estilos de legenda abertos (transbordo dentro do contêiner)
+                    todas = pg.get_by_role("button", name=re.compile(r"^Todas as vozes"))
+                    if todas.count():
+                        todas.first.click()
+                    pg.get_by_role("button", name=re.compile(r"^Ver todos os estilos")).first.click()
+                    foto_de(pg, "criar-2-tudo-aberto")
                     pg.get_by_test_id("next").click()
                     pg.wait_for_selector("[data-testid=summary]")
                     pg.wait_for_timeout(800)
@@ -256,6 +263,7 @@ def main() -> int:
                     pg.get_by_test_id("next").click()
                     pg.wait_for_selector("[data-testid=fashion-options]")
                     pg.locator("[data-style=lookbook]").first.click()
+                    pg.get_by_test_id("fashion-wearer").get_by_role("radio", name="Mulher").click()   # Missão 9: obrigatório
                     pg.get_by_test_id("fashion-text").fill("Vestido midi · tecido leve")
                     foto_de(pg, "criar-2-moda")
                     pg.get_by_test_id("next").click()

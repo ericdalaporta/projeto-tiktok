@@ -112,8 +112,12 @@ Dois pilotos não rodam ao mesmo tempo. Se a preparação comum falhar, os outro
 3. Opcional: `MAX_CENAS_SIMULTANEAS=2` no `.env`, para respeitar o limite de 2 pedidos simultâneos de contas novas.
 4. No laboratório: ler o saldo e rodar `docs/pesquisa/precos_fal.py` de novo.
 5. Escolher uma foto real e comercialmente utilizável, **com foto da embalagem** (para o POV Unboxing).
-6. Teto mensal = US$ 2,80 (o teto do piloto) e `PILOTO_AUTORIZADO=1`.
-7. Gerar as 8 prévias de voz, ouvir e aprovar as que soarem naturais. A voz do anúncio precisa estar aprovada e visível.
+6. Teto mensal = US$ 2,80 (o teto do piloto) e `PILOTO_AUTORIZADO=1`. Ele cobre o **esperado** do Equilibrado (US$ 1,93), não o
+   pior caso (US$ 4,11): se o pior caso acontecer, o teto para o piloto antes do fim (proteção). Conciliação completa em
+   `docs/MISSAO_9.md` §8.
+7. Gerar as 8 prévias de voz, ouvir e aprovar as que soarem naturais, com as notas da rubrica (`vozes.RUBRICA`, ver
+   `docs/MISSAO_9.md` §3). A voz do anúncio precisa estar aprovada e visível. As 10 vozes principais incluem Lara e Léo,
+   que o piloto não ouve (+≈ US$ 0,006 se o fundador quiser incluí-las).
 8. Executar o piloto modo a modo (o seletor de modo fica ao lado do botão; a confirmação pede o valor exato em reais).
 9. Avaliar lado a lado (seção de anúncios) e registrar as notas.
 10. Opcional: segunda rodada com outro produto.
@@ -161,7 +165,8 @@ Assista a cada anúncio **no celular, em tela cheia, com som**, duas vezes. Dê 
   - Cada pedido reserva o pior caso das cenas e da voz **mais uma cena refeita**, até o teto do plano de teste (US$ 0,40).
   - Uma cena preta, parada, sem imagem, incompleta ou ilegível é refeita uma vez. Se continuar, o pedido falha sem entregar.
   - A estimativa acima já contava uma cena refeita por anúncio.
-  - Os três pedidos reservados somam ≈US$ 0,47, abaixo do teto mensal sugerido de US$ 1,20.
+  - Os três pedidos reservados somam ≈US$ 0,47, abaixo do teto mensal sugerido na época (US$ 1,20; **superado** pelo
+    passo 6 acima, US$ 2,80).
 - O LongCat agora pede a duração exata da cena em quadros (antes, até 0,25 s a menos).
 - O pedido aos modelos vai todo em inglês quando a análise traz a descrição em inglês. Nenhum modelo reescreve o pedido.
 - Detalhes em `docs/AUDITORIA_PRE_PILOTO.md`.

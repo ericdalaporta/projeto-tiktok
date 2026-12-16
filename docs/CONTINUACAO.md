@@ -1,23 +1,53 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** Missão 8 — refinamento premium, criação simplificada e prontidão comercial.
-- Branch `app-simples`. Ponto de recuperação antes dela: `8a74e99`.
-- **Operação** (abrir, limites, registros, cópia de segurança, deploy, Asaas sandbox): `docs/OPERACAO.md`.
+**Missão atual:** Missão 9 — refinamento final, auditoria do pipeline de IA e prontidão de integração.
+- Branch `app-simples`. Ponto de recuperação antes dela: `f0c468e`.
+- **Relatório técnico completo** (auditoria, TikTok, CPF, política de IA, terceiros, Display API, dependências,
+  OAuth, custos do piloto, recomendação): `docs/MISSAO_9.md`.
+- **Operação:** `docs/OPERACAO.md` (agora com `operacao.py midia`, o espelho incremental da mídia).
 
 **Abrir o app:** `powershell -ExecutionPolicy Bypass -File .\iniciar.ps1` (`-Reiniciar` depois de atualizar o código).
 
-**Orçamento:** R$ 0 autorizado e R$ 0 gasto. Nenhuma inferência paga, cobrança real ou publicação real.
+**Orçamento:** R$ 0 autorizado e R$ 0 gasto. Nenhuma inferência paga, nenhuma prévia de voz paga, nenhuma cobrança
+real, nenhuma conta real conectada, nada publicado.
 - Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
+- A chave do fal exposta antes **ainda precisa ser revogada** antes de qualquer uso real.
 
-**Commits da Missão 8:** `3742c17` (B–E, G; CI Windows ✅ e Docker ✅) e o commit seguinte (inicialização, limites, operação).
-
-**Testes locais:**
-- backend 473/473; frontend 51/51;
+**Testes locais (Missão 9):**
+- backend 488/488 (com ffmpeg no PATH); frontend 64/64; `tsc` e build limpos;
 - ponta a ponta da área do cliente 17/17; prévia 12/12;
-- capturas em 1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro: sem rolagem lateral e sem erro de JavaScript.
-  - Seleção em `docs/ui/capturas/missao8/`.
+- capturas em 1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro: sem rolagem lateral em nenhuma tela e sem
+  erro de JavaScript. Seleção em `docs/ui/capturas/missao9/`.
 
-## Checklist da Missão 8
+## Checklist da Missão 9
+
+- [x] **P0:**
+  - Moda exige "quem veste", na tela e na API; a API direta sem escolha é recusada antes de reservar;
+  - o MP4 final é conferido antes de ficar "pronto".
+- [x] **P1:**
+  - "O que criar agora" só com produtos;
+  - vozes pelo contêiner, sem rolagem lateral, com 10 principais e "Todas as vozes";
+  - legendas compactas (6 + "Ver todos"); fotos adicionais com largura certa;
+  - área de toque das chaves maior no celular.
+- [x] **P2:**
+  - descrição sem promessa de carrinho, 3 a 6 hashtags e "Restaurar texto sugerido";
+  - painel "Levar para o TikTok" (compartilhar, baixar, copiar, passo a passo);
+  - `envio_tiktok.py` (rascunho, capacidades, estados; real desligado);
+  - pessoa real bloqueada na publicação pela Cenara.
+- [x] **P3:** pesquisa e documentação em `docs/MISSAO_9.md`, mais a cópia da mídia.
+- [x] **P4:** testes, capturas, documentação, commits, push e CI.
+
+## Próximos passos (decisões do fundador)
+
+1. Revogar a chave exposta do fal e decidir o piloto: recomendado o orçamento Equilibrado, etapa por etapa
+   (`docs/MISSAO_9.md` §9).
+2. Decidir se a narração continua chamando para o carrinho; a descrição do post já não promete.
+3. Confirmar no app do TikTok os requisitos de afiliado com CPF (fontes só de terceiros).
+4. Criar o app no TikTok for Developers (empresa real, domínio, Login Kit, `video.upload`) e passar na revisão.
+5. Partner Center: confirmar a Affiliate Creator API no Brasil e a regra de duração de vídeo com produto.
+
+## Histórico: Missão 8
+
 
 - [x] **Visual:** camadas de superfície, sombras, hierarquia de botões, modais elevados com fundo desfocado. Barra lateral intacta.
 - [x] **Criação:**

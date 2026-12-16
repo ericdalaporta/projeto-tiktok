@@ -82,6 +82,23 @@
 
 Até lá, `publicacao.REAL = False`. Uma publicação "Publicada (simulação)" **nunca** é apresentada como post real.
 
+## Missão 9: rascunho, compartilhar e o que cada provedor sabe fazer
+
+- **Caminho que funciona hoje (sem aprovação externa):** o painel "Levar para o TikTok" do vídeo pronto:
+  - "Compartilhar vídeo" (Web Share com o arquivo; sem suporte, explica e oferece baixar);
+  - "Baixar vídeo" e "Copiar descrição e hashtags";
+  - o passo a passo no app (adicionar o produto e ativar o rótulo de IA);
+  - um aviso quando o vídeo chama para o carrinho.
+- **Envio como rascunho:** `envio_tiktok.py`.
+  - Usa o modo upload, escopo `video.upload`. A descrição **não** vai junto, e o cliente finaliza no app.
+  - Cada provedor declara capacidades (rascunho, post direto, legenda, âncora, verificação, rede).
+  - Os estados nunca chamam rascunho de "publicado".
+  - O provedor real recusa tudo (`envio_tiktok.REAL = False`).
+- **Pessoa real:** vídeo com foto de pessoa real (Moda com referência autorizada) não sai pela Cenara, nem como
+  rascunho nem pela publicação simulada.
+- **Pesquisa completa:** checklist do app, Affiliate Creator API (`creator.video.write`), CPF, política de IA,
+  Upload-Post/Ayrshare/Postiz e Display API em `docs/MISSAO_9.md` §4.
+
 ## Atualização de 2026-12-15: Brasil, calendário e importação por link
 
 ### Elegibilidade no Brasil (pesquisa pública, não é parecer)

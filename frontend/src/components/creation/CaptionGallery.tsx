@@ -102,7 +102,7 @@ export function CaptionGallery({
                   </span>
                 )}
               </span>
-              <span className="block truncate px-2 py-1 text-[11.5px] font-medium">
+              <span className="line-clamp-2 px-2 py-1 text-[11.5px] leading-tight font-medium break-words">
                 {t(`create.captionStyles.${s}`)}
               </span>
             </button>
