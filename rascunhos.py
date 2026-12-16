@@ -18,6 +18,7 @@ import criador
 import direcao
 import financeiro
 import library
+import limites
 import moda
 from common import json_body
 
@@ -123,6 +124,7 @@ async def abrir(request: Request, rid: str):
 @router.post(API)
 async def criar(request: Request):
     cid = _cid(request)
+    limites.conferir("rascunho", request, cid)
     body = await json_body(request)
     dados = limpar(cid, body.get("dados"))
     agora = int(time.time())
@@ -139,6 +141,7 @@ async def criar(request: Request):
 @router.put(API + "/{rid}")
 async def atualizar(request: Request, rid: str):
     cid = _cid(request)
+    limites.conferir("rascunho", request, cid)
     _meu(cid, rid)
     body = await json_body(request)
     dados = limpar(cid, body.get("dados"))

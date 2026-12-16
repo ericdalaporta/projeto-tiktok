@@ -27,6 +27,8 @@ import hospedagem
 import hub_routes
 import laboratorio
 import library
+import limites
+import operacao
 import pagamentos
 import planos
 import perfil
@@ -41,6 +43,7 @@ PORT = int(os.environ.get("PORT", "8787"))
 LOOPBACK = HOST in ("127.0.0.1", "localhost", "::1")
 WEB = Path(__file__).parent / "web"
 log = logging.getLogger("tiktok-shop-studio")
+operacao.instalar_filtro_de_segredos()           # nenhum registro sai com chave, token ou senha
 
 # laboratório, estúdio técnico e as APIs deles: só no computador do dono
 AREA_DO_DONO = re.compile(r"^/(laboratorio(/|$)|api/lab/|api/v/)")
@@ -146,6 +149,13 @@ async def provider_error(request: Request, exc: ProviderError):
     return error(exc.status if 400 <= exc.status < 600 else 502, msg)
 
 
+@app.exception_handler(limites.Excedido)
+async def limite_excedido(_: Request, exc: limites.Excedido):
+    resposta = error(429, exc.mensagem)
+    resposta.headers["Retry-After"] = str(exc.espera)
+    return resposta
+
+
 @app.exception_handler(financeiro.Recusa)
 async def recusa(_: Request, exc: financeiro.Recusa):
     return error(exc.status, exc.mensagem)            # só a frase simples; o motivo interno fica no laboratório
@@ -159,7 +169,8 @@ async def recusado(_: Request, exc: hospedagem.Recusado):
 @app.get("/saude")
 async def saude():
     ffmpeg, ffprobe = criador.ffmpeg_ok(), criador.ffprobe_ok()
-    return {"ok": ffmpeg and ffprobe, "ffmpeg": ffmpeg, "ffprobe": ffprobe}
+    # "app" deixa o iniciar.ps1 reconhecer uma instância já aberta (e não abrir outra nem parar outro programa)
+    return {"ok": ffmpeg and ffprobe, "app": "cenara", "ffmpeg": ffmpeg, "ffprobe": ffprobe}
 
 
 @app.exception_handler(library.LibraryError)

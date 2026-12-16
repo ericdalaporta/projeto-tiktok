@@ -1,17 +1,81 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** Missão 7 — confiabilidade, modo Moda, economia, descoberta, pagamentos e preparação comercial.
-Branch `app-simples`. Ponto de recuperação antes dela: `e40228d`. **Relatório: `docs/MISSAO_7_RELATORIO.md` (e `.pdf`).**
-- **Moda:** `docs/MODA.md`. **Piloto em etapas A–E e três orçamentos:** `docs/PILOTO.md` (topo).
-- **Fontes da pesquisa (datadas):** `docs/pesquisa/MISSAO_7_FONTES.md`. **Marketing:** `marketing/README.md`.
-- **Tabelas financeiras:** `python docs/relatorio/tabelas_missao7.py` (saem de `economia.py` e `piloto.py`).
+**Missão atual:** Missão 8 — refinamento premium, criação simplificada e prontidão comercial.
+- Branch `app-simples`. Ponto de recuperação antes dela: `8a74e99`.
+- **Operação** (abrir, limites, registros, cópia de segurança, deploy, Asaas sandbox): `docs/OPERACAO.md`.
 
-**Orçamento:** R$ 0 autorizado e R$ 0 gasto. Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
+**Abrir o app:** `powershell -ExecutionPolicy Bypass -File .\iniciar.ps1` (`-Reiniciar` depois de atualizar o código).
 
-**Commits da Missão 7:** `6bc584c` (P0/P1) e `f1eb77f` (P1–P4). **CI de `f1eb77f`: Windows ✅ e Docker ✅.**
-Testes locais: backend 451/451, frontend 44/44, ponta a ponta 16/16.
+**Orçamento:** R$ 0 autorizado e R$ 0 gasto. Nenhuma inferência paga, cobrança real ou publicação real.
+- Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
 
-## Checklist da Missão 7
+**Commits da Missão 8:** `3742c17` (B–E, G; CI Windows ✅ e Docker ✅) e o commit seguinte (inicialização, limites, operação).
+
+**Testes locais:**
+- backend 473/473; frontend 51/51;
+- ponta a ponta da área do cliente 17/17; prévia 12/12;
+- capturas em 1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro: sem rolagem lateral e sem erro de JavaScript.
+  - Seleção em `docs/ui/capturas/missao8/`.
+
+## Checklist da Missão 8
+
+- [x] **Visual:** camadas de superfície, sombras, hierarquia de botões, modais elevados com fundo desfocado. Barra lateral intacta.
+- [x] **Criação:**
+  - sem linha do tempo, só o título da etapa;
+  - sem seletor de produto antigo e sem colar imagem;
+  - "Exemplo" no lugar do parágrafo de clipes ilustrativos.
+- [x] **Prévia do celular:** toca de verdade.
+  - Causa: a prévia estava na fila "uma mídia por vez", e passar o mouse num cartão a congelava.
+  - Agora também aparece no celular.
+  - Playwright `tests/e2e/previa.py`: 12/12.
+- [x] **Rascunhos:**
+  - sair pergunta "Salvar sua criação?";
+  - rascunhos ficam no servidor, por cliente, e aparecem em Meus vídeos;
+  - não usam a franquia;
+  - cópia local separada por conta;
+  - aviso nativo ao fechar a aba.
+- [x] **Visão geral:**
+  - números do mês rotulados como demonstração;
+  - "O que criar agora", com produtos do radar e modos ainda não usados;
+  - sem "Projetos recentes", sem duração recomendada e sem rótulo de confiança.
+- [x] **Demonstração:**
+  - Essencial a R$ 79,99, com 30 vídeos de 10 s em 720p nativo (arquivo 1080×1920 ampliado);
+  - períodos simulados antigos de 60 alinhados na partida, sem apagar nada;
+  - Premium 1080p nativo continua indisponível.
+- [x] **Inicialização no Windows:** `iniciar.ps1`.
+- [x] **Limite de requisições:** `limites.py`, por cliente e por endereço, configurável; nunca lê `X-Forwarded-For`.
+- [x] **Operação:** registros sem segredos, cópia de segurança com conferência e checklist do sandbox Asaas (`docs/OPERACAO.md`).
+- [x] **Segurança:** `/api/c/conta` não expõe mais o id da sessão (o cookie httponly).
+- [ ] **Piloto Equilibrado:** preservado (15 anúncios, 4 Moda; R$ 10,79 esperado, teto R$ 22,99, depósito US$ 10). Não executado.
+
+### Configurações: proposta de categorias (não implementada)
+
+Hoje há cinco blocos: Plano, Preferências criativas, Aparência, Idioma e Conta. A proposta organiza em três grupos, com navegação lateral dentro da página no computador e lista no celular:
+
+| Grupo | Categorias | Hoje |
+|---|---|---|
+| Você | Conta (nome, e-mail) · Perfil (loja, nicho) · Segurança (senha, sessões abertas) | Conta (simulada); o resto depende do login real |
+| Assinatura | Assinatura (plano, renovação, cancelar) · Franquia de vídeos (uso, histórico) · Pagamentos (forma, faturas) | Plano; franquia na visão geral; pagamentos desligados |
+| App | Integração TikTok (contas, permissões) · Preferências criativas · Aparência · Idioma · Privacidade (dados, exclusão, autorizações de imagem) | Preferências, Aparência e Idioma prontos; TikTok em Publicações; Privacidade depende da revisão jurídica |
+
+Ordem sugerida, quando houver login real:
+1. Segurança e Privacidade (obrigatórias para vender).
+2. Pagamentos, junto com o Asaas.
+3. Perfil, que alimenta as sugestões da visão geral.
+
+## Próximos passos (decisões do dono)
+
+1. Revogar a chave do fal exposta e criar outra (só no `.env`).
+2. Autorizar (ou não) o piloto **Equilibrado**: consumo esperado R$ 10,79, teto R$ 22,99, depósito mínimo US$ 10.
+3. Confirmar a oferta Essencial R$ 79,99 / 30 vídeos / 10 s e decidir o Premium (A, B ou C do relatório da Missão 7).
+4. Conta sandbox no Asaas e o checklist de `docs/OPERACAO.md`; revisão jurídica (termos, privacidade, imagem).
+5. Registro do app no TikTok for Developers (dados reais da visão geral) e fonte licenciada para o radar.
+
+---
+
+## Histórico: Missão 7 (`6bc584c`, `f1eb77f`, `8a74e99`)
+
+Relatório: `docs/MISSAO_7_RELATORIO.md`. Moda: `docs/MODA.md`. Piloto: `docs/PILOTO.md`.
 
 - [x] **P0:** fila de produção (global e por cliente, posição visível); carga de 25 simultâneos sem falha; e2e lento corrigido.
 - [x] **Piloto:** 10 defeitos corrigidos; etapa B (Moda) com confirmação própria; três orçamentos com depósito separado do consumo.
@@ -21,16 +85,9 @@ Testes locais: backend 451/451, frontend 44/44, ponta a ponta 16/16.
 - [x] **Segurança:** SSRF no download de resultados (https, endereço público, redirecionamentos).
 - [x] **Asaas:** adaptador sandbox + webhook idempotente (duplicado/atrasado/inválido/fora de ordem); pagamento real desligado.
 - [x] **Marketing:** `marketing/promo.py` (telas reais + FFmpeg), roteiros, estratégia.
-- [ ] **Limite de taxa geral** (login/envio): pendente.
+- [x] **Limite de taxa geral:** feito na Missão 8.
 - [ ] **Afiliados:** só proposta (relatório, seção 19).
 - [ ] **Hospedagem:** só plano (relatório, seção 16); nada provisionado.
-
-## Próximos passos (decisões do dono)
-
-1. Revogar a chave do fal exposta e criar outra (só no `.env`).
-2. Autorizar (ou não) o piloto **Equilibrado**: consumo esperado R$ 10,79, teto R$ 22,99, depósito mínimo US$ 10.
-3. Decidir o Premium: A (1080p, 12 × 20 s), B (1080p, 20 × 15 s, Runware) ou C ("HD" 720p, 60 × 20 s).
-4. Conta sandbox no Asaas; revisão jurídica (termos, privacidade, autorização de imagem).
 
 ---
 
@@ -89,6 +146,8 @@ python -m unittest discover -s tests          # com o ffmpeg no PATH
 cd frontend && npm ci && npm test && npm run build
 <venv com playwright>/python tests/e2e/cliente.py <python do app> 8798   # área do cliente (React, provedores falsos)
 <venv com playwright>/python tests/e2e/fluxo.py <python do app> 8797     # estúdio técnico
+<venv com playwright>/python tests/e2e/previa.py <python do app> 8799    # prévia do celular toca (desktop e celular)
+python operacao.py backup                     # cópia de segurança dos bancos, conferida
 <venv com playwright>/python docs/ui/capturas.py <python do app> 8811 <pasta>   # 5 tamanhos × claro/escuro
 python docs/auditoria/verificar_controles.py
 python docs/pesquisa/precos_fal.py            # preços e licenças de novo (só leitura, sem chave)

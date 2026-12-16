@@ -33,6 +33,7 @@ import geradores  # noqa: E402
 import hospedagem  # noqa: E402
 import ias  # noqa: E402
 import library  # noqa: E402
+import limites  # noqa: E402
 import simulacao  # noqa: E402
 import vozes  # noqa: E402
 from providers import ProviderError  # noqa: E402
@@ -98,6 +99,7 @@ class Base(unittest.TestCase):
         ] + [patch.object(geradores, nome, _bloqueado) for nome in ("texto", "texto_gemini", "voz", "video", "quadro")]
         for p in self.patches:
             p.start()
+        limites.zerar()                         # cada teste começa sem contagem de limite de requisições
         self.c = TestClient(aplicativo.app, client=LOCAL, base_url="http://127.0.0.1")
         self.c.__enter__()
         self.respostas_do_cliente: list = []

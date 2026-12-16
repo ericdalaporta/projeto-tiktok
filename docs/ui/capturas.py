@@ -6,9 +6,9 @@ produção SIMULADA e marcada) com dados temporários. A foto do "produto" é um
 produção (o servidor falso segura o vídeo), uma conta de DEMONSTRAÇÃO do TikTok e uma publicação agendada (simulada).
 
 Fotografa: início vazio (sem plano) e com dados, biblioteca vazia e cheia, as três etapas da criação (produto e modo,
-erro de envio, personalização com vozes e legendas, revisão), vídeo em produção, vídeo pronto, publicações (com
-calendário), configurações, carregamento, erro (vídeo inexistente) e as abas do laboratório (só no computador, tema
-claro).
+erro de envio, personalização com vozes e legendas, revisão), a Moda, o aviso "Salvar sua criação?" ao sair, Meus
+vídeos com rascunhos, vídeo em produção, vídeo pronto, publicações (com calendário), radar, configurações,
+carregamento, erro (vídeo inexistente) e as abas do laboratório (só no computador, tema claro).
 
 Em cada página confere: rolagem horizontal, alvos de toque menores que 40 px no celular, botões/links sem nome
 acessível, imagens sem texto alternativo, campos sem rótulo e erros de JavaScript.
@@ -226,7 +226,7 @@ def main() -> int:
                     pg.unroute("**/api/c/anuncios*")
                     # criação, como uma pessoa: produto e modo → personalização → revisar e gerar
                     pg.goto(BASE + "/criar", wait_until="networkidle")
-                    pg.evaluate("localStorage.removeItem('cenara.rascunho'); localStorage.removeItem('cenara.rascunho.etapa')")
+                    pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao')).forEach(k => localStorage.removeItem(k))")
                     pg.reload(wait_until="networkidle")
                     foto_de(pg, "criar-1-inicio")
                     pg.locator("[data-testid=upload-photo] input[type=file]").set_input_files(str(DATA / "fixtures" / "nao_e_imagem.png"))
@@ -262,6 +262,16 @@ def main() -> int:
                     pg.wait_for_selector("[data-testid=summary]")
                     pg.wait_for_timeout(800)
                     foto_de(pg, "criar-3-moda")
+                    # Missão 8: sair no meio pergunta se quer salvar; o rascunho aparece em Meus vídeos
+                    menu = pg.locator("nav[aria-label='Navegação principal'] >> visible=true").first
+                    menu.get_by_role("link", name="Meus vídeos").click()
+                    pg.get_by_test_id("exit-dialog").wait_for()
+                    pg.wait_for_timeout(400)
+                    pg.screenshot(path=str(SAIDA / f"criar-sair-modal_{chave}.png"), full_page=False)
+                    pg.get_by_test_id("exit-save").click()
+                    pg.wait_for_url("**/meus-videos")
+                    pg.get_by_test_id("drafts").wait_for()
+                    foto_de(pg, "meus-videos-rascunhos")
                     rel["_erros_js"] = erros
                     if not movel and tema == "light" and tela in ("1440x900", "1920x1080"):
                         for aba in ABAS_LAB:

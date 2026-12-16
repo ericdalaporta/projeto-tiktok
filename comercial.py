@@ -39,6 +39,7 @@ import direcao
 import financeiro
 import ias
 import library
+import limites
 import moda
 import planos
 import rascunhos
@@ -686,6 +687,7 @@ async def conta(request: Request):
     c = _cliente(request)
     novo = not c
     if novo:
+        limites.conferir("conta", request)          # contas novas por endereço (robô trocando de cookie)
         c = financeiro.criar_cliente("Cliente de demonstração", simulado=True)
     dados = {"conta": _resumo(c), "planos": [planos.para_cliente(p) for p in planos.todos().values()],
              "demonstracao": simulado(), "estilos": {k: {"nome": n, "descricao": d} for k, (n, _, d) in ESTILOS.items()},
@@ -706,6 +708,7 @@ async def conta(request: Request):
 async def assinar(request: Request):
     """Pagamento SIMULADO de um plano: concede a franquia do período. Nenhuma cobrança real."""
     c = _exigir(request)
+    limites.conferir("assinatura", request, c["id"])
     body = await json_body(request)
     p = planos.plano(str(body.get("plano") or ""))
     if not p:
@@ -738,6 +741,7 @@ async def tocar_previa(vid: str):
 async def envio(request: Request, file: UploadFile):
     """A foto do produto ou o print da página do TikTok Shop (o servidor confere o conteúdo do arquivo). Fica
     registrado quem enviou: um rascunho só pode citar fotos do próprio cliente."""
+    limites.conferir("envio", request, request.cookies.get(COOKIE, ""))
     r = await criador.enviar(file)
     if isinstance(r, JSONResponse):
         return r
@@ -877,6 +881,7 @@ def _caracteristicas(x) -> list[str]:
 async def criar_anuncio(request: Request):
     """Cria e produz o anúncio. Exige `confirmado: true` (a única confirmação) e uma `chave` por clique."""
     c = _exigir(request)
+    limites.conferir("producao", request, c["id"])
     body = await json_body(request)
     chave = str(body.get("chave") or "").strip()
     if not re.fullmatch(r"[\w-]{8,80}", chave):
@@ -944,6 +949,7 @@ async def tentar_de_novo(request: Request, vid: str):
     """Tentar de novo depois de uma falha, ou aplicar a fala editada: uma nova confirmação e um novo vídeo da
     franquia (só descontado se der certo). O que já ficou pronto e não mudou é reaproveitado sem custo."""
     c = _exigir(request)
+    limites.conferir("producao", request, c["id"])
     v = _meu(request, vid)
     body = await json_body(request)
     chave = str(body.get("chave") or "").strip()
