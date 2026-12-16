@@ -57,20 +57,23 @@ class Analise(unittest.TestCase):
 
 
 class Radar(unittest.TestCase):
+    """Missão 10: a demonstração não tem métrica inventada (comissão, nota, vendas, tendência), só exemplo rotulado."""
+
     def test_busca_filtra_e_ordena(self):
         f = radar.Demonstracao()
         self.assertTrue(all(x["categoria"] == "moda" for x in f.buscar(categoria="moda")))
         self.assertEqual([x["id"] for x in f.buscar(q="GARRAFA termica")], ["garrafa-termica"])  # sem acento/caixa
-        com = f.buscar(ordem="comissao")
-        self.assertEqual(com, sorted(com, key=lambda x: (-x["comissao_pct"], x["preco_num"])))
-        self.assertTrue(all(x["comissao_pct"] >= 18 for x in f.buscar(comissao_min=18)))
-        self.assertTrue(all(x["demonstracao"] for x in f.buscar()))
+        barato = f.buscar(ordem="preco")
+        self.assertEqual(barato, sorted(barato, key=lambda x: (x["preco_num"], radar._norm(x["nome"]))))
+        self.assertTrue(all(x["demonstracao"] and x["preco_exemplo"] for x in f.buscar()))
         self.assertTrue(all(x["modo_sugerido"] == ("moda" if x["categoria"] == "moda" else "pov_review") for x in f.buscar()))
+        for x in f.buscar():
+            self.assertFalse({"comissao_pct", "avaliacao", "indice_vendas", "tendencia"} & set(x))
 
     def test_detalhe_sugere_modo_e_nao_inventa_marca(self):
         d = radar.Demonstracao().detalhe("vestido-midi")
         self.assertEqual(d["modo_sugerido"], "moda")
-        self.assertIn("fictícios", d["por_que"])
+        self.assertIn("foto real", " ".join(d["ideias"]))
         self.assertIsNone(radar.Demonstracao().detalhe("nao-existe"))
 
     def test_fontes_reais_dizem_por_que_estao_bloqueadas(self):

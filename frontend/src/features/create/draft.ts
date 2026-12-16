@@ -27,6 +27,11 @@ export interface Draft {
   texto_tela: string;
   pessoa: string;
   autorizacao_pessoa: boolean;
+  /** de onde veio o produto (Missão 10): link importado, ou "demonstracao" (Produtos em alta); só para mostrar */
+  origem: string;
+  origem_nome: string;
+  /** a foto de exemplo que veio da demonstração: enquanto `foto` for ela, o assistente pede a foto real */
+  foto_demo: string;
 }
 
 export const EMPTY_DRAFT: Draft = {
@@ -48,6 +53,9 @@ export const EMPTY_DRAFT: Draft = {
   texto_tela: "",
   pessoa: "",
   autorizacao_pessoa: false,
+  origem: "",
+  origem_nome: "",
+  foto_demo: "",
 };
 
 export interface WorkCopy {

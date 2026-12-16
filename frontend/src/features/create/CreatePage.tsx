@@ -447,6 +447,16 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
           required
           testId="upload-photo"
         />
+        {d.foto && d.foto === d.foto_demo && (
+          <p className="mt-3 flex items-start gap-2 rounded-xl bg-warning-soft p-3 text-[13px] text-warning" data-testid="demo-photo-notice">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden /> {t("create.product.demoPhoto")}
+          </p>
+        )}
+        {d.origem && d.origem !== "demonstracao" && d.origem_nome && (
+          <p className="mt-3 text-2xs text-muted-foreground" data-testid="import-origin">
+            {t("create.product.importedFrom", { site: d.origem_nome })}
+          </p>
+        )}
       </Card>
 
       <Card title={t("modes.title")} hint={t("modes.subtitle")}>

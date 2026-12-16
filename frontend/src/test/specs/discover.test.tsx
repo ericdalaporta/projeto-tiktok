@@ -6,13 +6,16 @@ import CreatePage from "@/features/create/CreatePage";
 import RadarPage from "@/features/radar/RadarPage";
 import { account, ad, mockApi, renderRoute, setLanguage } from "../utils";
 
+/** Missão 10, fase E: "Produtos em alta" sem métrica inventada (exemplos rotulados, ilustração própria), a
+ *  ilustração vira foto trocável da criação, e importar por link preenche os campos editáveis. */
 const fontes = [
-  { id: "fastmoss", nome: "FastMoss REST API", disponivel: false, motivo: "termos de redistribuição não encontrados" },
-  { id: "demonstracao", nome: "Demonstração (dados fictícios)", disponivel: true, motivo: "" },
+  { id: "shopee_afiliados", nome: "Shopee Afiliados — Open API", disponivel: false, motivo: "exige conta de afiliado aprovada" },
+  { id: "demonstracao", nome: "Demonstração (dados de exemplo)", disponivel: true, motivo: "" },
 ];
-const produto = (id: string, nome: string, categoria = "casa", comissao = 12) => ({
+const produto = (id: string, nome: string, categoria = "casa") => ({
   id, nome, categoria, categoria_nome: categoria === "moda" ? "Moda" : "Casa e cozinha", preco: "R$ 49,90", preco_num: 49.9,
-  comissao_pct: comissao, avaliacao: 4.5, indice_vendas: 30, tendencia: "subindo", demonstracao: true,
+  preco_exemplo: true, descricao: "Descrição de exemplo.", imagem: `/api/c/radar/${id}/imagem.png`, imagem_ilustracao: true,
+  fonte: "Demonstração", atualizado: "dados de exemplo", demonstracao: true,
   modo_sugerido: categoria === "moda" ? "moda" : "pov_review",
 });
 const analise = {
@@ -25,21 +28,30 @@ const home = {
   "GET /anuncios": { anuncios: [], conta: account().conta },
   "GET /publicacoes": { publicacoes: [], contas: [], real: false },
 };
+const criar = {
+  "GET /conta": account(),
+  "GET /preferencias": { preferencias: {} },
+  "GET /vozes": { vozes: [], frase: "" },
+};
+const METRICAS = /comiss[aã]o|commission|tend[eê]ncia|subindo|vendid|avalia[cç][aã]o|★/i;
+const radarDemo = (path = "") => ({
+  disponivel: true, demonstracao: true, aviso: "Demonstração: produtos de exemplo, com ilustração e preço de exemplo.", fontes,
+  categorias: { casa: "Casa e cozinha", moda: "Moda" }, ordens: { nome: "Nome (A–Z)", preco: "Menor preço" },
+  produtos: path.includes("categoria=moda") ? [produto("vestido-midi", "Vestido midi", "moda")] : [produto("garrafa", "Garrafa térmica"), produto("vestido-midi", "Vestido midi", "moda")],
+});
 
 beforeEach(async () => {
   await setLanguage("pt-BR");
 });
 
 describe("descobrir", () => {
-  it("demonstração: números do mês rotulados, sem duração nem confiança, e sugestões que abrem a criação", async () => {
+  it("demonstração: números do mês rotulados e sugestões de exemplo, sem métrica, que abrem a criação com a ilustração", async () => {
     const calls = mockApi({
       ...home,
       "GET /anuncios": { anuncios: [ad({ id: "a1", modo: "pov_review" })], conta: account().conta },
       "GET /perfil/analise": { disponivel: true, demonstracao: true, aviso: "Demonstração: perfil e números fictícios.", seguidores: 12480, analise },
-      "GET /radar(\\?.*)?": {
-        disponivel: true, demonstracao: true, aviso: "Demonstração.", fontes, categorias: {}, ordens: {},
-        produtos: [{ ...produto("vestido-midi", "Vestido midi", "moda", 16), modo_sugerido: "moda" }, { ...produto("garrafa", "Garrafa térmica"), modo_sugerido: "pov_review" }],
-      },
+      "GET /radar(\\?.*)?": radarDemo(),
+      "POST /radar/:id/foto": { url: "/files/demo-vestido.png", demonstracao: true },
     });
     const user = userEvent.setup();
     const { router } = renderRoute([{ path: "/", element: <HomePage /> }, { path: "/criar", element: <p>criar</p> }], "/");
@@ -51,27 +63,30 @@ describe("descobrir", () => {
     expect(within(card).getByText("Demonstração")).toBeInTheDocument();
     expect(within(card).getByText(/números fictícios/)).toBeInTheDocument();
     expect(within(card).getByText("Publique mais à noite (18–21 h)")).toBeInTheDocument();
-    // nada de duração recomendada, rótulo de confiança, estatística verbosa nem "Projetos recentes"
     expect(screen.queryByText(/confiança/)).toBeNull();
     expect(screen.queryByText(/Prefira vídeos de/)).toBeNull();
     expect(screen.queryByText(/É correlação/)).toBeNull();
     expect(screen.queryByText("Projetos recentes")).toBeNull();
-    // o que criar agora: só produtos do radar (rotulados), sem cartões de modo nem miniatura vertical
+    // o que criar agora: produtos de exemplo com ilustração e preço de exemplo, sem comissão nem tendência
     const next = await screen.findByTestId("create-next");
-    expect(within(next).getByTestId("next-product-vestido-midi")).toHaveTextContent("Modo sugerido: Moda");
-    expect(within(next).getByTestId("next-product-vestido-midi")).toHaveTextContent("Moda · R$ 49,90 · comissão 16%");
-    expect(within(next).getAllByTestId(/^next-product-/)).toHaveLength(2);       // só os que existem
-    expect(within(next).queryAllByTestId(/^next-mode-/)).toHaveLength(0);
-    expect(next.querySelector("img")).toBeNull();
-    expect(within(next).getByText(/demonstração/)).toBeInTheDocument();
+    const vestido = within(next).getByTestId("next-product-vestido-midi");
+    expect(vestido).toHaveTextContent("Modo sugerido: Moda");
+    expect(vestido).toHaveTextContent("R$ 49,90 · preço de exemplo");
+    expect(within(vestido).getByRole("img", { name: "Ilustração de exemplo: Vestido midi" })).toHaveAttribute("src", "/api/c/radar/vestido-midi/imagem.png");
+    expect(next.textContent).not.toMatch(METRICAS);
+    expect(within(next).getAllByTestId(/^next-product-/)).toHaveLength(2);
+    expect(within(next).getByText(/Produtos de exemplo/)).toBeInTheDocument();
     expect(screen.getByTestId("radar-link")).toHaveAttribute("href", "/radar");
-    await user.click(within(screen.getByTestId("next-product-vestido-midi")).getByRole("button", { name: /Criar vídeo/ }));
+    await user.click(within(vestido).getByRole("button", { name: "Criar vídeo com Vestido midi" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
-    expect((router.state.location.state as { start: Record<string, unknown> }).start).toMatchObject({ mode: "moda", nome: "Vestido midi", foto: "" });
-    expect(calls.some((c) => c.method !== "GET")).toBe(false);                   // sugerir não produz nada
+    expect((router.state.location.state as { start: Record<string, unknown> }).start).toMatchObject({
+      mode: "moda", nome: "Vestido midi", foto: "/files/demo-vestido.png", foto_demo: "/files/demo-vestido.png", origem: "demonstracao",
+    });
+    // só a cópia da ilustração; nenhum pedido de vídeo
+    expect(calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["POST /radar/vestido-midi/foto"]);
   });
 
-  it("cliente real: nenhum número nem produto inventado, só o motivo", async () => {
+  it("cliente real: nenhum número nem produto inventado, só o motivo e o caminho para importar", async () => {
     mockApi({
       ...home,
       "GET /perfil/analise": { disponivel: false, demonstracao: false, motivo: "Precisa da conexão oficial com o TikTok." },
@@ -81,45 +96,109 @@ describe("descobrir", () => {
     expect(await screen.findByTestId("insights-unavailable")).toHaveTextContent("conexão oficial");
     expect(screen.queryByText("Curtidas")).toBeNull();
     expect(await screen.findByTestId("create-next-empty")).toHaveTextContent("Fonte licenciada.");
+    expect(screen.getByTestId("radar-link")).toHaveTextContent("Importar um produto pelo link");
     expect(screen.queryByTestId("create-next")).toBeNull();
     expect(screen.queryByText("Demonstração")).toBeNull();
   });
 
-  it("radar: filtra por categoria e o produto vira um rascunho (sem foto inventada)", async () => {
+  it("produtos em alta: filtra, cartões rotulados sem métrica e a ilustração vira foto trocável da criação", async () => {
     const calls = mockApi({
-      "GET /radar(\\?.*)?": (_b: unknown, path: string) => ({
-        disponivel: true, demonstracao: true, aviso: "Demonstração: produtos e números fictícios.", fontes,
-        categorias: { casa: "Casa e cozinha", moda: "Moda" }, ordens: { tendencia: "Em alta", comissao: "Maior comissão" },
-        produtos: path.includes("categoria=moda") ? [produto("vestido-midi", "Vestido midi", "moda", 16)] : [produto("garrafa", "Garrafa térmica"), produto("vestido-midi", "Vestido midi", "moda", 16)],
-      }),
-      "GET /conta": account(),
-      "GET /preferencias": { preferencias: {} },
-      "GET /vozes": { vozes: [], frase: "" },
-      "GET /radar/:id": { disponivel: true, demonstracao: true, aviso: "Demonstração.", produto: { ...produto("vestido-midi", "Vestido midi", "moda", 16), modo_sugerido: "moda", por_que: "Tendência subindo (números fictícios).", ideias: ["Mostre em uso"] } },
+      ...criar,
+      "GET /radar(\\?.*)?": (_b: unknown, path: string) => radarDemo(path),
+      "POST /radar/:id/foto": { url: "/files/demo-vestido.png", demonstracao: true },
     });
     const user = userEvent.setup();
     const { router } = renderRoute([{ path: "/radar", element: <RadarPage /> }, { path: "/criar", element: <CreatePage /> }], "/radar");
-    expect(await screen.findByTestId("radar-demo")).toHaveTextContent("fictícios");
-    expect(within(screen.getByTestId("radar-list")).getAllByRole("button")).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: "Produtos em alta" })).toBeInTheDocument();
+    expect(screen.getByTestId("radar-demo")).toHaveTextContent("produtos de exemplo");
+    const list = screen.getByTestId("radar-list");
+    expect(within(list).getAllByTestId("radar-card")).toHaveLength(2);
+    expect(list.textContent).not.toMatch(METRICAS);
+    const garrafa = within(list).getAllByTestId("radar-card")[0]!;
+    expect(within(garrafa).getByRole("img", { name: "Ilustração de exemplo: Garrafa térmica" })).toBeInTheDocument();
+    expect(garrafa).toHaveTextContent("Ilustração");
+    expect(garrafa).toHaveTextContent("preço de exemplo");
+    expect(within(garrafa).getByTestId("radar-source")).toHaveTextContent("Fonte: Demonstração · dados de exemplo");
     await user.click(screen.getByRole("radio", { name: "Moda" }));
-    await waitFor(() => expect(within(screen.getByTestId("radar-list")).getAllByRole("button")).toHaveLength(1));
+    await waitFor(() => expect(within(screen.getByTestId("radar-list")).getAllByTestId("radar-card")).toHaveLength(1));
     expect(calls.some((c) => c.path.includes("categoria=moda"))).toBe(true);
-    await user.click(screen.getByRole("button", { name: /Vestido midi/ }));
-    await user.click(await screen.findByTestId("radar-create"));
+    await user.selectOptions(screen.getByTestId("radar-sort"), "preco");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("ordem=preco"))).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Criar vídeo com Vestido midi" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
-    // a criação abre com o modo sugerido e o nome; a foto continua sendo do cliente (sem seletor de produto antigo)
     const group = await screen.findByRole("radiogroup", { name: "Escolha o modo" });
     expect(within(group).getByRole("radio", { name: /Moda/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByLabelText("Nome")).toHaveValue("Vestido midi");
-    expect(screen.getByTestId("upload-photo").querySelector("img")).toBeNull();
-    expect(screen.getByTestId("next")).toBeDisabled();                      // falta a foto do cliente
+    expect(screen.getByTestId("upload-photo").querySelector("img")).toHaveAttribute("src", "/files/demo-vestido.png");
+    expect(screen.getByTestId("demo-photo-notice")).toHaveTextContent("troque pela foto real do seu produto");
+    expect(screen.queryByTestId("import-origin")).toBeNull();
     await waitFor(() => expect(router.state.location.state).toBeNull());   // recarregar não reaplica
   });
 
-  it("radar sem fonte licenciada (cliente real): só o motivo", async () => {
-    mockApi({ "GET /radar(\\?.*)?": { disponivel: false, demonstracao: false, fontes, motivo: "Depende de uma fonte de dados licenciada." } });
-    renderRoute([{ path: "/radar", element: <RadarPage /> }], "/radar");
+  it("se a ilustração não puder ser copiada, a criação abre sem foto e sem aviso de demonstração", async () => {
+    mockApi({
+      ...criar,
+      "GET /radar(\\?.*)?": radarDemo(),
+      "POST /radar/:id/foto": { __status: 500, message: "falhou" },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute([{ path: "/radar", element: <RadarPage /> }, { path: "/criar", element: <CreatePage /> }], "/radar");
+    await user.click(await screen.findByRole("button", { name: "Criar vídeo com Garrafa térmica" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
+    expect(await screen.findByLabelText("Nome")).toHaveValue("Garrafa térmica");
+    expect(screen.getByTestId("upload-photo").querySelector("img")).toBeNull();
+    expect(screen.queryByTestId("demo-photo-notice")).toBeNull();
+  });
+
+  it("importar pelo link: um pedido só, campos preenchidos e editáveis, e de onde veio", async () => {
+    let release: () => void = () => {};
+    const calls = mockApi({
+      ...criar,
+      "GET /radar(\\?.*)?": { disponivel: false, demonstracao: false, fontes, motivo: "Depende de uma fonte de dados licenciada." },
+      "POST /importar": () =>
+        new Promise((ok) => {
+          release = () =>
+            ok({
+              nome: "Garrafa térmica azul", preco: "R$ 1.299,90", caracteristicas: "Marca: X\nAço inox.", foto: "/files/importada.png",
+              origem: { url: "https://loja.com.br/garrafa", site: "loja.com.br" }, avisos: [], demonstracao: false,
+            });
+        }),
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute([{ path: "/radar", element: <RadarPage /> }, { path: "/criar", element: <CreatePage /> }], "/radar");
+    // cliente real: a lista de exemplo não aparece, mas importar funciona
     expect(await screen.findByTestId("radar-unavailable")).toHaveTextContent("licenciada");
     expect(screen.queryByTestId("radar-list")).toBeNull();
+    await user.click(screen.getByTestId("import-submit"));
+    expect(screen.getByTestId("import-error")).toHaveTextContent("Cole o link");
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await user.type(screen.getByRole("textbox", { name: "Link da página do produto" }), "https://loja.com.br/garrafa");
+    await user.click(screen.getByTestId("import-submit"));
+    expect(screen.getByTestId("import-submit")).toBeDisabled();             // clique duplo não manda de novo
+    await user.click(screen.getByTestId("import-submit"));
+    release();
+    await waitFor(() => expect(router.state.location.pathname).toBe("/criar"));
+    expect(calls.filter((c) => c.method === "POST")).toEqual([{ method: "POST", path: "/importar", body: { url: "https://loja.com.br/garrafa" } }]);
+    expect(await screen.findByLabelText("Nome")).toHaveValue("Garrafa térmica azul");
+    expect(screen.getByTestId("upload-photo").querySelector("img")).toHaveAttribute("src", "/files/importada.png");
+    expect(screen.getByTestId("import-origin")).toHaveTextContent("Importado de loja.com.br");
+    expect(screen.queryByTestId("demo-photo-notice")).toBeNull();
+  });
+
+  it("importar: o motivo do servidor aparece (TikTok, endereço privado) e a página continua", async () => {
+    mockApi({
+      "GET /radar(\\?.*)?": radarDemo(),
+      "POST /importar": { __status: 422, message: "Links do TikTok não podem ser importados: envie a foto ou o print do produto." },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute([{ path: "/radar", element: <RadarPage /> }], "/radar");
+    await user.type(await screen.findByTestId("import-url"), "https://www.tiktok.com/@loja/video/1");
+    await user.click(screen.getByTestId("import-submit"));
+    const erro = await screen.findByRole("alert");
+    expect(erro).toHaveTextContent("Links do TikTok não podem ser importados");
+    expect(screen.getByTestId("import-url")).toHaveAttribute("aria-invalid", "true");
+    expect(router.state.location.pathname).toBe("/radar");
+    await user.type(screen.getByTestId("import-url"), "x");
+    expect(screen.queryByTestId("import-error")).toBeNull();                // editar limpa o erro
   });
 });

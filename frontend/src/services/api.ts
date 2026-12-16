@@ -17,6 +17,7 @@ import type {
   PublishRequest,
   RadarDetail,
   RadarResponse,
+  ImportResult,
   TikTokAccount,
   TikTokState,
   SavedDraft,
@@ -133,6 +134,8 @@ export const api = {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString();
     return request<RadarResponse>("GET", qs ? `/radar?${qs}` : "/radar");
   },
+  radarPhoto: (id: string) => request<{ url: string; demonstracao: boolean }>("POST", `/radar/${encodeURIComponent(id)}/foto`),
+  importProduct: (url: string) => request<ImportResult>("POST", "/importar", { url }),
   radarProduct: (id: string) =>
     request<{ disponivel: boolean; demonstracao: boolean; aviso?: string; produto: RadarDetail }>("GET", `/radar/${encodeURIComponent(id)}`),
   preferences: () => request<{ preferencias: Preferences }>("GET", "/preferencias"),

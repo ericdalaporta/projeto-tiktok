@@ -28,6 +28,9 @@ const base: Draft & { mode: ModeKey } = {
   texto_tela: "",
   pessoa: "",
   autorizacao_pessoa: false,
+  origem: "https://loja.com.br/garrafa",
+  origem_nome: "loja.com.br",
+  foto_demo: "",
 };
 
 function keysOf(o: unknown, prefix = ""): string[] {
@@ -50,7 +53,8 @@ describe("pedido de criação", () => {
       idioma: "en",
       nome: "Garrafa",
     });
-    for (const k of ["recorte", "ambiente", "audio", "proporcao"]) expect(r).not.toHaveProperty(k);
+    // a origem do produto (link importado ou exemplo) fica no rascunho; nunca vai para o pedido de geração
+    for (const k of ["recorte", "ambiente", "audio", "proporcao", "origem", "origem_nome", "foto_demo"]) expect(r).not.toHaveProperty(k);
   });
 
   it("narração desligada não manda voz", () => {

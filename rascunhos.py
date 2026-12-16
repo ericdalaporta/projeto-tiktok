@@ -26,7 +26,10 @@ router = APIRouter()
 API = "/api/c/rascunhos"
 MAX_POR_CLIENTE = 50
 FOTOS = ("foto", "embalagem", "referencia", "pessoa")
-TEXTOS = {"nome": 80, "preco": 40, "caracteristicas": 2000, "info": 600, "voz": 40, "texto_tela": 90}
+TEXTOS = {"nome": 80, "preco": 40, "caracteristicas": 2000, "info": 600, "voz": 40, "texto_tela": 90,
+          # de onde veio o produto (Missão 10): link importado ou "demonstracao", o site e a foto de exemplo (só texto
+          # para mostrar o aviso; nunca vira link nem pedido)
+          "origem": 300, "origem_nome": 80, "foto_demo": 120}
 LOGICOS = ("narracao", "legendas")
 TITULO_MAX = 80               # o nome do RASCUNHO (Renomear); não muda o nome do produto usado no vídeo
 

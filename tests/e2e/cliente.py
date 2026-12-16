@@ -389,6 +389,32 @@ def passos(pagina) -> None:
         assert len(painel["financeiro"]["pedidos"]) == 1                    # planejar não usa a franquia
         sem_vazamento("Publicações")
 
+    with passo("12c. Produtos em alta: exemplo sem métrica vira foto trocável; link do TikTok ou interno recusado sem rede"):
+        pagina.goto(BASE + "/radar", wait_until="networkidle")
+        tid("radar-list").wait_for()
+        texto = tid("radar-list").inner_text().lower()
+        assert not any(p in texto for p in ("comissão", "tendência", "subindo", "vendas", "★")), texto[:300]
+        assert "preço de exemplo" in texto and "dados de exemplo" in texto
+        pagina.wait_for_function("() => { const i = document.querySelector('[data-testid=radar-card] img'); "
+                                 "return i && i.complete && i.naturalWidth === 720; }", timeout=10000)
+        tid("import-url").fill("https://www.tiktok.com/@loja/video/1")
+        tid("import-submit").click()
+        tid("import-error").wait_for()
+        assert "TikTok" in tid("import-error").inner_text()
+        tid("import-url").fill("https://127.0.0.1/admin")
+        tid("import-submit").click()
+        pagina.wait_for_function("() => (document.querySelector('[data-testid=import-error]')?.textContent || '')"
+                                 ".includes('endereço do site')", timeout=10000)
+        pagina.locator("[data-testid=radar-card][data-id=garrafa-termica] [data-testid=radar-create]").click()
+        pagina.wait_for_url("**/criar")
+        tid("demo-photo-notice").wait_for()
+        assert pagina.locator("[data-testid=upload-photo] img").count() == 1
+        st, painel = api("/api/lab/painel")
+        assert len(painel["financeiro"]["pedidos"]) == 1                    # nada foi gerado
+        sem_vazamento("Produtos em alta")
+        pagina.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao'))"
+                        ".forEach(k => localStorage.removeItem(k))")
+
     with passo("13. 30 vídeos viram 29; nenhuma página mostra dado técnico; endereços antigos levam a Configurações"):
         pagina.goto(BASE + "/", wait_until="networkidle")
         assert "29" in tid("home-allowance").inner_text()

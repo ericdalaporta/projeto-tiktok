@@ -9,8 +9,8 @@ Gasto real autorizado: **R$ 0,00**. Nada de inferência paga, publicação real,
 | A. Investigação e plano | feito (plano aprovado) | — |
 | B. Meus vídeos em duas abas | feito | `ede6b97` |
 | C. Publicações = planejamento | feito | `5c1f873` |
-| D. Sem carrinho, CTA contextual, compartilhar robusto | feito | (este) |
-| E. Produtos em alta + importar por link | pendente | |
+| D. Sem carrinho, CTA contextual, compartilhar robusto | feito | `a86b73a` |
+| E. Produtos em alta + importar por link | feito | (este) |
 | F. Visual + G. finanças | pendente | |
 | Revisão, testes, docs, push | pendente | |
 
@@ -110,3 +110,64 @@ Verificação deste checkpoint: backend 503 OK, `tsc -b` limpo, vitest 83/83, bu
   "No carrinho"; o vídeo pronto não tem "carrinho" na página nem o aviso.
 
 Verificação: backend 511 OK, `tsc -b` limpo, vitest 87/87, build OK, e2e cliente 18/18.
+
+## E. Produtos em alta e importar pelo link
+
+**Fontes de dados** (`docs/FONTES_PRODUTOS.md`, com links das fontes oficiais): TikTok Shop Affiliate API, TikTok
+Research API, Shopee Afiliados, Mercado Livre, Amazon PA-API/Creators API, Awin, Lomadee, FastMoss/Kalodata, raspagem
+e dados do próprio cliente. Nenhuma fonte gratuita, com direito de exibir a foto e sem conta, credencial ou contrato do
+fundador, pode ser ligada hoje. **Nenhuma foi ativada.** As decisões do fundador estão no fim do documento.
+
+**Demonstração honesta** (`radar.py`):
+- Saíram da API e das telas as métricas inventadas (comissão, avaliação, índice de vendas, tendência) e as ordens que
+  dependiam delas. Ficam: nome, categoria, preço marcado "preço de exemplo", fonte "Demonstração" e atualização
+  "dados de exemplo".
+- Cada produto tem uma **ilustração desenhada pelo próprio código** (PNG 720×960, Python puro, sem dependência e sem
+  direito de terceiro), com o selo "Ilustração". Não há foto de loja copiada.
+- Cliente real (não simulado) não vê a demonstração: a página explica o motivo e oferece o link ou a foto.
+
+**Passar o produto para a criação** (`POST /api/c/radar/{id}/foto`, `features/radar/start.ts`):
+- "Criar vídeo" copia a ilustração para os envios do cliente (mesmo armazenamento, dono registrado, limite "envio",
+  conferida por `criador.conferir_midia`) e abre a criação com nome, preço, categoria, descrição, modo sugerido e foto.
+- A foto é um envio comum: dá para trocar ou remover. A criação avisa "Foto de demonstração — troque pela foto real do
+  seu produto". Se a cópia falhar, a criação abre sem foto, com aviso.
+- O rascunho guarda `origem`, `origem_nome` e `foto_demo` (`rascunhos.TEXTOS`); esses campos não vão para o pedido.
+
+**Importar pelo link** (`POST /api/c/importar`, `importar.py` + `buscador.py`, só biblioteca padrão):
+- Lê **uma** página pedida pelo cliente: JSON-LD `Product`/`ProductGroup` (inclusive em `@graph`, `mainEntity` e
+  `itemListElement`), OpenGraph/`product:price` e `<title>`. Um link direto para a foto também serve.
+- Respeita o `robots.txt` (agente "CenaraImport"). Link do TikTok ou da TikTok Shop é recusado com explicação, sem
+  promessa de extração e sem navegador automatizado.
+- Só preenche campos editáveis. O texto é tratado como **dado não confiável**: entidades decodificadas, tags, URLs,
+  caracteres de controle e bidi removidos, frases que tentam comandar a IA removidas (`direcao.sem_instrucoes`), tamanho
+  limitado. No roteiro ele entra como o texto que o cliente digita: entre os marcadores `<<<DADOS DO PRODUTO>>>`.
+- A foto passa pela mesma conferência do envio (tipo pelos bytes, decodificação com ffprobe/ffmpeg, dimensões) e
+  entra nos envios do cliente. Foto quebrada vira aviso, sem registro de envio.
+- Limite próprio "importar" em `limites.py`. Não reserva gasto, não usa a franquia, não chama provedor.
+
+**Segurança do buscador** (`buscador.py`):
+- https na porta 443, sem usuário/senha na URL, sem IP literal, sem espaço ou caractere de controle, até 2048
+  caracteres, host IDNA, domínios internos (`.local`, `.internal`, `.lan`, …) recusados.
+- Todo IP resolvido precisa ser público: recusa loopback, privado, link-local (inclui 169.254.169.254), multicast,
+  reservado, não especificado, `::ffff:127.0.0.1`, Teredo, 6to4 e NAT64 com IPv4 interno.
+- **IP fixado**: cada host é resolvido uma vez por sessão e a conexão vai para esse IP, com SNI e certificado
+  conferidos contra o nome (`ssl` padrão, `CERT_REQUIRED`). Isso fecha o DNS rebinding.
+- Redirecionamentos manuais (até 3), cada salto conferido de novo. Prazo total de 15 s conferido a cada bloco.
+- Limite de tamanho lido aos poucos (página 1,5 MB, foto 10 MB), limite separado para bytes comprimidos e
+  descomprimidos (bomba gzip), só `identity`, `gzip` e `deflate`.
+- Sem cookies, sem cabeçalho de autorização, User-Agent próprio. Nenhuma credencial da aplicação sai.
+- Os testes trocam o transporte e um guarda falha se algum socket real for aberto.
+
+**Telas** (`RadarPage.tsx`, `Discover.tsx`, `CreatePage.tsx`): o título é "Produtos em alta". Cartões 9:16 com a
+ilustração, nome, preço de exemplo, categoria, "Fonte: Demonstração · dados de exemplo" e "Criar vídeo"; busca,
+categorias e ordem (nome, menor e maior preço); cartão "Importar pelo link" no topo, com erro legível. O início mostra
+três sugestões com foto e um atalho para importar.
+
+**Testes**: `tests/test_missao10.py` (buscador: URLs recusadas, endereços, rebinding, IP fixado com SNI,
+redirecionamentos, tamanho, bomba gzip, tipo, prazo, certificado, robots, sem cookies; metadados maliciosos;
+importar de ponta a ponta com isolamento e razão intacto; radar sem métricas, ilustração, foto trocável, cliente real),
+`tests/test_descoberta.py` atualizado ao contrato novo, `discover.test.tsx` (6), `unit.test.ts` e o passo 12c do e2e
+(sem métrica, ilustração carregada, link do TikTok e endereço interno recusados sem rede, foto de demonstração na
+criação, nenhum pedido gerado).
+
+Verificação: backend 532 OK, `tsc -b` limpo, vitest 89/89, build OK, e2e cliente 19/19. Vídeo de referência intacto.

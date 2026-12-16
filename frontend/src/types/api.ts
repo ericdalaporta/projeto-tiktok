@@ -338,7 +338,7 @@ export interface ProfileResponse {
   analise?: ProfileAnalysis;
 }
 
-/** Radar de produtos (Missão 7): só demonstração até haver fonte de dados licenciada. */
+/** Produtos em alta (Missão 10): só demonstração, sem métrica inventada, até haver fonte licenciada. */
 export interface RadarProduct {
   id: string;
   nome: string;
@@ -346,16 +346,29 @@ export interface RadarProduct {
   categoria_nome: string;
   preco: string;
   preco_num: number;
-  comissao_pct: number;
-  avaliacao: number;
-  indice_vendas: number;
-  tendencia: "subindo" | "nova" | "estável" | "caindo";
+  /** o preço é um exemplo, não de uma loja */
+  preco_exemplo: boolean;
+  descricao: string;
+  /** ilustração feita pelo código (direitos próprios), nunca foto de terceiros */
+  imagem: string;
+  imagem_ilustracao: boolean;
+  fonte: string;
+  atualizado: string;
   demonstracao: boolean;
   modo_sugerido: ModeKey;
 }
 export interface RadarDetail extends RadarProduct {
-  por_que: string;
   ideias: string[];
+}
+/** Importar por link: só preenche campos editáveis (dados não confiáveis, já limpos no servidor). */
+export interface ImportResult {
+  nome: string;
+  preco: string;
+  caracteristicas: string;
+  foto: string;
+  origem: { url: string; site: string };
+  avisos: string[];
+  demonstracao: boolean;
 }
 export interface RadarSource {
   id: string;
