@@ -28,6 +28,7 @@ MAX_POR_CLIENTE = 50
 FOTOS = ("foto", "embalagem", "referencia", "pessoa")
 TEXTOS = {"nome": 80, "preco": 40, "caracteristicas": 2000, "info": 600, "voz": 40, "texto_tela": 90}
 LOGICOS = ("narracao", "legendas")
+TITULO_MAX = 80               # o nome do RASCUNHO (Renomear); não muda o nome do produto usado no vídeo
 
 
 def registrar_envio(cid: str, url: str) -> None:
@@ -88,10 +89,15 @@ def _etapa(bruto: object) -> int:
     return n if 0 <= n <= 2 else 0
 
 
+def _titulo(bruto: object) -> str:
+    return " ".join(str(bruto or "").split())[:TITULO_MAX]
+
+
 def _item(r: dict, completo: bool = False) -> dict:
     d = json.loads(r["dados"])
     out = {"id": r["id"], "etapa": r["etapa"], "modo": d.get("mode") or "", "foto": d.get("foto") or "",
-           "nome": d.get("nome") or "", "criado": r["criado"], "atualizado": r["atualizado"]}
+           "nome": d.get("nome") or "", "titulo": d.get("titulo") or "", "criado": r["criado"],
+           "atualizado": r["atualizado"]}
     if completo:
         out["dados"] = d
     return out
@@ -142,13 +148,53 @@ async def criar(request: Request):
 async def atualizar(request: Request, rid: str):
     cid = _cid(request)
     limites.conferir("rascunho", request, cid)
-    _meu(cid, rid)
+    antigo = json.loads(_meu(cid, rid)["dados"])
     body = await json_body(request)
     dados = limpar(cid, body.get("dados"))
+    if antigo.get("titulo"):                  # o salvamento automático não apaga o nome dado em Renomear
+        dados["titulo"] = antigo["titulo"]
     with financeiro.transacao() as con:
         con.execute("UPDATE rascunhos SET dados = ?, etapa = ?, atualizado = ? WHERE id = ? AND cliente = ?",
                     (json.dumps(dados, ensure_ascii=False), _etapa(body.get("etapa")), int(time.time()), rid, cid))
     return _item(_meu(cid, rid), completo=True)
+
+
+@router.patch(API + "/{rid}")
+async def renomear(request: Request, rid: str):
+    """Renomear o rascunho (só o nome que aparece em "Meus vídeos"). Não abre a criação, não gasta, não usa a franquia."""
+    cid = _cid(request)
+    limites.conferir("rascunho", request, cid)
+    dados = json.loads(_meu(cid, rid)["dados"])
+    body = await json_body(request)
+    titulo = _titulo(body.get("titulo"))
+    if not titulo:
+        raise financeiro.Recusa(400, "Dê um nome ao rascunho.")
+    dados["titulo"] = titulo
+    with financeiro.transacao() as con:
+        con.execute("UPDATE rascunhos SET dados = ?, atualizado = ? WHERE id = ? AND cliente = ?",
+                    (json.dumps(dados, ensure_ascii=False), int(time.time()), rid, cid))
+    return _item(_meu(cid, rid))
+
+
+@router.post(API + "/{rid}/duplicar")
+async def duplicar(request: Request, rid: str):
+    """Uma cópia independente do rascunho (novo id: editar a cópia nunca mexe no original). Sem produção e sem franquia."""
+    cid = _cid(request)
+    limites.conferir("rascunho", request, cid)
+    r = _meu(cid, rid)
+    dados = json.loads(r["dados"])
+    base = dados.get("titulo") or dados.get("nome") or "Rascunho"
+    sufixo = " (cópia)"
+    dados["titulo"] = _titulo(base[: TITULO_MAX - len(sufixo)] + sufixo)
+    agora = int(time.time())
+    novo = uuid.uuid4().hex
+    with financeiro.transacao() as con:
+        n = con.execute("SELECT COUNT(*) FROM rascunhos WHERE cliente = ?", (cid,)).fetchone()[0]
+        if n >= MAX_POR_CLIENTE:
+            raise financeiro.Recusa(409, f"Você já tem {MAX_POR_CLIENTE} rascunhos. Apague algum para guardar outro.")
+        con.execute("INSERT INTO rascunhos (id, cliente, dados, etapa, criado, atualizado) VALUES (?, ?, ?, ?, ?, ?)",
+                    (novo, cid, json.dumps(dados, ensure_ascii=False), r["etapa"], agora, agora))
+    return _item(_meu(cid, novo))
 
 
 @router.delete(API + "/{rid}")

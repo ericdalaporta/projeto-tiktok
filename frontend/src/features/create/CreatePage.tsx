@@ -362,7 +362,12 @@ function CreateEditor({ acc, serverDraft }: { acc: AccountResponse; serverDraft?
       clearWork(ref);
       void qc.invalidateQueries({ queryKey: keys.drafts });
       toast.success(t("create.exit.saved"));
-      if (blocker.state === "blocked") blocker.proceed();
+      if (blocker.state !== "blocked") return;
+      // indo para Meus vídeos: abre direto a aba Rascunhos, onde a criação guardada está
+      if (blocker.location.pathname === "/meus-videos" && !blocker.location.search) {
+        blocker.reset();
+        void nav("/meus-videos?aba=rascunhos");
+      } else blocker.proceed();
     },
   });
   const leaveWithoutSaving = () => {

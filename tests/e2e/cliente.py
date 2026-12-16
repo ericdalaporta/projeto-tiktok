@@ -226,13 +226,15 @@ def passos(pagina) -> None:
         assert "/criar" in pagina.url
         visivel("nav[aria-label='Navegação principal']").get_by_role("link", name="Meus vídeos").click()
         tid("exit-save").click()
-        pagina.wait_for_url("**/meus-videos")
-        rascunho = pagina.locator("[data-testid^=draft-]:not([data-testid^=draft-delete])").first
+        pagina.wait_for_url("**/meus-videos?aba=rascunhos")                  # cai direto na aba Rascunhos
+        rascunho = pagina.locator("[data-testid=draft-card]").first
         rascunho.wait_for()
         assert "Garrafa térmica azul" in rascunho.inner_text()
+        assert pagina.locator("[data-testid=ad-thumb]").count() == 0          # vídeos e rascunhos nunca empilhados
+        assert tid("tab-count-rascunhos").inner_text().strip() == "1"
         st, painel = api("/api/lab/painel")
         assert painel["financeiro"]["pedidos"] == [] and estado["pedidos"] == []      # rascunho não usa a franquia
-        rascunho.get_by_role("link", name="Continuar").click()
+        rascunho.get_by_role("link", name="Continuar a edição de Garrafa térmica azul").click()
         pagina.wait_for_url("**/criar?rascunho=*")
         pagina.wait_for_selector("[data-mode=pov_review][aria-checked=true]")
         assert pagina.locator("[data-testid=upload-photo] img").count() == 1

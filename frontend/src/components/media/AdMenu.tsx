@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { fromDuplicate, type StartState } from "@/features/create/draft";
+import { fromDuplicate } from "@/features/create/draft";
 import { keys } from "@/hooks/queries";
 import { api } from "@/services/api";
 import type { Ad, AdListItem } from "@/types/api";
@@ -54,11 +54,13 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
       if (inPage) void nav("/meus-videos");
     },
   });
+  // Duplicar = um RASCUNHO guardado com as mesmas escolhas (aparece em Rascunhos). Nada é gerado nem cobrado.
   const duplicate = useMutation({
-    mutationFn: () => api.duplicate(ad.id),
+    mutationFn: async () => api.saveDraft(fromDuplicate((await api.duplicate(ad.id)).rascunho), 0),
     onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: keys.drafts });
       toast.success(t("library.duplicated"));
-      void nav("/criar", { state: { start: fromDuplicate(r.rascunho) } satisfies StartState });
+      void nav(`/criar?rascunho=${encodeURIComponent(r.id)}`);
     },
     onError: (e) => toast.error(errorMessage(e, t)),
   });

@@ -379,6 +379,8 @@ export interface SavedDraft {
   modo: ModeKey | "";
   foto: string;
   nome: string;
+  /** o nome dado em Renomear ("" = usa o nome do produto) */
+  titulo: string;
   criado: number;
   atualizado: number;
   dados?: Record<string, unknown>;

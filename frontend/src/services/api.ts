@@ -117,6 +117,8 @@ export const api = {
       ? request<SavedDraft>("PUT", `/rascunhos/${encodeURIComponent(id)}`, { dados, etapa })
       : request<SavedDraft>("POST", "/rascunhos", { dados, etapa }),
   deleteDraft: (id: string) => request<{ ok: boolean }>("DELETE", `/rascunhos/${encodeURIComponent(id)}`),
+  renameDraft: (id: string, titulo: string) => request<SavedDraft>("PATCH", `/rascunhos/${encodeURIComponent(id)}`, { titulo }),
+  duplicateDraft: (id: string) => request<SavedDraft>("POST", `/rascunhos/${encodeURIComponent(id)}/duplicar`),
   profile: () => request<ProfileResponse>("GET", "/perfil/analise"),
   radar: (p: { q?: string; categoria?: string; ordem?: string }) => {
     const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => !!v) as [string, string][]).toString();
