@@ -32,6 +32,8 @@ PADRAO: dict[str, tuple[str, str]] = {
     "producao": ("10/600", "40/600"),       # pedidos de vídeo e "tentar de novo"
     "assinatura": ("10/600", "30/600"),     # assinar ou trocar de plano
     "rascunho": ("60/600", "240/600"),      # salvar ou atualizar rascunhos
+    "plano": ("60/600", "240/600"),         # planejar, editar ou mudar publicações planejadas
+    "importar": ("20/600", "60/600"),       # importar produto por link (cada um busca uma página de fora)
 }
 MENSAGEM = "Muitos pedidos em pouco tempo. Espere {s} segundos e tente de novo."
 MAX_CHAVES = 50_000

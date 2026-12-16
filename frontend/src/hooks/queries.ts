@@ -6,6 +6,7 @@ export const keys = {
   voices: ["vozes"] as const,
   ads: ["anuncios"] as const,
   drafts: ["rascunhos"] as const,
+  plans: ["planos"] as const,
   ad: (id: string) => ["anuncio", id] as const,
   tiktok: ["tiktok"] as const,
   publications: ["publicacoes"] as const,
@@ -34,6 +35,10 @@ export function useProducts(enabled = true) {
   return useQuery({ queryKey: keys.products, queryFn: api.products, enabled, staleTime: 30_000 });
 }
 
+export function usePlans(enabled = true) {
+  return useQuery({ queryKey: keys.plans, queryFn: api.plans, enabled, staleTime: 15_000 });
+}
+
 export function useDrafts() {
   return useQuery({ queryKey: keys.drafts, queryFn: api.drafts, staleTime: 10_000 });
 }
@@ -54,10 +59,11 @@ export function useAds() {
   });
 }
 
-export function useAd(id: string) {
+export function useAd(id: string, enabled = true) {
   return useQuery({
     queryKey: keys.ad(id),
     queryFn: () => api.ad(id),
+    enabled: enabled && !!id,
     refetchInterval: (q) => (q.state.data?.estado === "produzindo" ? 2000 : false),
   });
 }

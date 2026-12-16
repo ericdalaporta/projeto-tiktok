@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FlaskConical, Info, Loader2, Lock, ShoppingBag } from "lucide-react";
+import { FlaskConical, Info, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { errorMessage } from "@/components/layout/States";
 import { Button } from "@/components/ui/button";
@@ -212,14 +212,6 @@ export function PublishPanel({ ad }: { ad: Ad }) {
                 {!commercialOk && <p className="text-xs text-danger">{t("publishing.form.commercialRequired")}</p>}
               </div>
             )}
-          </div>
-
-          <div className="flex items-start gap-2.5 rounded-xl bg-surface-2 p-3 text-[13px] text-muted-foreground">
-            <ShoppingBag className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              <span className="font-medium text-foreground">{t("publishing.form.product")}</span> — {t("publishing.form.productUnavailable")}
-            </span>
-            <Lock className="ml-auto size-3.5 shrink-0" aria-hidden />
           </div>
 
           <fieldset className="space-y-2">

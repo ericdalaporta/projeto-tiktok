@@ -45,5 +45,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // os fluxos completos (criação em três etapas) passam de 5 s quando todos os arquivos rodam juntos no Windows;
+    // o limite é de tempo, não de comportamento: as asserções continuam as mesmas
+    testTimeout: 20_000,
   },
 });

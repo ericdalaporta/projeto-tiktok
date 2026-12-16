@@ -32,6 +32,7 @@ export function mockApi(routes: Record<string, Handler | unknown>) {
     if (!key) return new Response(JSON.stringify({ error: { message: "rota não simulada " + path } }), { status: 404 });
     const r = routes[key];
     const out = typeof r === "function" ? await (r as Handler)(body, path) : r;
+    if (out instanceof Response) return out;                     // resposta crua (arquivo de vídeo, erro HTTP)
     if (out && typeof out === "object" && "__status" in out) {
       const o = out as { __status: number; message: string };
       return new Response(JSON.stringify({ error: { message: o.message } }), { status: o.__status });

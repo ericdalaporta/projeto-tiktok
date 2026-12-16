@@ -1,34 +1,13 @@
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Check, Copy, Download, FlaskConical, Inbox, Loader2, Share2 } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Share2, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { errorMessage } from "@/components/layout/States";
 import { Button } from "@/components/ui/button";
-import { keys, useDraftUploads, useTikTok } from "@/hooks/queries";
-import { api, newKey } from "@/services/api";
-import type { Ad, DraftUpload } from "@/types/api";
-import { cn } from "@/lib/utils";
+import type { Ad } from "@/types/api";
+import { CopyButton } from "./CopyButton";
 
 /** O texto que o cliente cola no TikTok: descrição + hashtags (o modo rascunho do TikTok não leva a descrição). */
 export function postText(ad: Pick<Ad, "legenda" | "hashtags">): string {
   return `${ad.legenda}\n\n${ad.hashtags.join(" ")}`.trim();
-}
-
-/** Compartilhar o ARQUIVO pelo menu nativo (Web Share API nível 2). Sem suporte: devolve "unsupported" e a tela
- *  oferece baixar + copiar. Cancelar o menu não é erro. */
-export async function shareVideoFile(url: string, filename: string, text: string): Promise<"shared" | "cancelled" | "unsupported"> {
-  const nav = globalThis.navigator as Navigator | undefined;
-  if (!nav?.share || !nav.canShare) return "unsupported";
-  const blob = await (await fetch(url, { credentials: "same-origin" })).blob();
-  const file = new File([blob], filename, { type: "video/mp4" });
-  if (!nav.canShare({ files: [file] })) return "unsupported";
-  try {
-    await nav.share({ files: [file], text });
-    return "shared";
-  } catch (e) {
-    if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
-    throw e;
-  }
 }
 
 /** O navegador PROMETE compartilhar arquivos? (a confirmação final é o canShare com o arquivo, no clique) */
@@ -37,60 +16,100 @@ export function canShareFiles(): boolean {
   return typeof nav?.share === "function" && typeof nav?.canShare === "function";
 }
 
-const TONE: Record<DraftUpload["estado"], string> = {
-  preparado: "bg-info-soft text-info",
-  upload_iniciado: "bg-info-soft text-info",
-  enviado: "bg-info-soft text-info",
-  aguardando_cliente: "bg-warning-soft text-warning",
-  publicado_verificado: "bg-success-soft text-success",
-  falhou: "bg-danger-soft text-danger",
-  desconhecido: "bg-surface-2 text-muted-foreground",
-};
+export type FetchOutcome = File | "expired" | "failed";
+export type ShareOutcome = "shared" | "cancelled" | "unsupported" | "needs-tap" | "failed";
 
-/** Revisar e levar o vídeo ao TikTok: compartilhar (menu nativo), baixar, copiar o texto, o passo a passo no app
- *  (produto e rótulo de IA) e o envio como rascunho (SIMULADO enquanto a integração oficial não existe). */
-export function SharePanel({ ad, src }: { ad: Ad; src: string }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [copied, setCopied] = useState(false);
-  const [shareMsg, setShareMsg] = useState("");
-  const [sharing, setSharing] = useState(false);
-  const supportsShare = canShareFiles();
-  const tiktok = useTikTok();
-  const drafts = useDraftUploads(ad.id);
-  const accounts = tiktok.data?.contas ?? [];
-  const key = useRef(newKey("rasc"));
-  const text = postText(ad);
-
-  const send = useMutation({
-    mutationFn: () => api.sendDraft(ad.id, { conta: accounts[0]!.id, chave: key.current }),
-    onSuccess: () => {
-      key.current = newKey("rasc");
-      void qc.invalidateQueries({ queryKey: keys.draftUploads(ad.id) });
-    },
-  });
-
-  async function copy() {
-    await navigator.clipboard?.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+/** Baixa o vídeo para compartilhar como ARQUIVO. Confere a resposta antes de criar o arquivo: link vencido ou sem
+ *  permissão ("expired"), erro do servidor, tipo que não é vídeo ou arquivo vazio ("failed"). */
+export async function fetchVideoFile(url: string, filename: string): Promise<FetchOutcome> {
+  let res: Response;
+  try {
+    res = await fetch(url, { credentials: "same-origin" });
+  } catch {
+    return "failed";
   }
+  if ([401, 403, 404, 410].includes(res.status)) return "expired";
+  if (!res.ok) return "failed";
+  const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!type.startsWith("video/")) return "failed";
+  const blob = await res.blob();
+  if (!blob.size) return "failed";
+  return new File([blob], filename, { type: type === "video/quicktime" ? type : "video/mp4" });
+}
+
+/** Abre o menu nativo com o arquivo (Web Share nível 2). Cancelar o menu não é erro; perder o toque do usuário
+ *  (o download demorou) pede um segundo toque em vez de falhar. */
+export async function shareFile(file: File, text: string): Promise<ShareOutcome> {
+  const nav = globalThis.navigator as (Navigator & { userActivation?: { isActive: boolean } }) | undefined;
+  if (!nav?.share || !nav.canShare) return "unsupported";
+  let ok = false;
+  try {
+    ok = nav.canShare({ files: [file] });
+  } catch {
+    ok = false;
+  }
+  if (!ok) return "unsupported";
+  if (nav.userActivation && !nav.userActivation.isActive) return "needs-tap";
+  try {
+    await nav.share({ files: [file], text });
+    return "shared";
+  } catch (e) {
+    const name = e instanceof DOMException || e instanceof Error ? e.name : "";
+    if (name === "AbortError") return "cancelled";
+    if (name === "NotAllowedError") return "needs-tap";
+    if (name === "TypeError" || name === "DataError") return "unsupported";
+    return "failed";
+  }
+}
+
+/** Levar o vídeo ao TikTok com a ajuda da Cenara: compartilhar o arquivo (menu nativo), baixar, copiar o texto e o
+ *  passo a passo no app. A Cenara não publica nem confirma publicação: quem publica é o cliente, no TikTok. */
+export function SharePanel({
+  src,
+  filename,
+  text,
+  cartWarning = false,
+  realPerson = false,
+}: {
+  src: string;
+  filename: string;
+  text: string;
+  cartWarning?: boolean;
+  realPerson?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [again, setAgain] = useState(false);
+  const running = useRef(false);
+  const supportsShare = canShareFiles();
+
   async function share() {
-    setSharing(true);
-    setShareMsg("");
+    if (running.current) return; // clique duplo: um compartilhamento por vez
+    running.current = true;
+    setBusy(true);
+    setMsg("");
     try {
-      const r = await shareVideoFile(src, ad.arquivo, text);
-      if (r === "unsupported") setShareMsg(t("share.unsupported"));
-    } catch {
-      setShareMsg(t("share.failed"));
+      let f = file;
+      if (!f) {
+        const got = await fetchVideoFile(src, filename);
+        if (got === "expired") return setMsg(t("share.expired"));
+        if (got === "failed") return setMsg(t("share.failed"));
+        f = got;
+        setFile(got);
+      }
+      const r = await shareFile(f, text);
+      setAgain(r === "needs-tap");
+      if (r === "unsupported") setMsg(t("share.unsupported"));
+      else if (r === "needs-tap") setMsg(t("share.tapAgain"));
+      else if (r === "failed") setMsg(t("share.failed"));
+      else if (r === "shared") setMsg(t("share.shared"));
     } finally {
-      setSharing(false);
+      running.current = false;
+      setBusy(false);
     }
   }
-
-  const realPerson = drafts.data?.pessoa_real ?? false;
-  const envios = drafts.data?.envios ?? [];
-  const active = envios.some((e) => e.estado !== "falhou");
 
   return (
     <section className="space-y-4 card p-5" aria-labelledby="share-title" data-testid="share-panel">
@@ -103,29 +122,32 @@ export function SharePanel({ ad, src }: { ad: Ad; src: string }) {
 
       <div className="flex flex-wrap gap-2">
         {supportsShare && (
-          <Button onClick={() => void share()} disabled={sharing} data-testid="share-video">
-            {sharing ? <Loader2 className="animate-spin" aria-hidden /> : <Share2 aria-hidden />} {t("share.share")}
+          <Button onClick={() => void share()} disabled={busy} data-testid={again ? "share-now" : "share-video"}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Share2 aria-hidden />} {again ? t("share.shareNow") : t("share.share")}
           </Button>
         )}
         <Button asChild variant={supportsShare ? "outline" : "default"}>
-          <a href={src} download={ad.arquivo} data-testid="share-download">
+          <a href={src} download={filename} data-testid="share-download">
             <Download aria-hidden /> {t("share.download")}
           </a>
         </Button>
-        <Button variant="outline" onClick={() => void copy()} data-testid="share-copy">
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t("video.copied") : t("share.copy")}
-        </Button>
+        <CopyButton text={text} label={t("share.copy")} testId="share-copy" size="default" />
       </div>
-      {shareMsg && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {shareMsg}
+      {msg && (
+        <p role="status" className="text-xs text-muted-foreground" data-testid="share-status">
+          {msg}
         </p>
       )}
       {supportsShare && <p className="text-2xs text-subtle-foreground">{t("share.textNote")}</p>}
 
-      {ad.chamada_carrinho && (
+      {cartWarning && (
         <p className="flex items-start gap-2 rounded-xl bg-warning-soft p-3 text-[13px] text-warning" data-testid="share-cart-warning">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> {t("share.cartWarning")}
+        </p>
+      )}
+      {realPerson && (
+        <p className="flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-[13px] text-muted-foreground" data-testid="share-real-person">
+          <UserRound className="mt-0.5 size-4 shrink-0" aria-hidden /> {t("share.realPerson")}
         </p>
       )}
 
@@ -133,50 +155,11 @@ export function SharePanel({ ad, src }: { ad: Ad; src: string }) {
         <p className="mb-2 text-[13px] font-semibold">{t("share.stepsTitle")}</p>
         <ol className="list-decimal space-y-1.5 pl-5 text-[13px] text-muted-foreground" data-testid="share-steps">
           <li>{t("share.steps.open")}</li>
+          <li>{t("share.steps.account")}</li>
           <li>{t("share.steps.paste")}</li>
-          <li>{t("share.steps.product")}</li>
           <li>{t("share.steps.ai")}</li>
           <li>{t("share.steps.publish")}</li>
         </ol>
-      </div>
-
-      <div className="space-y-3 border-t border-border pt-4" data-testid="draft-upload">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold">
-            <Inbox className="size-4" aria-hidden /> {t("share.draft.title")}
-          </p>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning">
-            <FlaskConical className="size-3" aria-hidden /> {t("publishing.kinds.simulated")}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground">{t("share.draft.hint")}</p>
-        {realPerson ? (
-          <p className="text-xs text-danger" data-testid="draft-real-person">
-            {t("share.draft.realPerson")}
-          </p>
-        ) : accounts.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("share.draft.needsAccount")}</p>
-        ) : (
-          <Button size="sm" variant="outline" onClick={() => send.mutate()} disabled={send.isPending || active} data-testid="draft-send">
-            {send.isPending && <Loader2 className="animate-spin" aria-hidden />} {t("share.draft.send")}
-          </Button>
-        )}
-        {send.isError && (
-          <p role="alert" className="text-xs text-danger">
-            {errorMessage(send.error, t)}
-          </p>
-        )}
-        {envios.length > 0 && (
-          <ul className="space-y-1.5">
-            {envios.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center gap-2 text-[13px]" data-testid="draft-state" data-state={e.estado}>
-                <span className={cn("rounded-full px-2 py-0.5 text-2xs font-semibold", TONE[e.estado])}>{t(`share.draft.states.${e.estado}`)}</span>
-                {e.estado === "aguardando_cliente" && <span className="text-xs text-muted-foreground">{t("share.draft.finishInApp")}</span>}
-                {e.erro && <span className="w-full text-xs text-danger">{e.erro}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </section>
   );

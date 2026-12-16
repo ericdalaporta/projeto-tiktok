@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
-import { ArrowLeft, Check, Copy, Download, Info, Loader2, RotateCw, Star } from "lucide-react";
+import { ArrowLeft, CalendarPlus, Check, ChevronRight, Download, FlaskConical, Info, Loader2, RotateCw, Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useParams } from "react-router";
 import { toast } from "sonner";
@@ -10,7 +10,11 @@ import { PhoneFrame } from "@/components/media/Phone";
 import { AdMenu } from "@/components/media/AdMenu";
 import { StatusBadge } from "@/components/media/Thumb";
 import { VideoPlayer } from "@/components/media/VideoPlayer";
-import { SharePanel } from "@/components/publishing/SharePanel";
+import { CopyButton } from "@/components/publishing/CopyButton";
+import { DraftUploadPanel } from "@/components/publishing/DraftUploadPanel";
+import { PlanStateBadge } from "@/components/publishing/PlanDetail";
+import { PlanEditor } from "@/components/publishing/PlanEditor";
+import { postText, SharePanel } from "@/components/publishing/SharePanel";
 import { PublishPanel } from "@/components/publishing/PublishPanel";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,13 +27,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { keys, useAccount, useAd } from "@/hooks/queries";
+import { keys, useAccount, useAd, useDraftUploads, usePlans } from "@/hooks/queries";
 import { api, newKey } from "@/services/api";
 import type { Ad, CaptionStyle } from "@/types/api";
 import { formatDate, formatSeconds } from "@/lib/format";
+import { dayKey } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 function Progress({ ad }: { ad: Ad }) {
@@ -105,77 +108,72 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PostEditor({ ad }: { ad: Ad }) {
+/** A sugestão do texto do post, só para ver e copiar. Quem edita a descrição e as hashtags é o editor da publicação
+ *  planejada (cada publicação guarda o próprio texto): aqui não há um segundo editor concorrendo. */
+function PostSuggestion({ ad, onPlan }: { ad: Ad; onPlan: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [legenda, setLegenda] = useState(ad.legenda);
-  const [tags, setTags] = useState(ad.hashtags.join(" "));
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    setLegenda(ad.legenda);
-    setTags(ad.hashtags.join(" "));
-  }, [ad.legenda, ad.hashtags]);
-  const dirty = legenda !== ad.legenda || tags !== ad.hashtags.join(" ");
-  const save = useMutation({
-    mutationFn: () => api.editAd(ad.id, { legenda, hashtags: tags.split(/[\s,]+/).filter(Boolean) }),
-    onSuccess: (a) => qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a })),
-  });
   // volta à sugestão guardada no servidor: sem IA, sem custo, sem franquia
   const restore = useMutation({
     mutationFn: () => api.editAd(ad.id, { restaurar_texto: true }),
     onSuccess: (a) => qc.setQueryData(keys.ad(ad.id), (old: Ad | undefined) => ({ ...old, ...a })),
   });
   return (
-    <section className="space-y-3 card p-5">
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="legenda" className="text-[14px] font-semibold">
-            {t("video.post")}
-          </Label>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              void navigator.clipboard?.writeText(`${legenda}\n\n${tags}`.trim()).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
-          >
-            {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? t("video.copied") : t("video.copy")}
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">{t("video.postHint")}</p>
-        <Textarea id="legenda" rows={4} value={legenda} maxLength={2000} onChange={(e) => setLegenda(e.target.value)} data-testid="post-text" />
+    <section className="space-y-3 card p-5" aria-labelledby="post-title" data-testid="post-suggestion">
+      <div className="space-y-1">
+        <h2 id="post-title" className="text-[14px] font-semibold">
+          {t("video.postSuggestion")}
+        </h2>
+        <p className="text-xs text-muted-foreground">{t("video.postSuggestionHint")}</p>
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="tags">{t("video.hashtags")}</Label>
-        <Input id="tags" value={tags} placeholder={t("video.hashtagsPh")} onChange={(e) => setTags(e.target.value)} aria-describedby="tags-hint" />
-        <p id="tags-hint" className="text-2xs text-subtle-foreground">
-          {t("video.hashtagsHint")}
+      <p className="text-[13.5px] leading-relaxed whitespace-pre-line" data-testid="post-text">
+        {ad.legenda || "—"}
+      </p>
+      {ad.hashtags.length > 0 && (
+        <p className="flex flex-wrap gap-1.5" aria-label={t("planning.hashtags")}>
+          {ad.hashtags.map((h) => (
+            <span key={h} className="rounded-full bg-surface-2 px-2 py-0.5 text-xs text-info">
+              {h}
+            </span>
+          ))}
         </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {ad.texto_editado && !dirty && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="mr-auto"
-            onClick={() => restore.mutate()}
-            disabled={restore.isPending}
-            title={t("video.restoreTextHint")}
-            data-testid="post-restore"
-          >
+      )}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button onClick={onPlan} data-testid="plan-from-video">
+          <CalendarPlus aria-hidden /> {t("planning.newTitle")}
+        </Button>
+        <CopyButton text={postText(ad)} label={t("share.copy")} testId="post-copy" size="default" />
+        {ad.texto_editado && (
+          <Button size="sm" variant="ghost" onClick={() => restore.mutate()} disabled={restore.isPending} title={t("video.restoreTextHint")} data-testid="post-restore">
             <RotateCw aria-hidden /> {t("video.restoreText")}
           </Button>
         )}
-        {restore.isError && <span className="text-xs text-danger">{errorMessage(restore.error, t)}</span>}
-        {save.isError && <span className="text-xs text-danger">{errorMessage(save.error, t)}</span>}
-        {save.isSuccess && !dirty && <span className="text-xs text-success">{t("common.saved")}</span>}
-        <Button size="sm" variant="outline" disabled={!dirty || save.isPending} onClick={() => save.mutate()} data-testid="post-save">
-          {t("common.save")}
-        </Button>
       </div>
+      {restore.isError && <p className="text-xs text-danger">{errorMessage(restore.error, t)}</p>}
+    </section>
+  );
+}
+
+/** As publicações planejadas deste vídeo (abrem em Publicações). */
+function VideoPlans({ ad }: { ad: Ad }) {
+  const { t } = useTranslation();
+  const plans = usePlans();
+  const mine = (plans.data?.planos ?? []).filter((p) => p.video === ad.id && p.estado !== "cancelado");
+  if (!mine.length) return null;
+  return (
+    <section className="space-y-2 card p-5" data-testid="video-plans">
+      <p className="text-[14px] font-semibold">{t("planning.ofThisVideo")}</p>
+      <ul className="divide-y divide-border">
+        {mine.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 py-2 text-[13px]" data-testid="video-plan" data-state={p.estado}>
+            <span className="tabular flex-1 text-muted-foreground">{formatDate(p.quando, true)}</span>
+            <PlanStateBadge state={p.estado} />
+            <Link to={`/publicacoes?plano=${encodeURIComponent(p.id)}&dia=${dayKey(new Date(p.quando))}`} className="touch-link text-xs font-medium hover:underline">
+              {t("planning.open")}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -344,6 +342,9 @@ export default function VideoPage() {
   const q = useAd(id);
   const account = useAccount();
   const [version, setVersion] = useState<number | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const uploads = useDraftUploads(id, q.data?.estado === "pronto");
+  const realPerson = uploads.data?.pessoa_real ?? false;
   useEffect(() => {
     if (hash === "#publicar" && q.data?.estado === "pronto") document.getElementById("publicar")?.scrollIntoView({ block: "start" });
   }, [hash, q.data?.estado]);
@@ -443,13 +444,25 @@ export default function VideoPage() {
 
           {ad.estado === "pronto" && (
             <>
-              <PostEditor ad={ad} />
-              <CaptionStylePicker ad={ad} />
+              <PostSuggestion ad={ad} onPlan={() => setPlanning(true)} />
+              <VideoPlans ad={ad} />
               <div id="publicar" className="scroll-mt-8 space-y-5">
-                <SharePanel ad={ad} src={src} />
-                <PublishPanel ad={ad} />
+                <SharePanel src={src} filename={ad.arquivo} text={postText(ad)} cartWarning={!!ad.chamada_carrinho} realPerson={realPerson} />
               </div>
+              <CaptionStylePicker ad={ad} />
               <RatingForm ad={ad} problems={account.data?.problemas ?? {}} />
+              <details className="group card" data-testid="sim-section">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
+                  <FlaskConical className="size-4 text-warning" aria-hidden /> {t("publishing.sim.title")}
+                  <ChevronRight className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
+                </summary>
+                <div className="space-y-5 border-t border-border p-5">
+                  <p className="text-xs text-muted-foreground">{t("publishing.sim.videoHint")}</p>
+                  <DraftUploadPanel ad={ad} />
+                  <PublishPanel ad={ad} />
+                </div>
+              </details>
+              <PlanEditor open={planning} onOpenChange={setPlanning} videoId={ad.id} />
             </>
           )}
 

@@ -7,6 +7,9 @@ import type {
   CreateSummary,
   CreatorInfo,
   DraftUpload,
+  PlanInput,
+  PlanState,
+  PublicationPlan,
   DuplicateDraft,
   Preferences,
   ProfileResponse,
@@ -117,6 +120,12 @@ export const api = {
       ? request<SavedDraft>("PUT", `/rascunhos/${encodeURIComponent(id)}`, { dados, etapa })
       : request<SavedDraft>("POST", "/rascunhos", { dados, etapa }),
   deleteDraft: (id: string) => request<{ ok: boolean }>("DELETE", `/rascunhos/${encodeURIComponent(id)}`),
+  plans: () => request<{ planos: PublicationPlan[]; real: boolean }>("GET", "/planos-publicacao"),
+  createPlan: (body: PlanInput & { chave: string }) => request<PublicationPlan>("POST", "/planos-publicacao", body),
+  editPlan: (id: string, body: Partial<PlanInput> & { restaurar_texto?: boolean }) =>
+    request<PublicationPlan>("PATCH", `/planos-publicacao/${encodeURIComponent(id)}`, body),
+  setPlanState: (id: string, estado: PlanState) => request<PublicationPlan>("POST", `/planos-publicacao/${encodeURIComponent(id)}/estado`, { estado }),
+  cancelPlan: (id: string) => request<PublicationPlan>("POST", `/planos-publicacao/${encodeURIComponent(id)}/cancelar`),
   renameDraft: (id: string, titulo: string) => request<SavedDraft>("PATCH", `/rascunhos/${encodeURIComponent(id)}`, { titulo }),
   duplicateDraft: (id: string) => request<SavedDraft>("POST", `/rascunhos/${encodeURIComponent(id)}/duplicar`),
   profile: () => request<ProfileResponse>("GET", "/perfil/analise"),

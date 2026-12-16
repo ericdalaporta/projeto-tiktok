@@ -162,6 +162,8 @@ export interface Ad {
   falas_mudaram: boolean;
   /** o texto do post foi editado (dá para restaurar a sugestão sem custo) */
   texto_editado?: boolean;
+  /** a sugestão original do texto do post (restaurar não custa nada) */
+  sugestao?: { legenda: string; hashtags: string[] };
   /** a narração ou o texto na tela chamam para o carrinho: o produto precisa ser adicionado no TikTok */
   chamada_carrinho?: boolean;
   conta?: AccountSummary;
@@ -408,4 +410,48 @@ export interface DraftUpload {
   atualizado: number;
   legenda_transferida: boolean;
   ancora_produto: boolean;
+}
+
+/** Publicação PLANEJADA (Missão 10): um vídeo pronto, um dia e hora, e o texto daquela publicação. Não é envio:
+ *  chegar a hora deixa "pronto para compartilhar"; quem publica é o cliente, no app do TikTok. */
+export type PlanState = "planejado" | "pronto" | "aguardando_tiktok" | "informado" | "confirmado" | "falhou" | "cancelado";
+export const ACTIVE_PLAN_STATES: readonly PlanState[] = ["planejado", "pronto", "aguardando_tiktok"];
+export interface PlanVideoInfo {
+  existe: boolean;
+  pronto: boolean;
+  nome?: string;
+  capa?: string | null;
+  foto?: string | null;
+  video?: string | null;
+  arquivo?: string;
+  duracao_s?: number | null;
+  modo?: ModeKey;
+  pessoa_real?: boolean;
+  /** vídeo antigo cuja narração convida para o carrinho (limite comunicado ao compartilhar) */
+  chamada_carrinho?: boolean;
+}
+export interface PublicationPlan {
+  id: string;
+  video: string;
+  estado: PlanState;
+  estado_nome: string;
+  /** ISO 8601 em UTC; a tela mostra no fuso do navegador */
+  quando: string;
+  fuso: string;
+  legenda: string;
+  hashtags: string[];
+  texto_editado: boolean;
+  editavel: boolean;
+  proximos: PlanState[];
+  motivo: string;
+  criado: number;
+  atualizado: number;
+  video_info: PlanVideoInfo;
+}
+export interface PlanInput {
+  video: string;
+  quando: string;
+  fuso: string;
+  legenda: string;
+  hashtags: string[];
 }

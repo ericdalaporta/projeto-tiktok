@@ -7,9 +7,9 @@ Gasto real autorizado: **R$ 0,00**. Nada de inferência paga, publicação real,
 | Checkpoint | Estado | Commit |
 |---|---|---|
 | A. Investigação e plano | feito (plano aprovado) | — |
-| B. Meus vídeos em duas abas | feito | (este) |
-| C. Publicações = planejamento | pendente | |
-| D. Sem carrinho, CTA contextual, compartilhar robusto | pendente | |
+| B. Meus vídeos em duas abas | feito | `ede6b97` |
+| C. Publicações = planejamento | feito | (este) |
+| D. Sem carrinho, CTA contextual, compartilhar robusto | interface e compartilhar feitos; narração pendente | |
 | E. Produtos em alta + importar por link | pendente | |
 | F. Visual + G. finanças | pendente | |
 | Revisão, testes, docs, push | pendente | |
@@ -33,3 +33,51 @@ Linha de base (HEAD `4ce1959`, antes de qualquer mudança): backend 488 OK, tsc 
   (`/criar?rascunho=<id>`). Antes, a cópia só existia na navegação e se perdia.
 - Sair da criação e guardar, indo para Meus vídeos, abre direto a aba Rascunhos.
 - Nada disso usa a franquia, reserva gasto ou chama provedor (testado: `tests/test_missao10.py`, `library.test.tsx`).
+
+## C. Publicações: um espaço de planejamento
+
+- Um plano de publicação é uma coisa só, separada do rascunho e do vídeo: tabela `planos_publicacao` em
+  `publicacao.db` (`planejamento.py`). Não precisa de conta do TikTok conectada, não mexe na franquia nem no razão.
+- Dois caminhos, um modelo:
+  - **A**, pela página do vídeo: "Planejar publicação" (ou o menu do cartão em Meus vídeos);
+  - **B**, por Publicações: escolher um dia no calendário, "Planejar neste dia", escolher um vídeo pronto.
+- O editor do plano (tela cheia no celular) tem: vídeo (só vídeos prontos, com troca), data e hora no fuso do cliente
+  (o fuso aparece), "Descrição da publicação" com contador (até 2.200), hashtags (3 a 6), "Restaurar texto sugerido",
+  Copiar (honesto), Salvar e Cancelar, e avisa antes de descartar alterações.
+- Cada plano guarda a própria cópia do texto. A sugestão vem do roteiro do vídeo; a página do vídeo mostra só a
+  sugestão, com Copiar e o atalho para planejar. Não há mais dois editores do mesmo texto.
+- Estados, com o nome que o cliente vê:
+
+  | Estado | Rótulo | Como chega lá |
+  |---|---|---|
+  | `planejado` | Planejado | ao criar ou reagendar |
+  | `pronto` | Pronto para compartilhar | **derivado**: a hora chegou. Hora passada ≠ publicado; nada é enviado |
+  | `aguardando_tiktok` | Aguardando finalização no TikTok | o cliente diz "Enviei ao TikTok" |
+  | `informado` | Publicação informada por você | o cliente diz "Publiquei" |
+  | `confirmado` | Publicado — confirmado pelo TikTok | reservado: nenhuma rota chega aqui sem verificação real (testado) |
+  | `falhou` | Falhou | o cliente diz "Não deu certo" |
+  | `cancelado` | Cancelado | cancelar, ou o vídeo foi excluído |
+
+- Idempotência por `chave` (o mesmo pedido repetido devolve o mesmo plano). Um índice único parcial impede dois planos
+  ativos do mesmo vídeo no mesmo minuto; o mesmo vídeo pode ir em outra data, e um dia pode ter vários planos.
+- Data e hora: o cliente escolhe no fuso dele; o servidor guarda em UTC, recusa o passado e mais de um ano à frente.
+  O calendário agrupa pelo dia local do navegador (`lib/plans.ts`, testado).
+- Excluir um vídeo cancela os planos ativos dele ("O vídeo foi excluído."), e a confirmação de exclusão diz quantos
+  serão cancelados. A listagem também conserta órfãos de dados antigos.
+- Calendário: miniatura, hora e nome de cada plano; vários por dia com "+N"; no celular, pontos e o painel do dia
+  abaixo. `?mes=&dia=&plano=` na URL.
+- Pessoa real no vídeo: planejar e compartilhar à mão continuam permitidos, com aviso; os caminhos automáticos
+  (envio de rascunho e Direct Post, ambos simulados) continuam bloqueados (403). A Cenara não diz que impede a postagem
+  manual do arquivo baixado.
+- A publicação automática simulada (contas de demonstração, agendar, publicar) continua existindo, recolhida em
+  "Publicação automática — simulação", com o rótulo de simulação.
+- Compartilhar (parte da fase D, feita junto): "Copiado" só aparece quando a cópia funcionou; se o navegador recusar,
+  surge um campo com o texto selecionado para copiar à mão. O compartilhamento do arquivo confere a resposta (HTTP,
+  tipo `video/*`, tamanho), diz "link expirado" para 401/403/404/410, ignora o cancelamento, oferece "Compartilhar
+  agora" quando o navegador perdeu o toque durante o download e não dispara duas vezes com clique duplo. Os passos
+  lembram de conferir a conta do TikTok e de ligar o rótulo de conteúdo gerado por IA da plataforma (a linha no texto
+  não substitui o rótulo).
+- O cartão "Produto vinculado — Indisponível" e o passo "vincule o produto" saíram das telas do cliente.
+
+Verificação deste checkpoint: backend 503 OK, `tsc -b` limpo, vitest 83/83, build OK, e2e cliente 18/18 (passos 11,
+12 e 12b cobrem os dois caminhos, o calendário e o estado "Aguardando finalização no TikTok").

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, Loader2, MoreHorizontal, Pencil, Play, RotateCw, Send, Trash2 } from "lucide-react";
+import { CalendarPlus, Copy, Download, Loader2, MoreHorizontal, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -15,8 +15,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { PlanEditor } from "@/components/publishing/PlanEditor";
 import { fromDuplicate } from "@/features/create/draft";
-import { keys } from "@/hooks/queries";
+import { keys, usePlans } from "@/hooks/queries";
+import { isActive } from "@/lib/plans";
 import { api } from "@/services/api";
 import type { Ad, AdListItem } from "@/types/api";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,10 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
   const qc = useQueryClient();
   const [rename, setRename] = useState(false);
   const [remove, setRemove] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  // antes de excluir: quantas publicações planejadas dependem deste vídeo (serão canceladas, nada fica órfão)
+  const plans = usePlans(remove);
+  const dependents = (plans.data?.planos ?? []).filter((p) => p.video === ad.id && isActive(p.estado)).length;
   const [name, setName] = useState(ad.nome);
   const ready = ad.estado === "pronto" && !!ad.video;
 
@@ -50,6 +56,7 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
     onSuccess: () => {
       setRemove(false);
       void qc.invalidateQueries({ queryKey: keys.ads });
+      void qc.invalidateQueries({ queryKey: keys.plans });
       toast.success(t("library.deleted"));
       if (inPage) void nav("/meus-videos");
     },
@@ -112,8 +119,8 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
             <Pencil /> {t("library.rename")}
           </DropdownMenuItem>
           {ready && (
-            <DropdownMenuItem onSelect={() => void nav(`/anuncio/${ad.id}#publicar`)}>
-              <Send /> {t("library.publish")}
+            <DropdownMenuItem onSelect={() => setPlanning(true)} data-testid="menu-plan">
+              <CalendarPlus /> {t("planning.newTitle")}
             </DropdownMenuItem>
           )}
           {ad.estado !== "produzindo" && (
@@ -162,17 +169,23 @@ export function AdMenu({ ad, className, inPage = false }: { ad: Item; className?
             <DialogTitle>{t("library.delete")}</DialogTitle>
             <DialogDescription>{t("video.deleteConfirm")}</DialogDescription>
           </DialogHeader>
+          {dependents > 0 && (
+            <p className="rounded-xl bg-warning-soft p-3 text-[13px] text-warning" data-testid="delete-plans">
+              {t("library.deletePlans", { count: dependents })}
+            </p>
+          )}
           {doDelete.isError && <p className="text-[13px] text-danger">{errorMessage(doDelete.error, t)}</p>}
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost">{t("common.cancel")}</Button>
             </DialogClose>
-            <Button variant="destructive" onClick={() => doDelete.mutate()} disabled={doDelete.isPending} data-testid="delete-confirm">
+            <Button variant="destructive" onClick={() => doDelete.mutate()} disabled={doDelete.isPending || plans.isPending} data-testid="delete-confirm">
               {t("common.remove")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {planning && <PlanEditor open={planning} onOpenChange={setPlanning} videoId={ad.id} />}
     </>
   );
 }

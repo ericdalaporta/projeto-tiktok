@@ -34,6 +34,7 @@ import planos
 import perfil
 import publicacao
 import envio_tiktok
+import planejamento
 import radar
 import rascunhos
 from common import cookie_key, error, key_required
@@ -194,6 +195,7 @@ app.include_router(criador.router)
 app.include_router(comercial.router)
 app.include_router(publicacao.router)
 app.include_router(envio_tiktok.router)
+app.include_router(planejamento.router)
 app.include_router(pagamentos.router)
 app.include_router(perfil.router)
 app.include_router(radar.router)

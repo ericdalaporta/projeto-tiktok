@@ -660,6 +660,9 @@ def anuncio_para_cliente(v: dict) -> dict:
             "duracao_s": render.get("dur") if estado == "pronto" else None,
             "arquivo": re.sub(r"[^\w-]+", "-", direcao.norm(nome))[:40].strip("-") + ".mp4",
             "legenda": r.get("legenda_post") or "", "hashtags": r.get("hashtags") or [],
+            # a sugestão original (para "Restaurar texto sugerido" no editor da publicação, sem custo)
+            "sugestao": {"legenda": r.get("legenda_sugerida") or r.get("legenda_post") or "",
+                         "hashtags": list(r.get("hashtags_sugeridas") or r.get("hashtags") or [])},
             "texto_editado": bool(r.get("legenda_sugerida")) and (r.get("legenda_post") != r.get("legenda_sugerida") or
                                                                  (r.get("hashtags") or []) != r.get("hashtags_sugeridas")),
             "chamada_carrinho": fala_cita_carrinho(v),
@@ -1106,7 +1109,8 @@ async def apagar_anuncio(request: Request, vid: str):
     if criador._ocupado(v):
         return error(409, "Espere o vídeo terminar.")
     criador._arquivo(vid).unlink(missing_ok=True)
-    return {"ok": True}
+    import planejamento                                  # nada fica órfão no calendário
+    return {"ok": True, "planos_cancelados": planejamento.ao_apagar_video(v["cliente"], vid)}
 
 
 # ── biblioteca: duplicar, avaliar, produtos salvos e preferências ─────────────────────────

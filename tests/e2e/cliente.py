@@ -322,14 +322,21 @@ def passos(pagina) -> None:
         assert destino.read_bytes()[4:8] == b"ftyp"
         sem_vazamento("Vídeo pronto")
 
-    with passo("11. editar o texto do post sem usar vídeo do plano"):
-        tid("post-text").fill("Garrafa térmica azul, gelada o dia todo.\n\nVídeo criado com IA.")
-        tid("post-save").click()
-        pagina.wait_for_function("() => document.querySelector('[data-testid=post-save]').disabled", timeout=10000)
+    with passo("11. planejar a publicação pelo vídeo (caminho A), sem usar vídeo do plano"):
+        assert tid("post-suggestion").locator("textarea").count() == 0     # sem editor concorrente no vídeo
+        tid("plan-from-video").click()
+        tid("plan-editor").wait_for()
+        pagina.wait_for_function("() => document.querySelector('[data-testid=plan-text]').value.length > 0", timeout=10000)
+        tid("plan-text").fill("Garrafa térmica azul, gelada o dia todo.\n\nVídeo criado com IA.")
+        tid("plan-save").click()
+        tid("plan-editor").wait_for(state="detached")
+        tid("video-plans").wait_for()
+        assert "Planejado" in tid("video-plans").inner_text()
         st, painel = api("/api/lab/painel")
         assert len(painel["financeiro"]["pedidos"]) == 1                    # nenhum pedido novo
 
     with passo("12. publicar no TikTok (SIMULAÇÃO): conectar, agendar, cancelar e publicar"):
+        tid("sim-section").locator("summary").click()                       # a simulação fica recolhida e separada
         tid("connect-demo").click()
         tid("privacy").wait_for()
         assert "Simulado" in tid("publish-panel").inner_text()
@@ -354,6 +361,29 @@ def passos(pagina) -> None:
         pagina.wait_for_selector("[data-testid=publication][data-state=publicada]", timeout=60000)
         assert "Publicada (simulação)" in tid("publish-panel").inner_text()
         sem_vazamento("Publicar no TikTok")
+
+    with passo("12b. Publicações: o plano no calendário, planejar no dia (caminho B) e informar o envio ao TikTok"):
+        pagina.goto(BASE + "/publicacoes", wait_until="networkidle")
+        tid("calendar").wait_for()
+        assert pagina.locator("[data-testid=calendar-entry]").count() + pagina.locator("[data-testid=plan-row]").count() >= 1
+        corpo = pagina.inner_text("main")
+        assert "Post com produto" not in corpo and "TikTok Shop" not in corpo   # nada depende do carrinho
+        tid("plan-on-day").click()
+        tid("plan-editor").wait_for()
+        tid("plan-video").click()
+        pagina.get_by_role("option").first.click()
+        pagina.wait_for_function("() => document.querySelector('[data-testid=plan-text]').value.length > 0", timeout=10000)
+        tid("plan-save").click()
+        tid("plan-editor").wait_for(state="detached")
+        pagina.locator("[data-testid=day-panel] [data-testid=plan-row]").first.click()
+        tid("plan-detail").wait_for()
+        assert "confirmado pelo TikTok" not in tid("plan-detail").inner_text()
+        tid("plan-to-aguardando_tiktok").click()
+        pagina.wait_for_selector("[data-testid=plan-detail] [data-testid=plan-state][data-state=aguardando_tiktok]", timeout=10000)
+        pagina.keyboard.press("Escape")
+        st, painel = api("/api/lab/painel")
+        assert len(painel["financeiro"]["pedidos"]) == 1                    # planejar não usa a franquia
+        sem_vazamento("Publicações")
 
     with passo("13. 30 vídeos viram 29; nenhuma página mostra dado técnico; endereços antigos levam a Configurações"):
         pagina.goto(BASE + "/", wait_until="networkidle")
