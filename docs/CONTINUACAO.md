@@ -1,25 +1,51 @@
 # Continuação do desenvolvimento (checkpoint)
 
-**Missão atual:** Missão 9 — refinamento final, auditoria do pipeline de IA e prontidão de integração.
-- Branch `app-simples`. Ponto de recuperação antes dela: `f0c468e`.
-- **Relatório técnico completo** (auditoria, TikTok, CPF, política de IA, terceiros, Display API, dependências,
-  OAuth, custos do piloto, recomendação): `docs/MISSAO_9.md`.
-- **Operação:** `docs/OPERACAO.md` (agora com `operacao.py midia`, o espelho incremental da mídia).
+**Missão atual:** Missão 10 — experiência do produto, descoberta, planejamento de publicação e prontidão para o
+piloto.
+- Branch `app-simples`. Ponto de recuperação antes dela: `4ce1959`.
+- **Registro completo:** `docs/MISSAO_10.md` (o que mudou em cada fase, com os commits). Fontes de produtos:
+  `docs/FONTES_PRODUTOS.md`. Finanças do piloto: `docs/FINANCAS_PILOTO.md`. TikTok: `docs/TIKTOK_INTEGRACAO.md`.
+- **Operação:** `docs/OPERACAO.md`.
 
 **Abrir o app:** `powershell -ExecutionPolicy Bypass -File .\iniciar.ps1` (`-Reiniciar` depois de atualizar o código).
 
 **Orçamento:** R$ 0 autorizado e R$ 0 gasto. Nenhuma inferência paga, nenhuma prévia de voz paga, nenhuma cobrança
-real, nenhuma conta real conectada, nada publicado.
+real, nenhuma conta real conectada, nada publicado, nenhuma fonte de produtos contratada.
 - Vídeo de referência conferido (sha256 `46703db4…44e3`), inalterado.
 - A chave do fal exposta antes **ainda precisa ser revogada** antes de qualquer uso real.
 
-**Testes locais (Missão 9):**
-- backend 488/488 (com ffmpeg no PATH); frontend 64/64; `tsc` e build limpos;
-- ponta a ponta da área do cliente 17/17; prévia 12/12;
-- capturas em 1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro: sem rolagem lateral em nenhuma tela e sem
-  erro de JavaScript. Seleção em `docs/ui/capturas/missao9/`.
+**Testes locais (Missão 10):**
+- backend 537 OK (com ffmpeg no PATH); frontend 91/91; `tsc` e build limpos;
+- ponta a ponta da área do cliente 19/19; prévia 12/12;
+- capturas em 1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro (208 páginas): sem rolagem lateral e sem erro
+  de JavaScript. Seleção em `docs/ui/capturas/missao10/`.
 
-## Checklist da Missão 9
+## Checklist da Missão 10
+
+- [x] **B.** Meus vídeos em duas abas (Vídeos, Rascunhos), filtros na URL, rascunho renomear e duplicar (`ede6b97`).
+- [x] **C.** Publicações = planejamento: planos com texto próprio, calendário, dois caminhos para planejar, estados
+  honestos ("confirmado" nunca vem do cliente), excluir vídeo cancela os planos (`5c1f873`).
+- [x] **D.** Sem carrinho laranja nas telas, na narração e no post; fechamento por produto; compartilhar e copiar
+  que só dizem "feito" quando deu certo; aviso para vídeos antigos (`a86b73a`).
+- [x] **E.** Produtos em alta: fontes avaliadas com evidência (nenhuma ativada), demonstração sem métrica inventada,
+  ilustração própria trocável, importar pelo link com buscador seguro (`3be238e`).
+- [x] **F.** Acabamento visual revisado nas capturas (`32ce5d3`).
+- [x] **G.** Conciliação financeira sem mudar valores (`32ce5d3`).
+- [x] Revisão independente, documentação, push, CI e reinício (ver `docs/MISSAO_10.md`).
+
+## Próximos passos (decisões do fundador)
+
+1. Revogar a chave exposta do fal. Bloqueia qualquer gasto real.
+2. Piloto: câmbio (6% recomendado), teto mensal (US$ 2,80 ou 4,12), orçamento, Lara e Léo, meta do Essencial
+   (`docs/FINANCAS_PILOTO.md` §7).
+3. Produtos em alta de verdade: decidir se cadastra a Cenara como afiliada na Shopee ou publisher na Awin (as duas
+   candidatas), com leitura jurídica dos termos brasileiros (`docs/FONTES_PRODUTOS.md`).
+4. TikTok for Developers: app com empresa real, domínio, Login Kit e `video.upload`, e a revisão (`docs/MISSAO_9.md` §4).
+5. Testar o fluxo completo como cliente: descobrir ou importar → criar → Meus vídeos → planejar → compartilhar.
+
+## Histórico: Missão 9 (`48d1bc8`, `4ce1959`)
+
+### Checklist da Missão 9
 
 - [x] **P0:**
   - Moda exige "quem veste", na tela e na API; a API direta sem escolha é recusada antes de reservar;
@@ -37,7 +63,7 @@ real, nenhuma conta real conectada, nada publicado.
 - [x] **P3:** pesquisa e documentação em `docs/MISSAO_9.md`, mais a cópia da mídia.
 - [x] **P4:** testes, capturas, documentação, commits, push e CI.
 
-## Próximos passos (decisões do fundador)
+### Próximos passos da Missão 9 (registrados na época)
 
 1. Revogar a chave exposta do fal e decidir o piloto: recomendado o orçamento Equilibrado, etapa por etapa
    (`docs/MISSAO_9.md` §9).

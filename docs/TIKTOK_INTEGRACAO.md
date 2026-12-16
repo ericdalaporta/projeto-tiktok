@@ -133,3 +133,27 @@ publicações agendadas e publicadas **da simulação**. Ele não fala com o Tik
   Caminho legítimo para o futuro: o vendedor conecta a própria loja (OAuth do Partner Center) e escolhe um produto
   dele; ou envia o print da página (já aceito como foto, tratado como dado não confiável).
 - Referência: https://developers.tiktok.com/doc/product-management
+
+## Missão 10: planejamento no lugar do calendário simulado, sem carrinho, importar de outras lojas
+
+Detalhes em `docs/MISSAO_10.md`. O que muda em relação às seções acima:
+
+- **Calendário = planos de publicação.** O calendário de Publicações mostra os **planos** do cliente
+  (`planejamento.py`): vídeo, dia e hora no fuso do navegador, descrição e hashtags próprias de cada plano. Não precisa
+  de conta conectada. A simulação de publicação automática (contas de demonstração) foi para uma seção recolhida,
+  "Publicação automática (simulação)", separada do planejamento.
+- **Chegar a hora não é publicar.** Na hora marcada o plano fica "Pronto para compartilhar"; ninguém envia nada. O
+  cliente informa "Enviei ao TikTok" (aguardando finalização no app) e "Publiquei" (**informado pelo cliente**).
+  "Publicado — confirmado pelo TikTok" é reservado para uma verificação real futura; nenhuma rota o grava enquanto
+  `envio_tiktok.REAL = False`, e um teste garante isso.
+- **Carrinho laranja fora do escopo.** O passo "adicionar o produto" saiu do passo a passo. A narração nova não
+  chama para carrinho, link, bio, perfil, direct ou WhatsApp em nenhum idioma; a correção local remove a frase; a
+  descrição do post e as hashtags não usam carrinho nem `#tiktokshop`. Vídeos antigos não são refeitos: o painel avisa
+  quando a fala deles convida para o carrinho.
+- **Rótulo de IA.** O passo a passo pede para ativar o rótulo "Conteúdo gerado por IA" do próprio TikTok e para
+  conferir em qual conta o app está; a linha "Vídeo criado com IA" na descrição não substitui o rótulo.
+- **Importar pelo link (Produtos em alta).** Agora existe um campo de link para a página do produto em **outras
+  lojas** (lê só os metadados públicos da página, respeita o `robots.txt`, com proteção contra endereços internos; ver
+  `buscador.py`). Links do TikTok e da TikTok Shop continuam **recusados com explicação**, pelo mesmo motivo da seção
+  anterior: sem API pública para terceiros e sem raspagem. Avaliação das fontes de produtos em
+  `docs/FONTES_PRODUTOS.md`.
