@@ -107,9 +107,9 @@ class Idioma(unittest.TestCase):
         self.assertIn("inglês", t)
 
     def test_chamada_e_post_no_idioma(self):
-        rot = {"cenas": [{"narracao": "Grab it now. Link in bio!", "texto_tela": ""}]}
+        rot = {"cenas": [{"narracao": "Grab it now. Link in bio!", "texto_tela": "In the cart"}]}
         direcao.corrigir_roteiro(rot, [], "en")
-        self.assertIn("this video's cart", rot["cenas"][0]["narracao"])
+        self.assertEqual(rot["cenas"][0], {"narracao": "Grab it now.", "texto_tela": ""})    # sem chamada nova
         v = projeto("pov_review", idioma="es")
         v["roteiro"].update(legenda_post="Mira esto.", hashtags=["#hogar"])
         comercial._legenda_do_post(v)
@@ -134,8 +134,10 @@ class Idioma(unittest.TestCase):
             self.assertEqual(ias.pedido_voz(enum, "Hola", "", idioma="es")["language_code"], "es-419")
 
     def test_roteiro_simulado_no_idioma(self):
-        self.assertIn("cart", simulacao.roteiro("Lamp", 3, "en"))
-        self.assertIn("carrito", simulacao.roteiro("Lámpara", 3, "es"))
+        en, es = simulacao.roteiro("Lamp", 3, "en"), simulacao.roteiro("Lámpara", 3, "es")
+        self.assertIn("comments", en)                       # o fechamento no idioma do vídeo, sem carrinho (Missão 10)
+        self.assertIn("comentarios", es)
+        self.assertNotRegex(en + es, r"(?i)\bcart\b|carrito|tiktokshop")
 
 
 class FluxoModos(Base):
@@ -166,7 +168,8 @@ class FluxoModos(Base):
         self.assertEqual(fim["estado"], "pronto", fim)
         self.assertEqual((fim["modo"], fim["idioma"], fim["estilo_legenda"]), ("ugc_review", "en", "contraste"))
         self.assertIn("Video made with AI.", fim["legenda"])
-        self.assertTrue(any("cart" in f for f in fim["falas"]))
+        self.assertTrue(any("comments" in f for f in fim["falas"]))       # a fala em inglês
+        self.assertFalse(any(direcao.chamada_proibida(f) for f in fim["falas"]))
         v = criador.carregar(a["id"])
         self.assertEqual(v["roteiro"]["estilo"], "ugc_review")
         self.conferir_sem_vazamento()

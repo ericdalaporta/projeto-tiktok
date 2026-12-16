@@ -575,9 +575,11 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
                 criador._running.pop(item["video"], None)
 
 
-# A descrição não promete carrinho nem link: quem prende o produto ao vídeo é o cliente, dentro do TikTok (a âncora da
-# Cenara é simulada). Frases assim saem da sugestão; a tela de revisão lembra de adicionar o produto ao publicar.
-_CARRINHO = re.compile(r"carrinh|carrito|\bcart\b|link (na|da|in|en)( (la|mi|my))? bio|\blink\b|clique|toque no", re.I)
+# A descrição não promete carrinho, link nem mensagem privada (Missão 10: o carrinho laranja está fora do escopo e o
+# vídeo é publicado sem produto vinculado). O detector é o mesmo da narração (direcao.chamada_proibida), que só pega a
+# forma de chamada: "carrinho de bebê" como produto fica. No post, qualquer "link" sai também: a descrição do TikTok
+# não tem link clicável.
+_LINK_NO_POST = re.compile(r"\blinks?\b", re.I)
 _TAG = re.compile(r"^#[0-9A-Za-zÀ-ÖØ-öø-ÿ_]{1,30}$")
 HASHTAGS_MIN, HASHTAGS_MAX = 3, 6
 
@@ -595,7 +597,8 @@ def hashtags_validas(tags, limite: int = HASHTAGS_MAX) -> list[str]:
 
 def _sem_chamada_de_carrinho(texto: str) -> str:
     frases = re.split(r"(?<=[.!?…])\s+|\n+", texto)
-    return " ".join(f.strip() for f in frases if f.strip() and not _CARRINHO.search(f))
+    return " ".join(f.strip() for f in frases
+                    if f.strip() and not (direcao.chamada_proibida(f) or _LINK_NO_POST.search(f)))
 
 
 def _legenda_do_post(v: dict) -> None:
@@ -603,24 +606,28 @@ def _legenda_do_post(v: dict) -> None:
     paga), sem promessa de carrinho/link, sempre com a linha de IA; 3 a 6 hashtags válidas, as fixas do idioma
     incluídas. A sugestão fica guardada para "Restaurar texto sugerido" (sem custo)."""
     r = v["roteiro"]
-    _, _, _, _, linha_ia, fixas = direcao.IDIOMAS[direcao.idioma(v)]
+    _, _, _, linha_ia, fixas = direcao.IDIOMAS[direcao.idioma(v)]
     nome = ((v.get("produto") or {}).get("nome") or (v.get("fornecido") or {}).get("nome") or "").strip()
     texto = _sem_chamada_de_carrinho((r.get("legenda_post") or "").replace(linha_ia, " ").strip())
     texto = " ".join(texto.split()) or (nome + "." if nome else "")
     r["legenda_post"] = f"{texto}\n\n{linha_ia}".strip()[:2000]
     proprias = hashtags_validas(r.get("hashtags") or [], HASHTAGS_MAX - len(fixas))
     tags = hashtags_validas(proprias + list(fixas))
-    if len(tags) < HASHTAGS_MIN and nome:          # poucas: a palavra principal do nome (relevante, nada inventado)
-        palavra = max(re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]{4,}", nome) or [""], key=len).lower()
-        tags = hashtags_validas(tags + ([palavra] if palavra else []))
+    if len(tags) < HASHTAGS_MIN and nome:          # poucas: as palavras principais do nome (relevantes, nada inventado)
+        palavras = sorted(dict.fromkeys(w.lower() for w in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]{4,}", nome)), key=len,
+                          reverse=True)
+        tags = hashtags_validas(tags + palavras[:HASHTAGS_MIN - len(tags)])
     r["hashtags"] = tags
     r["legenda_sugerida"], r["hashtags_sugeridas"] = r["legenda_post"], list(tags)
 
 
 def fala_cita_carrinho(v: dict) -> bool:
-    """A narração ou o texto na tela chamam para o carrinho: o vídeo só faz sentido com o produto adicionado no TikTok."""
+    """A narração ou o texto na tela chamam para o carrinho, um link ou uma mensagem privada (vídeo feito antes da
+    Missão 10, ou texto que o próprio cliente escreveu): o aviso ao compartilhar explica que o convite fica sem destino
+    sem um produto vinculado no TikTok. Nada é refeito nem cobrado."""
     r = v.get("roteiro") or {}
-    return any(_CARRINHO.search(f"{c.get('narracao') or ''} {c.get('texto_tela') or ''}") for c in r.get("cenas") or [])
+    return any(direcao.chamada_proibida(c.get("narracao") or "") or direcao.chamada_proibida(c.get("texto_tela") or "")
+               for c in r.get("cenas") or [])
 
 
 # ── o que o cliente vê ────────────────────────────────────────────────────────────────────

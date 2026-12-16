@@ -65,7 +65,8 @@ class TextoDoPost(unittest.TestCase):
         self.assertTrue(r["legenda_post"].endswith("Vídeo criado com IA."))
         self.assertEqual(r["legenda_post"].count("Vídeo criado com IA."), 1)
         self.assertTrue(3 <= len(r["hashtags"]) <= 6, r["hashtags"])
-        self.assertIn("#tiktokshop", r["hashtags"])
+        self.assertIn("#achadinhos", r["hashtags"])
+        self.assertNotIn("#tiktokshop", r["hashtags"])          # Missão 10: sem loja do TikTok
         self.assertEqual(len({h.casefold() for h in r["hashtags"]}), len(r["hashtags"]))
         for h in r["hashtags"]:
             self.assertRegex(h, r"^#\w+$")

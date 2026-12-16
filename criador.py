@@ -1,4 +1,4 @@
-"""Criador de vídeos para o TikTok Shop: do print do produto ao MP4 vertical pronto para publicar.
+"""Criador de vídeos para o TikTok: do print do produto ao MP4 vertical pronto para publicar.
 
 Fluxo de um vídeo:
   1. print enviado → a IA multimodal lê o produto (nome, preço, características, benefícios) e onde está a foto dele;
@@ -905,11 +905,11 @@ def _restricoes_visuais(v: dict) -> str:
 
 SEQUENCIA_UNBOXING = {
     3: "1) as mãos abrem a embalagem; 2) tiram e revelam o produto, mostrando um detalhe; 3) o produto em destaque na "
-       "mão, com a chamada final",
+       "mão, com o fechamento",
     4: "1) as mãos se aproximam e abrem a embalagem; 2) revelam o produto; 3) mostram um detalhe importante; 4) o "
-       "produto em destaque, com a chamada final",
+       "produto em destaque, com o fechamento",
     5: "1) as mãos se aproximam da embalagem; 2) abrem a embalagem; 3) revelam o produto; 4) mostram detalhes "
-       "importantes; 5) o produto em destaque, com a chamada final",
+       "importantes; 5) o produto em destaque, com o fechamento",
 }
 
 
@@ -937,12 +937,12 @@ def _bloco_formato(v: dict, n: int) -> str:
         return (f"FORMATO: POV REVIEW (obrigatório)\n{comum}- Uma inspeção de perto, em {n} cenas: 1) o primeiro olhar, "
                 "o produto inteiro na mão; 2) um detalhe real de acabamento ou material bem perto da lente; 3) o tamanho "
                 "na mão ou ao lado de um objeto comum; as cenas seguintes mostram outros detalhes reais; a última "
-                "apresenta o produto inteiro, com a chamada.\n- A fala comenta o que se vê (\"olha esse acabamento\"), "
+                "apresenta o produto inteiro, com o fechamento.\n- A fala comenta o que se vê (\"olha esse acabamento\"), "
                 "nunca uma experiência de uso.\n" + onde)
     if f == "ugc_review":
         return ("FORMATO: UGC REVIEW (obrigatório)\n- Conversa com quem assiste, em tom natural de criador: a cena 1 "
                 "abre com um gancho falado que prende em até 2 segundos; depois frases curtas e diretas (\"você\"), "
-                "como quem mostra um achado a um amigo; a última cena tem a chamada para o carrinho.\n"
+                "como quem mostra um achado a um amigo; a última cena fecha com o produto bem visível e o fechamento.\n"
                 "- Nenhum rosto nem apresentador na tela: a mão de quem grava segura o produto perto da lente, câmera "
                 "do celular na altura do braço, reenquadramentos rápidos e naturais.\n"
                 "- Sem depoimento: ninguém diz que comprou, recebeu, testou ou usa há algum tempo; a conversa é sobre o "
@@ -951,7 +951,7 @@ def _bloco_formato(v: dict, n: int) -> str:
         return (f"FORMATO: CINEMATOGRÁFICO (obrigatório)\n- Nenhuma mão nem pessoa. O produto fica onde está; a câmera "
                 f"se move devagar e com controle (aproximação lenta, deslize lateral, macro de um detalhe), com luz de "
                 f"estúdio suave e um contorno de luz.\n- Sequência em {n} cenas: revelação do produto inteiro; macro "
-                "de um detalhe real; material e luz; o produto inteiro em destaque, com a chamada.\n- Fala curta e "
+                "de um detalhe real; material e luz; o produto inteiro em destaque (fechamento curto ou nenhum).\n- Fala curta e "
                 "elegante, sem exagero.\n" + onde)
     if f == "demonstracao":
         funcoes = (v.get("produto") or {}).get("caracteristicas") or []
@@ -1014,8 +1014,8 @@ def prompt_roteiro(v: dict, anterior: Optional[dict] = None, curto: Optional[int
     permitidas = direcao.CAMERAS_PERMITIDAS[entendimento(v)["risco"]["nivel"]] or tuple(CAMERAS)
     cameras = ", ".join(f'"{k}" ({d})' for k, d in CAMERAS.items() if k in permitidas)
     tipos_gancho = "; ".join(GANCHOS)
-    return f"""Você é diretor criativo e roteirista de anúncios curtos que vendem no TikTok Shop Brasil. Seu trabalho é fazer
-a pessoa parar de rolar o feed, assistir até o fim e tocar no carrinho.
+    return f"""Você é diretor criativo e roteirista de anúncios curtos para o TikTok no Brasil. Seu trabalho é fazer a pessoa
+parar de rolar o feed, assistir até o fim e lembrar do produto.
 Crie um vídeo vertical de {v['duracao']} segundos, com {n} cenas, sobre este produto:
 
 {_fatos(v)}
@@ -1042,24 +1042,32 @@ DIREÇÃO CRIATIVA (decida você, para ESTE produto, sem fórmula fixa):
   em "ganchos_considerados" e fique com o mais específico e verdadeiro. Estruturas: {tipos_gancho}.
   O gancho cria curiosidade ou identificação; não é uma lista de características
   ("cadarço laranja e solado branco" não é gancho). Nada genérico que serviria para qualquer produto. Nunca comece
-  com saudação, com o nome da marca ou com "Olha esse produto". Varie também a chamada final.
-- Cenas complementares: cada cena mostra algo novo (detalhe, uso, escala, contexto, chamada) e muda o enquadramento
-  E o movimento de câmera em relação à anterior. A última cena deixa o produto bem visível, com chamada leve para o
-  carrinho, sem prometer cores ou ofertas não exibidas.
+  com saudação, com o nome da marca ou com "Olha esse produto". Varie também o fechamento.
+- Cenas complementares: cada cena mostra algo novo (detalhe, uso, escala, contexto, fechamento) e muda o
+  enquadramento E o movimento de câmera em relação à anterior. A última cena deixa o produto bem visível, sem prometer
+  cores ou ofertas não exibidas.
 - Português do Brasil falado, como alguém gravando com o celular: frases de 4 a 12 palavras, segunda pessoa ("você"),
   sem gírias forçadas. Nada de clichês de propaganda: "você não vai acreditar", "imperdível", "revolucionário",
   "o melhor do mercado", "corre que é por tempo limitado", "compre já", "simplesmente incrível", "chegou o produto
-  que", "game changer". A compra é pelo carrinho do vídeo: nunca fale de "link na bio", direct ou WhatsApp.
+  que", "game changer".
+
+FECHAMENTO (última cena; decida para ESTE produto e ESTE formato, ou não feche com chamada nenhuma):
+- O vídeo é publicado sem produto vinculado e sem link. Nunca mande a pessoa para carrinho, cesta, loja, link, bio,
+  perfil, direct, WhatsApp ou mensagem privada, em nenhum idioma.
+- Caminhos possíveis, conforme o produto e o formato: retomar o detalhe mais marcante do que se viu; uma pergunta
+  sobre o próprio produto para quem assiste responder nos comentários; um convite para salvar o vídeo; ou nenhum
+  convite, só o produto em destaque. No cinematográfico, prefira fechamento curto ou nenhum.
+- Escreva o fechamento com as palavras deste produto; nada de fórmula pronta que serviria para qualquer vídeo.
 
 {_bloco_fala(v, n, por_cena, minimo, maximo)}- Não use no gancho nem na fala textos ou marcas que não estejam claramente informados acima.
 - Com poucos fatos, complete com o que se VÊ (acabamento, cor, quantidade, encaixe, tamanho na mão), com o uso típico
-  da categoria descrito como ação ("encaixa", "segura", "abre") e com a chamada. Nunca com números ou promessas.
+  da categoria descrito como ação ("encaixa", "segura", "abre") e com o fechamento. Nunca com números ou promessas.
 - "texto_tela" complementa a fala com uma palavra-chave ou um dado visível; não repete a frase inteira.
 
 COMO O VÍDEO É FEITO (híbrido, estética de criador brasileiro gravando com o celular):
 - Só {ia_max} cena(s) viram vídeo de IA curto ({clipe:g} s): a cena 1 (gancho) e as que você marcar com "ia": true
   (priorize a demonstração na segunda cena). As outras mostram a foto original do produto com zoom e cortes: para
-  elas, a fala deve funcionar com o produto parado na tela (detalhe, preço, chamada).
+  elas, a fala deve funcionar com o produto parado na tela (detalhe, preço, fechamento).
 - Marque "ia": true em no máximo {ia_extra} cena(s) além da cena 1.
 {('Use sempre "quadro": "produto". Comece na posição da foto, mantenha o fundo e termine a ação antes do corte para a foto.' if not plano["quadros"] else '')}
 
@@ -1098,7 +1106,7 @@ Responda só com JSON:
       "movimento": "IN ENGLISH: the real physical action with the product in this scene, from start to end"
     }}
   ],
-  "legenda_post": "descrição do post: 1 a 3 frases curtas (o que é, um detalhe que se vê, uma chamada leve), sem preço, números, promessas ou carrinho/link",
+  "legenda_post": "descrição do post: 1 a 3 frases curtas (o que é, um detalhe que se vê, um fechamento leve), sem preço, números, promessas, carrinho, link ou mensagem privada",
   "hashtags": ["3 a 6 hashtags específicas do produto e da categoria, minúsculas, sem espaço nem marca de outros"]
 }}
 "quadro": "produto" usa a foto do próprio produto como primeiro quadro (bom para mostrar detalhes);
@@ -1150,7 +1158,8 @@ async def escrever_roteiro(v: dict, cookies: dict, escolha: dict) -> None:
                     "modelo": dados.get("_modelo") or opcao["id"]}
     marcar_ia(v)
     ajustes = [{"tipo": "texto_corrigido", "gravidade": "info", "cena": 0, "descricao": f"Corrigido: {x}."}
-               for x in dict.fromkeys(direcao.corrigir_roteiro(v["roteiro"], problemas, direcao.idioma(v)))]
+               for x in dict.fromkeys(direcao.corrigir_roteiro(v["roteiro"], problemas, direcao.idioma(v),
+                                                               (v.get("produto") or {}).get("nome") or ""))]
     ajustes += direcao.ajustar_cenas(cenas, entendimento(v)["risco"], v["produto"].get("aparencia") or "",
                                      v["produto"].get("apresentacao") or "", formato_de(v))
     v["roteiro"]["ajustes"] = ajustes
@@ -1815,7 +1824,7 @@ def clipe_utilizavel(v: dict, c: dict, escolha: dict) -> bool:
 
 
 # ── 4b. revisão de qualidade (modelos de visão gratuitos) ─────────────────────────────────
-PROMPT_REVISAO = """Você é revisor de qualidade de anúncios em vídeo para o TikTok Shop. Seja justo e preciso.
+PROMPT_REVISAO = """Você é revisor de qualidade de anúncios em vídeo para o TikTok. Seja justo e preciso.
 A imagem tem 4 painéis lado a lado. Painel 1 (à esquerda): a foto real do produto. Painéis 2, 3 e 4: quadros, em
 ordem, de um clipe gerado por IA a partir dessa foto (o produto se mexe; ângulo, reflexo e perspectiva mudam).
 Produto: {aparencia}

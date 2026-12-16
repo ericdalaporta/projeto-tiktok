@@ -59,8 +59,8 @@ PADRAO = "espelho"
 PESSOAS = {"mulher": "a fictional adult woman in her late twenties with a natural look, average body, natural skin texture",
            "homem": "a fictional adult man in his late twenties with a natural look, average build, natural skin texture"}
 PESSOA_PADRAO = "mulher"
-HASHTAGS = {"pt-BR": ["#moda", "#look", "#tiktokshop", "#achadinhos"], "en": ["#fashion", "#ootd", "#tiktokshop"],
-            "es": ["#moda", "#outfit", "#tiktokshop"]}
+HASHTAGS = {"pt-BR": ["#moda", "#look", "#achadinhos"], "en": ["#fashion", "#ootd", "#outfit"],   # sem #tiktokshop
+            "es": ["#moda", "#outfit", "#estilo"]}
 
 
 def estilo(v: dict) -> str:

@@ -144,14 +144,14 @@ FALAS = {  # roteiro simulado em cada idioma do vídeo (sem IA): só para a demo
             "Notice the finish and the shape, just like in the photo.",
             "It's the kind of product that catches your eye right away.",
             "Here it is from a few angles so you can see what it's like.",
-            "If you like it, it's right here in this video's cart."], "Look at this detail", "{nome} up close.",
-           ["#tiktokshop", "#tiktokmademebuyit"]),
+            "Which detail caught your eye first? Tell me in the comments."], "Look at this detail", "{nome} up close.",
+           ["#tiktokfinds", "#musthave"]),
     "es": (["¡Mira {nome}! Se ve cada detalle de cerca.",
             "Fíjate en el acabado y la forma, tal como en la foto.",
             "Es el tipo de producto que llama la atención de inmediato.",
             "Aquí lo ves desde varios ángulos para que sepas cómo es.",
-            "Si te gustó, está aquí en el carrito de este video."], "Mira este detalle", "{nome} de cerca.",
-           ["#tiktokshop", "#hallazgos"]),
+            "¿Qué detalle te llamó la atención primero? Cuéntame en los comentarios."], "Mira este detalle",
+           "{nome} de cerca.", ["#hallazgos", "#producto"]),
 }
 
 
@@ -161,13 +161,13 @@ def roteiro(nome: str, n: int, idioma: str = "pt-BR") -> str:
         modelos, gancho, legenda, tags = FALAS[idioma]
         falas = [f.format(nome=nome) for f in modelos]
     else:
-        gancho, legenda, tags = "Olha esse detalhe", "{nome} em detalhes.", ["#tiktokshop", "#achadinhos"]
+        gancho, legenda, tags = "Olha esse detalhe", "{nome} em detalhes.", ["#achadinhos", "#produto"]
         falas = None
     falas = falas or [f"Olha só {nome}! Dá para ver cada detalhe de pertinho.",
              "Repara no acabamento e no formato, do jeito que aparece na foto.",
              "É o tipo de produto que chama atenção logo de primeira.",
              "Mostrei de vários ângulos para você ver como ele é.",
-             "Se gostou, o link está aqui no carrinho deste vídeo."]
+             "Qual detalhe chamou mais a sua atenção? Conta nos comentários."]
     cenas = [{"narracao": falas[i % len(falas)] if i < n - 1 else falas[-1], "texto_tela": "", "ia": True,
               "quadro": "produto", "enquadramento": "close-up", "camera": "push_in", "cena": "",
               "movimento": "The camera slowly moves around the product on the table."} for i in range(n)]

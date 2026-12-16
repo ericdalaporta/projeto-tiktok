@@ -76,17 +76,17 @@ class ConferenciaDoRoteiro(unittest.TestCase):
     def test_roteiro_aprovado_da_ram_nao_tem_alegacao_grave(self):
         v = _v(RAM, info="Kit 2x memória RAM DDR4 Asgard, dissipador prateado")
         r = _cenas("PC lento? Veja esse kit de memória RAM DDR4 Asgard",
-                   "Dois módulos com dissipador prateado e contatos dourados", "Confira esse kit no carrinho da TikTok Shop",
-                   telas=["DDR4 Asgard", "2x DDR4", "No carrinho"])
+                   "Dois módulos com dissipador prateado e contatos dourados", "Confira cada detalhe desse kit de perto",
+                   telas=["DDR4 Asgard", "2x DDR4", "Prateado"])
         itens = direcao.conferir_roteiro(v, r, criador.metas_de_fala(15, 3))
         self.assertEqual(_tipos(itens, "grave"), [])
-        self.assertIn("duracao", _tipos(itens))        # 26 palavras para 15 s: fica curto
+        self.assertIn("duracao", _tipos(itens))        # 25 palavras para 15 s: fica curto
         self.assertIn("problema que sugere", " ".join(x["descricao"] for x in itens))
 
     def test_ram_especificacoes_e_desempenho_inventados(self):
         v = _v(RAM)
         r = _cenas("Seu PC voando. São 16GB a 3200 MHz e DDR4.", "Compatível com qualquer placa-mãe. Deixa tudo mais rápido.",
-                   "No carrinho.")
+                   "Repare no acabamento.")
         graves = " | ".join(x["descricao"] for x in direcao.conferir_roteiro(v, r) if x["gravidade"] == "grave")
         for trecho in ("16gb", "3200 mhz", "ddr4", "compatibilidade", "desempenho"):
             self.assertIn(trecho, graves)
@@ -94,27 +94,27 @@ class ConferenciaDoRoteiro(unittest.TestCase):
 
     def test_cosmetico_sem_resultado_clinico_textura_ou_depoimento(self):
         r = _cenas("Minha pele mudou em 7 dias.", "Textura leve que absorve rápido. Dermatologicamente testado.",
-                   "Antes e depois no carrinho.")
+                   "Antes e depois.")
         tipos = " ".join(x["descricao"] for x in direcao.conferir_roteiro(_v(SERUM), r) if x["gravidade"] == "grave")
         for desc in ("depoimento", "textura", "clínica", "resultado prometido"):
             self.assertIn(desc, tipos)
 
     def test_calcado_conforto_so_com_dados(self):
-        r = _cenas("Olha esse solado bege.", "Super confortável e dura anos.", "No carrinho.")
+        r = _cenas("Olha esse solado bege.", "Super confortável e dura anos.", "Repare no acabamento.")
         self.assertIn("alegacao", _tipos(direcao.conferir_roteiro(_v(TENIS), r), "grave"))
         apoiado = _v(dict(TENIS, beneficios=["confortável", "dura anos"]))
         self.assertNotIn("alegacao", _tipos(direcao.conferir_roteiro(apoiado, r), "grave"))
 
     def test_organizador_numero_de_compartimentos(self):
-        ok = _cenas("Gaveta bagunçada?", "São 6 compartimentos para separar tudo.", "No carrinho.")
+        ok = _cenas("Gaveta bagunçada?", "São 6 compartimentos para separar tudo.", "Repare no acabamento.")
         self.assertEqual(_tipos(direcao.conferir_roteiro(_v(ORGANIZADOR), ok), "grave"), [])
-        extenso = _cenas("Gaveta bagunçada?", "Seis compartimentos para separar tudo.", "No carrinho.")
+        extenso = _cenas("Gaveta bagunçada?", "Seis compartimentos para separar tudo.", "Repare no acabamento.")
         self.assertEqual(_tipos(direcao.conferir_roteiro(_v(ORGANIZADOR), extenso), "grave"), [])
-        errado = _cenas("Gaveta bagunçada?", "São 8 compartimentos e 30 cm de largura.", "No carrinho.")
+        errado = _cenas("Gaveta bagunçada?", "São 8 compartimentos e 30 cm de largura.", "Repare no acabamento.")
         self.assertEqual(_tipos(direcao.conferir_roteiro(_v(ORGANIZADOR), errado), "grave"), ["numero_sem_apoio"] * 2)
 
     def test_desconto_so_com_preco_riscado_e_escassez_nunca(self):
-        r = _cenas("Esse desconto é real?", "Últimas unidades, corre que acaba logo.", "No carrinho.")
+        r = _cenas("Esse desconto é real?", "Últimas unidades, corre que acaba logo.", "Repare no acabamento.")
         sem = direcao.conferir_roteiro(_v(TENIS), r)
         self.assertIn("oferta ou desconto", " ".join(x["descricao"] for x in sem))
         com = direcao.conferir_roteiro(_v(dict(TENIS, preco="R$ 99", preco_original="R$ 149")), r)
@@ -125,18 +125,18 @@ class ConferenciaDoRoteiro(unittest.TestCase):
         r = _cenas("Olha esse produto que todo mundo está comprando agora mesmo.", "Olha esse produto de novo.",
                    "Link na bio.", telas=["Oferta", "Oferta", ""])
         tipos = _tipos(direcao.conferir_roteiro(_v(TENIS), r))
-        for t in ("gancho_longo", "gancho_generico", "repeticao", "texto_repetido", "alegacao"):
+        for t in ("gancho_longo", "gancho_generico", "repeticao", "texto_repetido", "chamada"):
             self.assertIn(t, tipos)
 
     def test_gancho_que_nao_cita_o_produto(self):
-        r = _cenas("Você precisa ver isso.", "Solado bege e couro branco.", "No carrinho.")
+        r = _cenas("Você precisa ver isso.", "Solado bege e couro branco.", "Repare no acabamento.")
         self.assertIn("gancho_generico", _tipos(direcao.conferir_roteiro(_v(TENIS), r)))
-        r = _cenas("Couro branco que combina com tudo.", "Solado bege.", "No carrinho.")
+        r = _cenas("Couro branco que combina com tudo.", "Solado bege.", "Repare no acabamento.")
         self.assertNotIn("gancho_generico", _tipos(direcao.conferir_roteiro(_v(TENIS), r)))
 
 
 class CorrecoesSeguras(unittest.TestCase):
-    def test_corrige_chamada_e_remove_so_frase_com_apoio_de_outra(self):
+    def test_remove_chamada_sem_por_carrinho_e_so_frase_com_apoio_de_outra(self):
         v = _v(RAM)
         r = _cenas("Seu PC tem 16GB?", "Dois módulos prateados. São 16GB de pura velocidade.",
                    "Olha o acabamento. Chama no direct.", telas=["16GB", "", "link na bio"])
@@ -144,13 +144,14 @@ class CorrecoesSeguras(unittest.TestCase):
         self.assertEqual(r["cenas"][0]["narracao"], "Seu PC tem 16GB?")          # o gancho nunca é mudado sozinho
         self.assertEqual(r["cenas"][0]["texto_tela"], "")
         self.assertEqual(r["cenas"][1]["narracao"], "Dois módulos prateados.")
-        self.assertEqual(r["cenas"][2]["narracao"], "Olha o acabamento. " + direcao.CHAMADA)
-        self.assertEqual(r["cenas"][2]["texto_tela"], "No carrinho")
+        self.assertEqual(r["cenas"][2]["narracao"], "Olha o acabamento.")        # a chamada sai; nada entra no lugar
+        self.assertEqual(r["cenas"][2]["texto_tela"], "")
+        self.assertNotRegex(str(r).lower(), r"carrinh|cart|direct|link")
         self.assertTrue(feitas)
 
     def test_cena_de_uma_frase_fica_e_continua_apontada(self):
         v = _v(RAM)
-        r = _cenas("Kit prateado.", "São 16GB.", "No carrinho.")
+        r = _cenas("Kit prateado.", "São 16GB.", "Repare nos contatos.")
         direcao.corrigir_roteiro(r, direcao.conferir_roteiro(v, r))
         self.assertEqual(r["cenas"][1]["narracao"], "São 16GB.")
         self.assertIn("numero_sem_apoio", _tipos(direcao.conferir_roteiro(v, r), "grave"))
@@ -203,7 +204,7 @@ class FluxoDeCriacao(unittest.TestCase):
 
     LONGO = ("Contato dourado brilhando assim? Repare no acabamento de cada módulo prateado.",
              "Dois módulos lado a lado na mão. O dissipador prateado cobre toda a placa verde.",
-             "O logotipo preto fica bem no centro. Confira esse kit no carrinho do vídeo agora.")
+             "O logotipo preto fica bem no centro. Repare no brilho de cada contato da placa.")
 
     def test_gratuito_pede_correcao_quando_ha_alegacao_sem_apoio(self):
         ruim = list(self.LONGO)

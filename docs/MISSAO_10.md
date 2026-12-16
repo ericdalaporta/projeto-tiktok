@@ -8,8 +8,8 @@ Gasto real autorizado: **R$ 0,00**. Nada de inferência paga, publicação real,
 |---|---|---|
 | A. Investigação e plano | feito (plano aprovado) | — |
 | B. Meus vídeos em duas abas | feito | `ede6b97` |
-| C. Publicações = planejamento | feito | (este) |
-| D. Sem carrinho, CTA contextual, compartilhar robusto | interface e compartilhar feitos; narração pendente | |
+| C. Publicações = planejamento | feito | `5c1f873` |
+| D. Sem carrinho, CTA contextual, compartilhar robusto | feito | (este) |
 | E. Produtos em alta + importar por link | pendente | |
 | F. Visual + G. finanças | pendente | |
 | Revisão, testes, docs, push | pendente | |
@@ -81,3 +81,32 @@ Linha de base (HEAD `4ce1959`, antes de qualquer mudança): backend 488 OK, tsc 
 
 Verificação deste checkpoint: backend 503 OK, `tsc -b` limpo, vitest 83/83, build OK, e2e cliente 18/18 (passos 11,
 12 e 12b cobrem os dois caminhos, o calendário e o estado "Aguardando finalização no TikTok").
+
+## D. Sem carrinho laranja, fechamento da narração e compartilhar honesto
+
+- **Telas do cliente**: nenhum texto depende do carrinho da TikTok Shop, nos três idiomas (teste
+  `copy.test.ts` varre todas as chaves). A única exceção é o aviso dos vídeos que já citam o carrinho.
+- **Pedido do roteiro** (`criador.prompt_roteiro`, todos os modos e idiomas): sai "anúncios que vendem no TikTok Shop" e
+  "tocar no carrinho"; entra o bloco FECHAMENTO. Ele pede um fechamento que combine com o produto e o formato, ou
+  nenhum, descrito por caminhos (retomar o detalhe marcante, pergunta para os comentários, convite para salvar, só o
+  produto em destaque), sem frase pronta. Proíbe carrinho, cesta, loja, link, bio, perfil, direct, WhatsApp e mensagem
+  privada em qualquer idioma. No cinematográfico, fechamento curto ou nenhum.
+- **Sem chamada pronta**: `direcao.IDIOMAS` não tem mais a frase do carrinho, e `direcao.CHAMADA` saiu. As hashtags
+  fixas deixaram de incluir `#tiktokshop` (ficam `#achadinhos`, `#tiktokfinds`, `#hallazgos`; a Moda também).
+- **Conferência** (`direcao.chamada_proibida`): um detector só, em pt, en e es, que pega a forma de chamada ("toque no
+  carrinho", "carrinho laranja", "link na bio", "DM me", "agrégalo al carrito", "No carrinho" sozinho). Produto que é
+  carrinho ou cesta ("carrinho de bebê", "cesta de palha", "shopping cart") não conta. O achado é o tipo `chamada`,
+  grave, e nenhum dado do produto o torna aceitável.
+- **Correção local** (sem nova chamada paga): a frase da chamada **sai** e nada entra no lugar. O texto na tela com
+  chamada é apagado. Se a cena ficaria sem fala, fica o nome do produto.
+- **Descrição do post**: o mesmo detector, mais qualquer "link" (a descrição do TikTok não tem link clicável).
+  "Carrinho de bebê dobrável." continua no texto.
+- **Roteiro simulado** (demonstração local): o fim agora é uma pergunta para os comentários, sem carrinho.
+- **Vídeos que já existem não são refeitos.** Se a fala ou o texto na tela convida para carrinho, link ou mensagem, o
+  painel de compartilhar avisa que, sem produto vinculado no TikTok, o convite fica sem destino, e que a Cenara não
+  escreve mais essa chamada. Não sugere refazer nem cobra nada. O mesmo aviso aparece para o texto que o próprio
+  cliente digitou na Moda.
+- O e2e prova a correção de ponta a ponta: o roteiro da IA falsa termina em "Confira no carrinho deste vídeo." e
+  "No carrinho"; o vídeo pronto não tem "carrinho" na página nem o aviso.
+
+Verificação: backend 511 OK, `tsc -b` limpo, vitest 87/87, build OK, e2e cliente 18/18.

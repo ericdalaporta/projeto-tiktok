@@ -45,7 +45,9 @@ describe("levar para o TikTok: compartilhar, baixar, copiar", () => {
     expect(within(panel).queryByTestId("share-video")).toBeNull();
     expect(within(panel).getByTestId("share-download")).toHaveAttribute("download", "garrafa-azul.mp4");
     // vídeo antigo que cita o carrinho: o limite é explicado, sem pedir para refazer
-    expect(within(panel).getByTestId("share-cart-warning")).toHaveTextContent("feito antes da mudança");
+    const warning = within(panel).getByTestId("share-cart-warning");
+    expect(warning).toHaveTextContent("esse convite fica sem destino");
+    expect(warning).not.toHaveTextContent(/refa[zç]|gerar de novo|crédito/i);
     const steps = within(panel).getByTestId("share-steps");
     expect(steps).toHaveTextContent("conta certa do TikTok");
     expect(steps).toHaveTextContent("Conteúdo gerado por IA");

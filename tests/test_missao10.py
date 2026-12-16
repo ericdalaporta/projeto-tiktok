@@ -14,11 +14,15 @@ from fastapi.testclient import TestClient
 from tests.test_area_cliente import LOCAL, Base, png
 
 import app as aplicativo
+import comercial
 import criador
+import direcao
 import financeiro
+import moda
 import planejamento
 import publicacao
 import rascunhos
+import simulacao
 
 
 class Comum(Base):
@@ -117,7 +121,7 @@ class Planejamento(Comum):
         cid = (c or self.c).cookies.get("tss_cliente")
         vid = uuid.uuid4().hex
         texto = f"{nome} que mantém gelado o dia inteiro.\n\nVídeo criado com IA."
-        tags = ["#garrafa", "#casa", "#tiktokshop"]
+        tags = ["#garrafa", "#casa", "#achadinhos"]
         criador.salvar({"id": vid, "cliente": cid, "criado": int(time.time()), "print": "/files/x.png", "job": {},
                         "roteiro": {"legenda_post": texto, "hashtags": tags, "legenda_sugerida": texto,
                                     "hashtags_sugeridas": tags, "cenas": []},
@@ -142,18 +146,18 @@ class Planejamento(Comum):
 
     def test_planejar_sem_conta_do_tiktok_com_o_texto_do_video_e_sem_franquia(self):
         vid = self.video_pronto()
-        antes = self.estado_financeiro()
+        antes, envio = self.estado_financeiro(), self.tabelas_de_envio()
         self.assertEqual(self.c.get("/api/c/tiktok").json()["contas"], [])          # nenhuma conta conectada
         r = self.planejar(vid)
         self.assertEqual(r.status_code, 200, r.text)
         p = r.json()
         self.assertEqual((p["estado"], p["estado_nome"]), ("planejado", "Planejado"))
         self.assertTrue(p["legenda"].startswith("Garrafa que mantém gelado"))
-        self.assertEqual(p["hashtags"], ["#garrafa", "#casa", "#tiktokshop"])
+        self.assertEqual(p["hashtags"], ["#garrafa", "#casa", "#achadinhos"])
         self.assertFalse(p["texto_editado"])
         self.assertEqual((p["video_info"]["nome"], p["video_info"]["pronto"]), ("Garrafa", True))
         self.assertEqual(self.estado_financeiro(), antes)
-        self.assertEqual(self.tabelas_de_envio(), (0, 0))                          # nada foi enviado nem enfileirado
+        self.assertEqual(self.tabelas_de_envio(), envio)                           # nada foi enviado nem enfileirado
 
     def test_mesma_chave_mesmo_plano_e_mesmo_video_no_mesmo_horario_nao_duplica(self):
         vid = self.video_pronto()
@@ -186,6 +190,7 @@ class Planejamento(Comum):
 
     def test_chegar_a_hora_nao_e_publicar_e_confirmado_nunca_vem_do_cliente(self):
         vid = self.video_pronto()
+        envio = self.tabelas_de_envio()
         p = self.planejar(vid, daqui(minutes=30)).json()
         depois = planejamento.listar(self.c.cookies.get("tss_cliente"), agora=time.time() + 3600)
         self.assertEqual((depois[0]["estado"], depois[0]["estado_nome"]), ("pronto", "Pronto para compartilhar"))
@@ -197,7 +202,7 @@ class Planejamento(Comum):
         for origem, destinos in planejamento.TRANSICOES.items():
             self.assertNotIn("confirmado", destinos, origem)
             self.assertNotIn("pronto", destinos, origem)
-        self.assertEqual(self.tabelas_de_envio(), (0, 0))
+        self.assertEqual(self.tabelas_de_envio(), envio)                           # a hora passou e nada saiu
 
     def test_o_cliente_informa_o_que_fez_no_tiktok(self):
         p = self.planejar(self.video_pronto()).json()
@@ -225,7 +230,7 @@ class Planejamento(Comum):
         novo = daqui(days=8, hours=2)
         self.assertEqual(self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"quando": iso(novo)}).json()["quando"], iso(novo))
         r = self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"restaurar_texto": True}).json()
-        self.assertEqual((r["hashtags"], r["texto_editado"]), (["#garrafa", "#casa", "#tiktokshop"], False))
+        self.assertEqual((r["hashtags"], r["texto_editado"]), (["#garrafa", "#casa", "#achadinhos"], False))
         r = self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"video": outro}).json()
         self.assertEqual((r["video"], r["video_info"]["nome"]), (outro, "Copo"))
         muitas = self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"hashtags": "#a1 #b2 #c3 #d4 #e5 #f6 #g7"})
@@ -292,6 +297,122 @@ class Planejamento(Comum):
         r = self.c.post("/api/c/planos-publicacao", json={"video": vid, "quando": iso(daqui(days=1))})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.c.post("/api/c/planos-publicacao/nao-existe/estado", json={"estado": "informado"}).status_code, 404)
+
+
+class ChamadaSemCarrinho(unittest.TestCase):
+    """Fase D: a narração não depende do carrinho laranja. Sem inferência: só o pedido montado, a conferência e a
+    correção locais, o roteiro simulado e os textos fixos."""
+
+    IDIOMAS = ("pt-BR", "en", "es")
+    MODOS = ("auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao")
+    # as chamadas prontas que existiam antes (Missão 9) e variações comuns, nos três idiomas
+    CHAMADAS = ("Confira no carrinho deste vídeo.", "Corre no carrinho laranja!", "Toca no carrinho aqui embaixo.",
+                "Garanta o seu no carrinho.", "Tá aqui no carrinho.", "O link está na bio.", "Chama no direct.",
+                "Me chama no WhatsApp.", "Confira esse kit no carrinho da TikTok Shop.", "No carrinho.",
+                "Link nos comentários.",
+                "Check it out in this video's cart.", "Tap the orange cart below!", "Add it to your cart today.",
+                "Link in bio.", "DM me for details.", "In the cart.",
+                "Míralo en el carrito de este video.", "Agrégalo al carrito ya.", "Link en la bio.",
+                "Mándame un MD.", "En el carrito.", "Está en el carrito naranja.")
+    # o produto pode ser um carrinho, uma cesta ou ter "toque" no texto: nada disso é chamada
+    PRODUTOS = ("Carrinho de bebê dobrável, leve na mão.", "Cesta de palha com alça dupla.",
+                "Carrinho de compras dobrável com rodinhas.", "Um toque macio no tecido.",
+                "Woven basket with two handles.", "This shopping cart folds flat.", "Canasta de mimbre natural.",
+                "O bebê vai no carrinho com a capa.", "Fold the cart and lift it.")
+
+    def projeto(self, modo="pov_review", idioma="pt-BR", narracao=True) -> dict:
+        v = criador.novo("/files/x.png")
+        estilo = direcao.ESTILO_DO_FORMATO.get(modo, modo)
+        v.update(estilo=estilo, duracao=15, idioma=idioma, narracao_ativa=narracao,
+                 produto={"nome": "Garrafa térmica", "aparencia": "garrafa azul fosca", "apresentacao": "isolado"},
+                 roteiro={"estilo": estilo, "continuidade": "", "cenas": [
+                     {"id": f"c{i}", "narracao": "Frase curta.", "tipo": "ia", "quadro": "produto", "cena": "",
+                      "movimento": "", "camera": "push_in"} for i in range(3)]})
+        return v
+
+    def test_pedido_do_roteiro_sem_chamada_pronta_em_todo_idioma_e_modo(self):
+        for idioma in self.IDIOMAS:
+            for modo in self.MODOS:
+                for narracao in (True, False):
+                    with self.subTest(idioma=idioma, modo=modo, narracao=narracao):
+                        t = criador.prompt_roteiro(self.projeto(modo, idioma, narracao))
+                        self.assertIn("FECHAMENTO", t)
+                        self.assertIn("Nunca mande a pessoa para carrinho, cesta, loja, link, bio", t)
+                        self.assertIn("ou nenhum", t)
+                        self.assertNotRegex(t, r"(?i)tocar no carrinho|chamada (leve )?para o carrinho|pelo carrinho do "
+                                               r"vídeo|tiktok shop|vendem no")
+                        for c in self.CHAMADAS:
+                            self.assertNotIn(c, t)
+        bloco = criador._bloco_formato(self.projeto("ugc_review"), 4)
+        self.assertNotIn("carrinho", bloco)
+
+    def test_textos_fixos_sem_carrinho_nem_tiktokshop(self):
+        for k, x in direcao.IDIOMAS.items():
+            self.assertEqual(len(x), 5, k)
+            self.assertFalse(direcao.chamada_proibida(" ".join(map(str, x[:4]))), k)
+            self.assertNotIn("#tiktokshop", [h.casefold() for h in x[4]])
+        self.assertFalse(hasattr(direcao, "CHAMADA"))
+        for tags in moda.HASHTAGS.values():
+            self.assertNotIn("#tiktokshop", tags)
+
+    def test_conferencia_acusa_a_chamada_mesmo_se_os_dados_trazem_a_frase(self):
+        v = {"produto": {"nome": "Garrafa térmica", "caracteristicas": ["Confira no carrinho deste vídeo"]},
+             "info": "Link na bio e no carrinho laranja"}
+        for frase in self.CHAMADAS:
+            with self.subTest(frase=frase):
+                r = {"cenas": [{"narracao": "Olha a tampa azul?", "texto_tela": ""},
+                               {"narracao": f"Repare no acabamento. {frase}", "texto_tela": ""}]}
+                itens = [x for x in direcao.conferir_roteiro(v, r) if x["tipo"] == "chamada"]
+                self.assertEqual([(x["gravidade"], x["cena"]) for x in itens], [("grave", 2)])
+        r = {"cenas": [{"narracao": "Olha a tampa azul?", "texto_tela": "No carrinho"}]}
+        self.assertIn("chamada", [x["tipo"] for x in direcao.conferir_roteiro(v, r)])
+
+    def test_produto_que_e_carrinho_ou_cesta_nao_e_chamada(self):
+        for frase in self.PRODUTOS:
+            with self.subTest(frase=frase):
+                self.assertEqual(direcao.chamada_proibida(frase), "")
+                r = {"cenas": [{"narracao": frase, "texto_tela": "Cesta de palha"}]}
+                self.assertNotIn("chamada", [x["tipo"] for x in direcao.conferir_roteiro({"produto": {}}, r)])
+
+    def test_correcao_remove_a_chamada_e_nao_poe_carrinho_em_idioma_nenhum(self):
+        for idioma in self.IDIOMAS:
+            for frase in self.CHAMADAS:
+                with self.subTest(idioma=idioma, frase=frase):
+                    r = {"titulo": "Garrafa térmica", "cenas": [
+                        {"narracao": "Tampa azul fosca? Repare no encaixe.", "texto_tela": "Tampa"},
+                        {"narracao": f"Olha a alça. {frase}", "texto_tela": frase}]}
+                    feitas = direcao.corrigir_roteiro(r, [], idioma, "Garrafa térmica")
+                    self.assertEqual(r["cenas"][1], {"narracao": "Olha a alça.", "texto_tela": ""})
+                    self.assertEqual(r["cenas"][0]["narracao"], "Tampa azul fosca? Repare no encaixe.")
+                    self.assertTrue(feitas)
+                    self.assertFalse(any(direcao.chamada_proibida(c["narracao"]) for c in r["cenas"]))
+        # a cena que só tinha a chamada fica com o nome do produto (a cena precisa de fala), nunca com outra chamada
+        r = {"cenas": [{"narracao": "Olha a alça.", "texto_tela": ""}, {"narracao": "Link na bio!", "texto_tela": ""}]}
+        direcao.corrigir_roteiro(r, [], "pt-BR", "Garrafa térmica")
+        self.assertEqual(r["cenas"][1]["narracao"], "Garrafa térmica.")
+
+    def test_roteiro_simulado_sem_chamada_em_todo_idioma(self):
+        for idioma in self.IDIOMAS:
+            with self.subTest(idioma=idioma):
+                dados = json.loads(simulacao.roteiro("Garrafa térmica", 5, idioma))
+                for c in dados["cenas"]:
+                    self.assertEqual(direcao.chamada_proibida(c["narracao"]), "", c["narracao"])
+                self.assertNotIn("#tiktokshop", dados["hashtags"])
+
+    def test_video_antigo_com_carrinho_e_avisado_sem_refazer(self):
+        antigo = {"roteiro": {"cenas": [{"narracao": "Olha a tampa.", "texto_tela": ""},
+                                        {"narracao": "Confira no carrinho deste vídeo.", "texto_tela": "No carrinho"}]}}
+        self.assertTrue(comercial.fala_cita_carrinho(antigo))
+        carrinho_de_bebe = {"roteiro": {"cenas": [{"narracao": "Carrinho de bebê dobrável.", "texto_tela": "Leve"}]}}
+        self.assertFalse(comercial.fala_cita_carrinho(carrinho_de_bebe))
+
+    def test_descricao_do_post_tira_chamada_e_mantem_o_produto(self):
+        v = {"produto": {"nome": "Carrinho de bebê"}, "idioma": "pt-BR",
+             "roteiro": {"legenda_post": "Carrinho de bebê dobrável e leve. Garanta o seu no carrinho laranja! "
+                                         "Link nos comentários.", "hashtags": ["#bebe", "#passeio"], "cenas": []}}
+        comercial._legenda_do_post(v)
+        self.assertEqual(v["roteiro"]["legenda_post"], "Carrinho de bebê dobrável e leve.\n\nVídeo criado com IA.")
+        self.assertEqual(v["roteiro"]["hashtags"], ["#bebe", "#passeio", "#achadinhos"])
 
 
 if __name__ == "__main__":

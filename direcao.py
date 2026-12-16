@@ -325,14 +325,12 @@ def chave_formato(k: str) -> str:
 
 
 # idioma do vídeo (roteiro, narração, legendas e texto do post): independente do idioma do aplicativo
-IDIOMAS = {  # chave: (nome, nome para o pedido do roteiro, código do reconhecimento de fala, chamada para o carrinho,
-             #         linha de IA do post, hashtags fixas)
-    "pt-BR": ("Português (Brasil)", "português do Brasil", "pt", "Confira no carrinho deste vídeo.",
-              "Vídeo criado com IA.", ("#tiktokshop", "#achadinhos")),
-    "en": ("English (US)", "inglês dos Estados Unidos", "en", "Check it out in this video's cart.",
-           "Video made with AI.", ("#tiktokshop", "#tiktokmademebuyit")),
-    "es": ("Español (Latinoamérica)", "espanhol da América Latina", "es", "Míralo en el carrito de este video.",
-           "Video creado con IA.", ("#tiktokshop", "#hallazgos")),
+IDIOMAS = {  # chave: (nome, nome para o pedido do roteiro, código do reconhecimento de fala, linha de IA do post,
+             #         hashtags fixas). Sem chamada pronta para o carrinho nem #tiktokshop (Missão 10): o vídeo é
+             #         publicado sem produto vinculado, e o fechamento é decidido para cada produto (criador.prompt_roteiro).
+    "pt-BR": ("Português (Brasil)", "português do Brasil", "pt", "Vídeo criado com IA.", ("#achadinhos",)),
+    "en": ("English (US)", "inglês dos Estados Unidos", "en", "Video made with AI.", ("#tiktokfinds",)),
+    "es": ("Español (Latinoamérica)", "espanhol da América Latina", "es", "Video creado con IA.", ("#hallazgos",)),
 }
 
 
@@ -592,7 +590,6 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
      "compatibilidade ou instalação não informada"),
     (r"textura|absorve|sensorial|cheiro|fragrancia|perfuma\b|nao deixa (a pele )?oleos", "grave",
      "textura, cheiro ou efeito não informado"),
-    (r"link na bio|link da bio|chama no direct|whatsapp|no privado", "grave", "chamada fora do carrinho do TikTok Shop"),
     # inglês e espanhol (vídeos em outro idioma): as mesmas classes de risco, cobertura menor (docs/POV.md)
     (r"\b(discount|sale|coupon|free shipping|descuento|oferta|cupon|envio gratis)\b", "grave", "oferta ou desconto"),
     (r"\b(limited time|last units|only today|selling out|ultimas unidades|solo hoy|tiempo limitado)\b", "grave",
@@ -604,7 +601,6 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
      "grave", "alegação técnica ou clínica"),
     (r"\b(best on the market|number one|#1|the best|el mejor|numero uno)\b", "grave", "superlativo sem prova"),
     (r"\b(waterproof|durable|unbreakable|impermeable|duradero|irrompible)\b", "grave", "benefício não informado"),
-    (r"link in (my )?bio|dm me|link en (la|mi) bio|mandame (un )?md", "grave", "chamada fora do carrinho do TikTok Shop"),
     (r"\b(lento|lenta|travando|trava tudo|esquenta(ndo)?|sem bateria|pele seca|cabelo seco|dor nas costas)\b", "aviso",
      "problema que sugere uma solução não informada"),
     (r"facil de (usar|limpar|lavar|montar)|super pratic|cabe tudo|cabe muita coisa|super leve", "aviso",
@@ -612,6 +608,50 @@ ALEGACOES = (  # (padrão, gravidade, descrição) — só valem se a ideia não
     (r"voce nao vai acreditar|imperdivel|revolucionari|compre ja|simplesmente incrivel|chegou o produto|game changer",
      "aviso", "clichê de propaganda"),
 )
+# ── chamada que não leva a lugar nenhum (Missão 10) ─────────────────────────────────────────────
+# O vídeo é publicado sem produto vinculado e sem link: mandar a pessoa para o carrinho (ou cesta) da loja, para um
+# link, para o perfil ou para uma mensagem privada é uma promessa vazia. Vale em qualquer idioma e modo, e nenhum dado
+# do produto a torna aceitável. Os padrões pedem a forma de chamada ("toque no carrinho", "carrinho laranja",
+# "link na bio"): "carrinho de bebê" ou "cesta de palha" como produto não contam.
+_CHAMADA_PROIBIDA = re.compile("|".join((
+    # link, perfil e mensagem privada
+    r"\blinks?\b[^.!?]{0,15}\b(bio|perfil|profile|descricao|description|descripcion|comentarios?|comments?)\b",
+    r"\blink (aqui|abaixo|here|below|aqui abajo|abajo)\b",
+    r"\b(chama|chame|chamem|manda|mande|me chama)\b[^.!?]{0,12}\b(direct|dm|privado|inbox|whats\w*|zap)\b",
+    r"\b(no|pelo|via|por) (direct|privado|inbox|md|dm)\b",
+    r"\bwhats\s?app\b",
+    r"\b(dm|message|text) (me|us)\b|\bsend (me|us) a (dm|message)\b",
+    r"\b(mandame|enviame|escribeme)\b[^.!?]{0,10}\b(md|dm|mensaje|privado|whats\w*)\b",
+    # carrinho e cesta da loja (pt)
+    r"\b(toque|toca|toquem|clique|clica|cliquem|confira|confere|garanta|garante|compre|compra|pegue|pega|adicione|"
+    r"adiciona|aproveite|corre|corra|encontre|encontra|link)\b[^.!?]{0,30}\b(no|ao|pelo|pro|do) carrinh(o|inho)\b",
+    r"\b(esta|ta) (aqui |bem aqui |logo aqui )?no carrinh(o|inho)\b",
+    r"\bcarrinh(o|inho) (laranja|amarelo|deste video|desse video|do video|da (tiktok )?shop|do tiktok|da loja)\b",
+    r"\bcesta (laranja|amarela|deste video|do video)\b",
+    r"\btiktok ?shop\b",
+    # cart e basket (en)
+    r"\b(tap|click|hit|check|grab|get|add|shop|buy|find|snag|order)\b[^.!?]{0,30}\b(in|to|from|into|at|via|on) "
+    r"(the |this |your |my )?(shopping )?cart\b",
+    r"\b(video'?s|orange|yellow|tiktok) (shopping )?(cart|basket)\b",
+    # carrito, cesta e canasta (es)
+    r"\b(toca|tocalo|toque|haz clic|dale clic|miralo|consiguelo|consigue|compralo|agregalo|agrega|anadelo|anade|"
+    r"encuentralo|encuentra|pidelo)\b[^.!?]{0,30}\b(en el|al|del|en tu|a tu) carrito\b",
+    r"\bcarrito (naranja|amarillo|de(l| este| ese) video|de tiktok)\b",
+    r"\b(cesta|canasta) (naranja|amarilla|de(l| este) video)\b",
+)))
+# o texto curto que só aponta para o carrinho ("No carrinho.", "In the cart", "En el carrito")
+_SO_CARRINHO = re.compile(r"^\W*(no|pelo|ao|in the|in this video'?s|en el|al) (carrinh(o|inho)|cart|carrito)\W*$")
+
+
+def chamada_proibida(texto: str) -> str:
+    """O trecho que chama para carrinho, link, perfil ou mensagem privada; "" se não houver."""
+    t = norm(texto)
+    m = _CHAMADA_PROIBIDA.search(t)
+    if m:
+        return m.group(0)
+    return t.strip() if any(_SO_CARRINHO.match(f) for f in [t] + [norm(x) for x in _frases(texto)]) else ""
+
+
 _SAUDACAO = re.compile(r"^(oi|ola|e ai|bom dia|boa tarde|boa noite|gente|pessoal|olha esse produto|conheca|apresento)\b")
 
 
@@ -716,6 +756,12 @@ def conferir_roteiro(v: dict, roteiro: dict, metas: Optional[tuple] = None) -> l
             if achado:
                 itens.append({"tipo": "alegacao", "gravidade": grav, "cena": i,
                               "descricao": f"Cena {i}: {desc} (\"{achado.group(0)}\") sem apoio nos dados."})
+        chamada = chamada_proibida(c.get("narracao") or "") or chamada_proibida(c.get("texto_tela") or "")
+        if chamada:
+            itens.append({"tipo": "chamada", "gravidade": "grave", "cena": i,
+                          "descricao": f"Cena {i}: chamada para carrinho, link ou mensagem privada (\"{chamada}\"); o "
+                                       "vídeo é publicado sem produto vinculado e sem link. Feche com algo deste "
+                                       "produto ou sem chamada."})
     if cenas:
         primeira = norm((_frases(cenas[0].get("narracao") or "") or [""])[0])
         palavras = _limpo(primeira).split()
@@ -759,25 +805,23 @@ _VAZIAS = set("a o as os um uma de da do das dos e em no na nos nas com para por
               "este esta aqui ja nao mais muito tem ter e ou ao aos".split())
 
 
-CHAMADA = "Confira no carrinho deste vídeo."
-
-
-def corrigir_roteiro(roteiro: dict, problemas: list[dict], lingua: str = "pt-BR") -> list[str]:
-    """Correções seguras e locais: chamada para o carrinho no lugar de "link na bio", texto na tela repetido apagado e
-    frase com número ou alegação sem apoio removida quando a cena tem outra frase. Devolve o que mudou."""
+def corrigir_roteiro(roteiro: dict, problemas: list[dict], lingua: str = "pt-BR", nome: str = "") -> list[str]:
+    """Correções seguras e locais: frase que chama para carrinho, link ou mensagem privada removida (nada entra no
+    lugar dela), texto na tela repetido apagado e frase com número ou alegação sem apoio removida quando a cena tem
+    outra frase. Devolve o que mudou. `lingua` fica pela compatibilidade: a correção não escreve texto em idioma
+    nenhum. Se a cena ficaria sem fala, fica o nome do produto (a cena precisa de fala; não é uma chamada)."""
     feitas = []
     cenas = roteiro.get("cenas") or []
-    fora = re.compile(r"link (na|da|in|en (la|mi)) bio|direct|whats\s?app|no privado|\bdm\b|\bmd\b", re.I)
     for c in cenas:
         frases = _frases(c.get("narracao") or "")
-        chamada = IDIOMAS.get(lingua, IDIOMAS["pt-BR"])[3]
-        novas = [chamada if fora.search(norm(f)) else f for f in frases]
+        novas = [f for f in frases if not chamada_proibida(f)]
         if novas != frases:
-            c["narracao"] = " ".join(dict.fromkeys(novas))
-            feitas.append("chamada trocada para o carrinho do vídeo")
-        if fora.search(norm(c.get("texto_tela") or "")):
-            c["texto_tela"] = {"en": "In the cart", "es": "En el carrito"}.get(lingua, "No carrinho")
-            feitas.append("chamada trocada para o carrinho do vídeo")
+            resto = (nome or roteiro.get("titulo") or "").strip()
+            c["narracao"] = " ".join(novas) or (resto.rstrip(".!?…") + "." if resto else "")
+            feitas.append("chamada para carrinho, link ou mensagem removida")
+        if chamada_proibida(c.get("texto_tela") or ""):
+            c["texto_tela"] = ""
+            feitas.append("chamada para carrinho, link ou mensagem removida")
     vistos = set()
     for c in cenas:
         t = norm(c.get("texto_tela") or "")

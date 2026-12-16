@@ -321,6 +321,10 @@ def passos(pagina) -> None:
         assert destino.suffix == ".mp4" and destino.stat().st_size > 50_000, (destino, destino.stat().st_size)
         assert destino.read_bytes()[4:8] == b"ftyp"
         sem_vazamento("Vídeo pronto")
+        # o roteiro "da IA" falsa termina chamando para o carrinho: a correção local tira a frase e o texto na tela,
+        # então o vídeo novo não precisa do aviso de carrinho (Missão 10, fase D)
+        assert tid("share-panel").count() == 1 and tid("share-cart-warning").count() == 0
+        assert "carrinho" not in pagina.locator("main").inner_text().lower()
 
     with passo("11. planejar a publicação pelo vídeo (caminho A), sem usar vídeo do plano"):
         assert tid("post-suggestion").locator("textarea").count() == 0     # sem editor concorrente no vídeo
