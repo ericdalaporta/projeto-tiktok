@@ -1,12 +1,14 @@
-import { ArrowRight, CalendarClock, ImagePlus, Play, Plus, Shapes } from "lucide-react";
+import { ArrowRight, ImagePlus, Play, Plus, Shapes } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ModeExample } from "@/components/creation/ModeGallery";
 import { ErrorState, PageSkeleton, Section } from "@/components/layout/States";
 import { AdThumb } from "@/components/media/Thumb";
+import { PlanRow } from "@/components/publishing/PlanRow";
 import { Button } from "@/components/ui/button";
-import { useAccount, useAds, usePublications } from "@/hooks/queries";
+import { useAccount, useAds, usePlans } from "@/hooks/queries";
 import { formatDate, timeZone } from "@/lib/format";
+import { isActive } from "@/lib/plans";
 import { CreateNext, Performance } from "./Discover";
 
 function Onboarding() {
@@ -43,15 +45,16 @@ export function HomePage() {
   const { t } = useTranslation();
   const account = useAccount();
   const ads = useAds();
-  const pubs = usePublications();
+  const plans = usePlans();
+  const navigate = useNavigate();
 
   if (account.isPending) return <PageSkeleton />;
   if (account.isError) return <ErrorState error={account.error} onRetry={() => void account.refetch()} />;
   const c = account.data.conta;
   const list = ads.data?.anuncios ?? [];
   const producing = list.filter((a) => a.estado === "produzindo");
-  const upcoming = (pubs.data?.publicacoes ?? []).filter((p) => ["agendada", "enviando", "processando"].includes(p.estado)).slice(0, 4);
-  const recentPubs = (pubs.data?.publicacoes ?? []).slice(0, 4);
+  // Missão 10: "Publicações" são os planos (a simulação de publicação automática fica só na página dela)
+  const upcoming = (plans.data?.planos ?? []).filter((p) => isActive(p.estado)).slice(0, 4);
 
   return (
     <div className="space-y-10">
@@ -140,17 +143,14 @@ export function HomePage() {
           </Link>
         }
       >
-        {(upcoming.length ? upcoming : recentPubs).length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border-strong px-4 py-5 text-[13px] text-muted-foreground">{t("home.publishingEmpty")}</p>
+        {upcoming.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border-strong px-4 py-5 text-[13px] text-muted-foreground" data-testid="home-plans-empty">
+            {t("home.publishingEmpty")}
+          </p>
         ) : (
-          <ul className="divide-y divide-border tile">
-            {(upcoming.length ? upcoming : recentPubs).map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-4 py-3 text-[13px]">
-                <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{p.legenda || "—"}</span>
-                <span className="shrink-0 text-muted-foreground tabular">{formatDate(p.agendado, true)}</span>
-                <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-semibold">{t(`publishing.states.${p.estado}`)}</span>
-              </li>
+          <ul className="divide-y divide-border overflow-hidden tile" data-testid="home-plans">
+            {upcoming.map((p) => (
+              <PlanRow key={p.id} p={p} onOpen={() => void navigate(`/publicacoes?plano=${p.id}`)} />
             ))}
             <li className="px-4 py-2 text-2xs text-subtle-foreground">{t("publishing.timezone", { tz: timeZone() })}</li>
           </ul>

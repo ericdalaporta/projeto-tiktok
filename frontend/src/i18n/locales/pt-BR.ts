@@ -63,7 +63,7 @@ const ptBR = {
     renews: "Renova em {{date}}",
     inProgress: "Em produção",
     publishingTitle: "Publicações",
-    publishingEmpty: "Nada agendado. Quando um vídeo ficar pronto, você pode publicar ou agendar por aqui.",
+    publishingEmpty: "Nada planejado. Quando um vídeo ficar pronto, escolha o dia e a hora da publicação.",
     publishingAll: "Abrir publicações",
     emptyTitle: "Seu primeiro anúncio em três passos",
     step1: "Envie a foto",

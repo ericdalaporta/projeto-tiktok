@@ -124,7 +124,8 @@ export function PlanDetail({
               <Pencil aria-hidden /> {t("common.edit")}
             </Button>
           )}
-          <CopyButton text={text} label={t("planning.copy")} testId="plan-detail-copy" size="default" />
+          {/* com o painel aberto, o "Copiar" dele é o mesmo texto: um botão só */}
+          {!(sharing && canShare) && <CopyButton text={text} label={t("planning.copy")} testId="plan-detail-copy" size="default" />}
         </div>
 
         {sharing && canShare && (

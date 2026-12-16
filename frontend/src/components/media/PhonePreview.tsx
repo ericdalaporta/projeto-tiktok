@@ -74,7 +74,7 @@ export function PhonePreview({ mode, className, overlay }: { mode: ModeKey; clas
           onClick={toggle}
           aria-label={paused ? t("create.preview.play") : t("create.preview.pause")}
           data-testid="preview-toggle"
-          className="absolute right-2.5 bottom-2.5 grid size-8 place-items-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
+          className="absolute right-2.5 bottom-2.5 grid size-8 place-items-center rounded-full bg-black/50 max-sm:size-10 text-white backdrop-blur-sm transition-colors hover:bg-black/70 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:outline-none"
         >
           {paused ? <Play className="ml-px size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
         </button>

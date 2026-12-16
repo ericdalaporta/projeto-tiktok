@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Info, Link2, Loader2, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, Info, Link2, Loader2, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, PageHeader, PageSkeleton } from "@/components/layout/States";
 import { Button } from "@/components/ui/button";
@@ -98,13 +98,13 @@ function ProductCard({ p, busy, onCreate }: { p: RadarProduct; busy: boolean; on
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2 p-4">
-        <div className="flex items-start justify-between gap-2">
+        <div className="space-y-1">
+          <p className="truncate text-2xs font-medium tracking-wide text-muted-foreground uppercase">{p.categoria_nome}</p>
           <h3 className="line-clamp-2 min-h-[2.6em] text-[14px] leading-[1.3] font-semibold">{p.nome}</h3>
         </div>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px]">
           <span className="tabular font-medium">{p.preco}</span>
           {p.preco_exemplo && <span className="text-2xs text-muted-foreground">{t("radar.examplePrice")}</span>}
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-2xs">{p.categoria_nome}</span>
         </p>
         <p className="text-2xs text-subtle-foreground" data-testid="radar-source">
           {t("radar.sourceLine", { source: p.fonte, updated: p.atualizado })}
@@ -161,19 +161,23 @@ export default function RadarPage() {
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("radar.search")} aria-label={t("radar.search")} className="h-11 pl-9 sm:h-10" />
             </div>
-            <select
-              value={ordem}
-              onChange={(e) => setOrdem(e.target.value)}
-              aria-label={t("radar.sort")}
-              className="h-11 rounded-lg border border-border bg-surface px-3 text-[13px] sm:h-10"
-              data-testid="radar-sort"
-            >
-              {Object.entries(r.ordens ?? {}).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
+            {/* nativo (no celular abre o seletor do sistema), com a aparência dos outros seletores */}
+            <div className="relative">
+              <select
+                value={ordem}
+                onChange={(e) => setOrdem(e.target.value)}
+                aria-label={t("radar.sort")}
+                className="h-11 w-full appearance-none rounded-lg border border-border bg-surface pr-9 pl-3 text-[14px] font-medium transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring sm:h-10 sm:w-auto"
+                data-testid="radar-sort"
+              >
+                {Object.entries(r.ordens ?? {}).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            </div>
           </div>
           <div role="radiogroup" aria-label={t("radar.categories")} className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {[["", t("radar.all")] as [string, string], ...Object.entries(r.categorias ?? {})].map(([k, v]) => (

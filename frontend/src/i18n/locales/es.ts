@@ -65,7 +65,7 @@ const es: Dictionary = {
     renews: "Se renueva el {{date}}",
     inProgress: "En producción",
     publishingTitle: "Publicaciones",
-    publishingEmpty: "Nada programado. Cuando un video esté listo, puedes publicarlo o programarlo desde aquí.",
+    publishingEmpty: "Nada planificado. Cuando un video esté listo, elige el día y la hora de la publicación.",
     publishingAll: "Abrir publicaciones",
     emptyTitle: "Tu primer anuncio en tres pasos",
     step1: "Sube la foto",

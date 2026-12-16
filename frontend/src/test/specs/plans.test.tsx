@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import PublishingPage from "@/features/publishing/PublishingPage";
+import { HomePage } from "@/features/home/HomePage";
 import LibraryPage from "@/features/library/LibraryPage";
 import { dayKey, groupByDay, localParts, parseTags, planText, suggestedTime, toUtcIso } from "@/lib/plans";
 import type { PlanState, PublicationPlan } from "@/types/api";
@@ -204,5 +205,40 @@ describe("excluir um vídeo com publicações planejadas", () => {
     expect(await screen.findByTestId("delete-plans")).toHaveTextContent("2 publicações planejadas deste vídeo serão canceladas");
     await user.click(screen.getByTestId("delete-confirm"));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/anuncios/v1")).toBe(true));
+  });
+});
+
+describe("visão geral: Publicações são os planos", () => {
+  it("mostra só os planos ativos (nunca a simulação de publicação automática) e abre o plano em Publicações", async () => {
+    mockApi({
+      "GET /conta": account(),
+      "GET /anuncios": { anuncios: [], conta: account().conta },
+      "GET /perfil/analise": { disponivel: false, demonstracao: false, motivo: "Precisa da conexão oficial com o TikTok." },
+      "GET /radar(\\?.*)?": { disponivel: false, demonstracao: false, fontes: {}, motivo: "Fonte licenciada." },
+      "GET /publicacoes": { publicacoes: [{ id: "sim1", estado: "agendada", legenda: "Post simulado", agendado: new Date().toISOString() }], contas: [], real: false },
+      "GET /planos-publicacao": { planos: [plan({ id: "a" }), plan({ id: "c", estado: "cancelado", video_info: { ...plan().video_info, nome: "Cancelado" } })], real: false },
+    });
+    const user = userEvent.setup();
+    const { router } = renderRoute([{ path: "/", element: <HomePage /> }, { path: "/publicacoes", element: <p>publicações</p> }], "/");
+    const lista = await screen.findByTestId("home-plans");
+    expect(within(lista).getAllByTestId("plan-row")).toHaveLength(1);
+    expect(lista).toHaveTextContent("Garrafa Azul");
+    expect(lista).toHaveTextContent("Planejado");
+    expect(screen.queryByText("Post simulado")).toBeNull();
+    expect(screen.queryByText("Cancelado")).toBeNull();
+    await user.click(within(lista).getByTestId("plan-row"));
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/publicacoes?plano=a"));
+  });
+
+  it("sem plano ativo, convida a planejar", async () => {
+    mockApi({
+      "GET /conta": account(),
+      "GET /anuncios": { anuncios: [], conta: account().conta },
+      "GET /perfil/analise": { disponivel: false, demonstracao: false, motivo: "x" },
+      "GET /radar(\\?.*)?": { disponivel: false, demonstracao: false, fontes: {}, motivo: "x" },
+      "GET /planos-publicacao": { planos: [], real: false },
+    });
+    renderRoute([{ path: "/", element: <HomePage /> }], "/");
+    expect(await screen.findByTestId("home-plans-empty")).toHaveTextContent("Nada planejado");
   });
 });

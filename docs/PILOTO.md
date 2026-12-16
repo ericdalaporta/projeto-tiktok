@@ -114,10 +114,12 @@ Dois pilotos não rodam ao mesmo tempo. Se a preparação comum falhar, os outro
 5. Escolher uma foto real e comercialmente utilizável, **com foto da embalagem** (para o POV Unboxing).
 6. Teto mensal = US$ 2,80 (o teto do piloto) e `PILOTO_AUTORIZADO=1`. Ele cobre o **esperado** do Equilibrado (US$ 1,93), não o
    pior caso (US$ 4,11): se o pior caso acontecer, o teto para o piloto antes do fim (proteção). Conciliação completa em
-   `docs/MISSAO_9.md` §8.
+   `docs/MISSAO_9.md` §8 e em `docs/FINANCAS_PILOTO.md` (Missão 10): na ordem sugerida, os quatro modos do núcleo
+   cabem no teto até no pior caso; só a Moda e a repetição podem ficar de fora. Câmbio: o piloto soma só o IOF (3,5%),
+   as projeções somam IOF + spread (6%); unificar é decisão do fundador.
 7. Gerar as 8 prévias de voz, ouvir e aprovar as que soarem naturais, com as notas da rubrica (`vozes.RUBRICA`, ver
    `docs/MISSAO_9.md` §3). A voz do anúncio precisa estar aprovada e visível. As 10 vozes principais incluem Lara e Léo,
-   que o piloto não ouve (+≈ US$ 0,006 se o fundador quiser incluí-las).
+   que o piloto não ouve (+US$ 0,0064, 2 × US$ 0,0032, se o fundador quiser incluí-las).
 8. Executar o piloto modo a modo (o seletor de modo fica ao lado do botão; a confirmação pede o valor exato em reais).
 9. Avaliar lado a lado (seção de anúncios) e registrar as notas.
 10. Opcional: segunda rodada com outro produto.

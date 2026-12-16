@@ -36,7 +36,10 @@ import registro
 
 D = Decimal
 COTACAO_REF = D(os.environ.get("COTACAO_USD_BRL", "5.40"))
-SPREAD_CARTAO = D("0.035")          # IOF de compra internacional no cartão (3,5%), sem contar o spread do banco
+IOF_CARTAO = D("0.035")             # IOF de compra internacional no cartão (3,5%), SEM o spread do banco
+SPREAD_CARTAO = IOF_CARTAO          # nome antigo (enganoso: não inclui spread); mantido para compatibilidade
+# economia.CAMBIO_EXTRA (6% = IOF + spread hipotético) é a conversão das projeções comerciais. A divergência é
+# conhecida e documentada em docs/FINANCAS_PILOTO.md; unificar é decisão do fundador (nenhum valor muda aqui).
 # Fase 1 (720p nativo): os 2 modelos 720p dos planos, os 4 modos visuais, anúncios de 10 s (Essencial).
 MODELOS = ["fal-ai/longcat-video/distilled/image-to-video/720p", "tbc/mischief-1/image-to-video"]
 MODOS = ["pov_unboxing", "pov_review", "demonstracao", "cinematico"]
@@ -147,8 +150,8 @@ def estimativa() -> dict:
     for i in itens:
         por_provedor[i["provedor"]] = por_provedor.get(i["provedor"], D(0)) + i["usd"]
     usd_teto = total * FOLGA
-    brl = (usd_teto * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
-    deposito_brl = (DEPOSITO_MINIMO_USD * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
+    brl = (usd_teto * COTACAO_REF * (1 + IOF_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
+    deposito_brl = (DEPOSITO_MINIMO_USD * COTACAO_REF * (1 + IOF_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
     fase1 = sum((i["usd"] for i in itens if i["fase"] == 1), D(0))
     for i in itens:
         i["usd"] = str(D(i["usd"]).quantize(D("0.0001")))
@@ -156,13 +159,13 @@ def estimativa() -> dict:
     return {"itens": itens, "total_usd": str(total.quantize(D("0.0001"))), "teto_usd": str(usd_teto.quantize(D("0.0001"))),
             "fase1_usd": str(fase1.quantize(D("0.0001"))), "teto_brl": str(brl),
             "esperado_usd": str(esperado.quantize(D("0.0001"))),
-            "esperado_brl": str((esperado * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)),
+            "esperado_brl": str((esperado * COTACAO_REF * (1 + IOF_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)),
             "anuncios": sum(1 for i in itens if i["tipo"].startswith("anúncio")),
             "por_provedor_usd": {k: str((x * FOLGA).quantize(D("0.0001"))) for k, x in por_provedor.items()},
             "faixa_autorizavel_brl": [str(x) for x in ORCAMENTO_BRL],
             "cabe_na_faixa": brl <= ORCAMENTO_BRL[1], "alvo_usd": str(ALVO_USD), "cabe_no_alvo": usd_teto <= ALVO_USD,
             "deposito_minimo_usd": str(DEPOSITO_MINIMO_USD), "deposito_minimo_brl": str(deposito_brl),
-            "deposito_fonte": DEPOSITO_FONTE, "cotacao": str(COTACAO_REF), "iof": str(SPREAD_CARTAO),
+            "deposito_fonte": DEPOSITO_FONTE, "cotacao": str(COTACAO_REF), "iof": str(IOF_CARTAO),
             "fora_do_piloto": [{"modelo": registro.VIDEO[m]["nome"], "motivo": mot} for m, mot in CANDIDATOS_1080P_BLOQUEADOS]}
 
 
@@ -193,7 +196,7 @@ def estimativa_moda(estilos=MODA_ESTILOS) -> dict:
     n = len(estilos)
     total, esperado = c["usd"] * n, c["esperado_usd"] * n
     teto = total * FOLGA
-    brl = (teto * COTACAO_REF * (1 + SPREAD_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
+    brl = (teto * COTACAO_REF * (1 + IOF_CARTAO)).quantize(D("0.01"), rounding=ROUND_CEILING)
     return {"estilos": list(estilos), "anuncios": n, "por_anuncio_usd": str(c["usd"].quantize(D("0.0001"))),
             "quadro_usd": str(c["quadros_usd"].quantize(D("0.0001"))),
             "total_usd": str(total.quantize(D("0.0001"))), "esperado_usd": str(esperado.quantize(D("0.0001"))),
@@ -222,7 +225,7 @@ def orcamentos() -> list[dict]:
         teto += media * repeticoes
         esperado += media * repeticoes / 2
         teto_folga = teto * FOLGA
-        conv = COTACAO_REF * (1 + SPREAD_CARTAO)
+        conv = COTACAO_REF * (1 + IOF_CARTAO)
         quadros = sum((D(i["usd"]) for i in sel if i["tipo"] == "anúncio com quadro POV"), D(0))
         return {"nome": nome, "anuncios": len(anuncios) + len(estilos_moda) + repeticoes,
                 "anuncios_moda": len(estilos_moda), "repeticoes": repeticoes,

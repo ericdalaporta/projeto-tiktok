@@ -9,6 +9,8 @@ Fotografa: início vazio (sem plano) e com dados, biblioteca vazia e cheia, as t
 erro de envio, personalização com vozes e legendas, revisão), a Moda, o aviso "Salvar sua criação?" ao sair, Meus
 vídeos com rascunhos, vídeo em produção, vídeo pronto, publicações (com calendário), radar, configurações,
 carregamento, erro (vídeo inexistente) e as abas do laboratório (só no computador, tema claro).
+Missão 10: calendário com planos, detalhe do plano com o painel de compartilhar, editor do plano, Produtos em alta
+(com o erro de importar um link do TikTok, recusado sem rede) e a criação aberta com a foto de demonstração.
 
 Em cada página confere: rolagem horizontal, alvos de toque menores que 40 px no celular, botões/links sem nome
 acessível, imagens sem texto alternativo, campos sem rótulo e erros de JavaScript.
@@ -84,7 +86,8 @@ CONFERIR = """(movel) => {
 
 
 def subir():
-    env = {**os.environ, "DATA_DIR": str(DATA), "PYTHONIOENCODING": "utf-8"}
+    # LIMITES=0: as capturas repetem os mesmos passos em cada tamanho e tema; o limite de tentativas tem testes próprios
+    env = {**os.environ, "DATA_DIR": str(DATA), "PYTHONIOENCODING": "utf-8", "LIMITES": "0"}
     env.pop("TSS_WEB", None)
     log = open(DATA / "servidor.log", "ab")
     proc = subprocess.Popen([PYTHON, str(RAIZ / "tests" / "e2e" / "servidor_falso.py"), str(PORTA)], cwd=RAIZ, env=env,
@@ -166,7 +169,17 @@ def preparar(req, foto: Path) -> dict:
                        "legenda": prontos[0]["legenda"], "hashtags": prontos[0]["hashtags"],
                        "quando": quando.isoformat().replace("+00:00", "Z")})
     assert r.ok, r.text()
-    return {"pronto": prontos[0]["id"], "produzindo": produzindo}
+    # Missão 10: planos de publicação (sem conta conectada): dois no mesmo dia e um dois dias depois, em Brasília
+    planos = []
+    for i, (video, dias, hora) in enumerate(((prontos[0], 1, 18), (prontos[1], 1, 12), (prontos[0], 2, 9))):
+        dia = datetime.now(timezone(timedelta(hours=-3))) + timedelta(days=dias)
+        quando = dia.replace(hour=hora, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        r = req.post(BASE + "/api/c/planos-publicacao",
+                     data={"chave": f"captura-plano-{i}", "video": video["id"], "fuso": "America/Sao_Paulo",
+                           "quando": quando.isoformat().replace("+00:00", "Z")})
+        assert r.ok, r.text()
+        planos.append(r.json()["id"])
+    return {"pronto": prontos[0]["id"], "produzindo": produzindo, "plano": planos[0]}
 
 
 def main() -> int:
@@ -184,6 +197,7 @@ def main() -> int:
             paginas = {"inicio": "/", "meus-videos": "/meus-videos", "anuncio-pronto": f"/anuncio/{ids['pronto']}",
                        "produzindo": f"/anuncio/{ids['produzindo']}", "publicacoes": "/publicacoes",
                        "configuracoes": "/configuracoes", "radar": "/radar",
+                       "meus-videos-aba-rascunhos": "/meus-videos?aba=rascunhos",
                        "erro-video-inexistente": "/anuncio/" + "0" * 32}
             for tela, (w, h, movel) in TELAS.items():
                 for tema in TEMAS:
@@ -202,9 +216,10 @@ def main() -> int:
                         pg.on("pageerror", lambda e: erros.append(str(e)[:200]))
                         return ctx, pg
 
-                    def foto_de(pg, nome):
+                    def foto_de(pg, nome, inteira=None):
                         pg.wait_for_timeout(500)
-                        pg.screenshot(path=str(SAIDA / f"{nome}_{chave}.png"), full_page=PAGINA_INTEIRA)
+                        pg.screenshot(path=str(SAIDA / f"{nome}_{chave}.png"),
+                                      full_page=PAGINA_INTEIRA if inteira is None else inteira)
                         rel[nome] = pg.evaluate(CONFERIR, movel)
 
                     # sem plano: início vazio e biblioteca vazia (outro navegador, outra sessão)
@@ -225,6 +240,30 @@ def main() -> int:
                     pg.wait_for_timeout(900)
                     pg.screenshot(path=str(SAIDA / f"carregando_{chave}.png"), full_page=False)
                     pg.unroute("**/api/c/anuncios*")
+                    # Missão 10: planejar pelo vídeo (editor), o plano aberto e o compartilhar com o texto do plano
+                    pg.goto(BASE + f"/anuncio/{ids['pronto']}", wait_until="networkidle")
+                    pg.get_by_test_id("plan-from-video").click()
+                    pg.get_by_test_id("plan-editor").wait_for()
+                    foto_de(pg, "plano-editor", inteira=False)
+                    pg.keyboard.press("Escape")
+                    pg.get_by_test_id("plan-editor").wait_for(state="detached")
+                    pg.goto(BASE + f"/publicacoes?plano={ids['plano']}", wait_until="networkidle")
+                    pg.get_by_test_id("plan-detail").wait_for()
+                    foto_de(pg, "plano-detalhe", inteira=False)
+                    pg.get_by_test_id("plan-share").click()
+                    pg.get_by_test_id("share-panel").wait_for()
+                    pg.get_by_test_id("share-panel").scroll_into_view_if_needed()
+                    foto_de(pg, "plano-compartilhar", inteira=False)
+                    # Produtos em alta: link do TikTok recusado (sem rede) e "Criar vídeo" com a foto de demonstração
+                    pg.goto(BASE + "/radar", wait_until="networkidle")
+                    pg.get_by_test_id("import-url").fill("https://www.tiktok.com/@loja/video/1")
+                    pg.get_by_test_id("import-submit").click()
+                    pg.get_by_test_id("import-error").wait_for()
+                    foto_de(pg, "radar-importar-erro", inteira=False)
+                    pg.locator("[data-testid=radar-card][data-id=garrafa-termica] [data-testid=radar-create]").click()
+                    pg.wait_for_url("**/criar")
+                    pg.get_by_test_id("demo-photo-notice").wait_for()
+                    foto_de(pg, "criar-produto-demonstracao")
                     # criação, como uma pessoa: produto e modo → personalização → revisar e gerar
                     pg.goto(BASE + "/criar", wait_until="networkidle")
                     pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('cenara.criacao')).forEach(k => localStorage.removeItem(k))")
@@ -277,8 +316,8 @@ def main() -> int:
                     pg.wait_for_timeout(400)
                     pg.screenshot(path=str(SAIDA / f"criar-sair-modal_{chave}.png"), full_page=False)
                     pg.get_by_test_id("exit-save").click()
-                    pg.wait_for_url("**/meus-videos")
-                    pg.get_by_test_id("drafts").wait_for()
+                    pg.wait_for_url("**/meus-videos?aba=rascunhos")
+                    pg.get_by_test_id("drafts-grid").wait_for()
                     foto_de(pg, "meus-videos-rascunhos")
                     rel["_erros_js"] = erros
                     if not movel and tema == "light" and tela in ("1440x900", "1920x1080"):

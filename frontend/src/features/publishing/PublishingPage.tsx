@@ -1,51 +1,22 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, ChevronRight, Film, FlaskConical, Info, Send } from "lucide-react";
+import { CalendarPlus, ChevronRight, FlaskConical, Info, Send } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { EmptyState, ErrorState, PageHeader, PageSkeleton, Section } from "@/components/layout/States";
 import { PublicationCalendar } from "@/components/publishing/Calendar";
-import { PlanDetail, PlanStateBadge } from "@/components/publishing/PlanDetail";
+import { PlanDetail } from "@/components/publishing/PlanDetail";
 import { PlanEditor } from "@/components/publishing/PlanEditor";
+import { PlanRow } from "@/components/publishing/PlanRow";
 import { PublicationRow } from "@/components/publishing/PublishPanel";
 import { Button } from "@/components/ui/button";
 import { keys, useConnectDemo, useDisconnect, usePlans, usePublications, useTikTok } from "@/hooks/queries";
-import { formatDate, timeZone } from "@/lib/format";
+import { timeZone } from "@/lib/format";
 import { dayKey, groupByDay, isActive, monthKey, parseDay, parseMonth } from "@/lib/plans";
 import { api } from "@/services/api";
 import type { PublicationPlan } from "@/types/api";
 
 const SIM_ACTIVE = new Set(["agendada", "enviando", "processando", "incerta", "reautorizar", "consentimento"]);
-
-function PlanRow({ p, onOpen, showDate = true }: { p: PublicationPlan; onOpen: () => void; showDate?: boolean }) {
-  const { i18n } = useTranslation();
-  const img = p.video_info.capa || p.video_info.foto;
-  const when = showDate
-    ? formatDate(p.quando, true)
-    : new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(p.quando));
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2/70 focus-visible:bg-surface-2 focus-visible:outline-none"
-        data-testid="plan-row"
-        data-id={p.id}
-        data-state={p.estado}
-      >
-        <span className="relative aspect-[9/16] w-9 shrink-0 overflow-hidden rounded-md bg-surface-2">
-          {img ? <img src={img} alt="" className="h-full w-full object-cover" loading="lazy" /> : <Film className="absolute inset-0 m-auto size-3.5 text-muted-foreground" aria-hidden />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium">{p.video_info.nome ?? "—"}</span>
-          <span className="tabular block text-xs text-muted-foreground">{when}</span>
-        </span>
-        <PlanStateBadge state={p.estado} />
-        <ChevronRight className="size-4 shrink-0 text-subtle-foreground" aria-hidden />
-      </button>
-    </li>
-  );
-}
 
 /** Simulação da publicação automática (Direct Post) com contas de demonstração: separada do planejamento, para nunca
  *  parecer publicação de verdade. */
@@ -180,7 +151,9 @@ export default function PublishingPage() {
             <h2 id="day-title" className="text-[15px] font-semibold first-letter:uppercase">
               {dayLabel}
             </h2>
-            <span className="text-2xs text-muted-foreground">{t("publishing.calendar.count", { count: dayList.length })}</span>
+            {dayList.length > 0 && (
+              <span className="text-2xs text-muted-foreground">{t("publishing.calendar.count", { count: dayList.length })}</span>
+            )}
           </div>
           {dayList.length > 0 ? (
             <ul className="divide-y divide-border">

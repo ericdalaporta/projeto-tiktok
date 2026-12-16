@@ -40,7 +40,7 @@ export function PublicationCalendar({
   return (
     <section className="card overflow-hidden" data-testid="calendar">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="text-[15px] font-semibold capitalize" aria-live="polite">
+        <h2 className="text-[15px] font-semibold first-letter:uppercase" aria-live="polite">
           {title}
         </h2>
         <div className="flex items-center gap-1">
@@ -81,7 +81,7 @@ export function PublicationCalendar({
               data-day={k}
               data-count={list.length}
               className={cn(
-                "group relative min-h-16 border-border p-1 text-left align-top transition-colors outline-none hover:bg-surface-2/70 focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-ring sm:min-h-26 sm:p-1.5",
+                "group relative flex min-h-16 flex-col items-stretch justify-start border-border p-1 text-left transition-colors outline-none hover:bg-surface-2/70 focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-ring sm:min-h-26 sm:p-1.5",
                 i % 7 !== 6 && "border-r",
                 i < 35 && "border-b",
                 !inMonth && "bg-surface-2/50",
@@ -90,7 +90,7 @@ export function PublicationCalendar({
             >
               <span
                 className={cn(
-                  "tabular inline-grid size-6 place-items-center rounded-full text-[11.5px]",
+                  "tabular inline-grid size-6 shrink-0 place-items-center self-start rounded-full text-[11.5px]",
                   isToday ? "bg-foreground font-semibold text-background" : inMonth ? "text-foreground" : "text-subtle-foreground",
                   isSelected && !isToday && "ring-1 ring-foreground",
                 )}

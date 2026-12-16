@@ -65,7 +65,7 @@ const en: Dictionary = {
     renews: "Renews on {{date}}",
     inProgress: "In production",
     publishingTitle: "Publishing",
-    publishingEmpty: "Nothing scheduled. When a video is ready, you can post or schedule it from here.",
+    publishingEmpty: "Nothing planned. When a video is ready, choose the day and time to post it.",
     publishingAll: "Open publishing",
     emptyTitle: "Your first ad in three steps",
     step1: "Upload the photo",

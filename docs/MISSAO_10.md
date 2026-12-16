@@ -10,8 +10,8 @@ Gasto real autorizado: **R$ 0,00**. Nada de inferência paga, publicação real,
 | B. Meus vídeos em duas abas | feito | `ede6b97` |
 | C. Publicações = planejamento | feito | `5c1f873` |
 | D. Sem carrinho, CTA contextual, compartilhar robusto | feito | `a86b73a` |
-| E. Produtos em alta + importar por link | feito | (este) |
-| F. Visual + G. finanças | pendente | |
+| E. Produtos em alta + importar por link | feito | `3be238e` |
+| F. Visual + G. finanças | feito | (este) |
 | Revisão, testes, docs, push | pendente | |
 
 Linha de base (HEAD `4ce1959`, antes de qualquer mudança): backend 488 OK, tsc OK, vitest 64/64, e2e 17/17.
@@ -171,3 +171,54 @@ importar de ponta a ponta com isolamento e razão intacto; radar sem métricas, 
 criação, nenhum pedido gerado).
 
 Verificação: backend 532 OK, `tsc -b` limpo, vitest 89/89, build OK, e2e cliente 19/19. Vídeo de referência intacto.
+
+## F. Acabamento visual
+
+Revisão feita sobre as capturas (1366×768, 1440×900, 1920×1080 e 390×844, claro e escuro), com as conferências
+automáticas de `docs/ui/capturas.py` (rolagem lateral, alvo de toque < 40 px no celular, botão sem nome, imagem sem
+texto alternativo, campo sem rótulo, erro de JavaScript). O que mudou:
+
+- **Visão geral**: o bloco "Publicações" ainda listava a simulação de publicação automática. Agora mostra os
+  próximos planos (miniatura, nome, quando, situação); cada linha abre o plano em Publicações. Sem plano: "Nada
+  planejado…". `PlanRow` virou componente comum (`components/publishing/PlanRow.tsx`).
+- **Calendário**: o título do mês saía "Dezembro De 2026" (CSS `capitalize` em cada palavra); agora só a primeira letra.
+  O painel do dia não mostra mais "0 publicação" quando o dia está vazio. Os números dos dias ficam no alto da célula (antes, centralizados: o
+  dia com plano ficava mais alto que os outros).
+- **Editor do plano**: em 1366×768 os botões "Cancelar" e "Planejar" ficavam abaixo da dobra. O rodapé agora fica
+  fixo no fim da janela, e o conteúdo rola por trás (respeita a área segura do celular).
+- **Plano aberto**: com o painel "Levar para o TikTok" aberto, o botão "Copiar" duplicado sai (o do painel é o mesmo
+  texto).
+- **Produtos em alta**: a categoria virou um rótulo curto acima do nome. Antes, o selo quebrava a linha em alguns
+  cartões e desalinhava a linha da fonte. O seletor de ordem continua nativo (no celular abre o seletor do sistema),
+  com a aparência dos outros seletores.
+- **Toque no celular**: o "×" das janelas (16 px) e o botão de tocar o exemplo do modo (32 px) passaram a 40 px no
+  celular. As chaves (32×18) já tinham área de toque ampliada por `::after` desde a Missão 9; o link "pular para o
+  conteúdo" e o `select` escondido do Radix são falsos positivos da conferência (invisíveis).
+- **Hashtags**: a IA ainda podia sugerir `#tiktokshop` (o servidor falso sugere, de propósito). A sugestão do post
+  agora descarta hashtag de loja do TikTok (`#tiktokshop…`, `#tiktok_shop…`), e o pedido do roteiro diz isso. O texto
+  que o cliente digita não é filtrado. Testes: `test_hashtag_de_loja_sugerida_pela_ia_sai` e o passo 11 do e2e.
+- `docs/ui/capturas.py` ganhou as telas da Missão 10: calendário com três planos (dois no mesmo dia), editor do
+  plano, plano aberto, compartilhar pelo plano, aba Rascunhos pela URL, Produtos em alta com o erro de link do
+  TikTok e a criação com a foto de demonstração.
+
+**Resultado das capturas** (208 páginas: 26 telas × 4 tamanhos × claro e escuro): nenhum erro de JavaScript, nenhuma
+rolagem lateral, nenhum botão sem nome, imagem sem texto alternativo ou campo sem rótulo. Os alvos de toque
+restantes são os falsos positivos descritos acima. Seleção em `docs/ui/capturas/missao10/` (14 imagens).
+
+Verificação: backend 537 OK, `tsc -b` limpo, vitest 91/91, build OK, e2e cliente 19/19, prévia 12/12.
+
+## G. Finanças: conciliação sem mudar valores
+
+Documento completo: `docs/FINANCAS_PILOTO.md`. Nenhum limite, preço, franquia, orçamento ou teto mudou. O teste
+`ConciliacaoSemMudarValores` prende os números atuais.
+
+- **Câmbio**: `economia.CAMBIO_EXTRA` soma 6% (IOF 3,5% + spread hipotético) e `piloto` soma 3,5% (só IOF). O nome
+  `piloto.SPREAD_CARTAO` era enganoso e virou `IOF_CARTAO`; o nome antigo ficou como sinônimo, sem efeito numérico. A
+  maior diferença é no depósito (R$ 55,89 × R$ 57,24). Nenhuma trava muda, porque o razão conta em dólar.
+- **Proposta canônica** (não aplicada): 6% antes do primeiro depósito, depois o fator medido na fatura. A decisão é
+  do fundador.
+- **Teto de US$ 2,80 no Equilibrado**: cobre o esperado (US$ 1,93), não o pior caso (US$ 4,11). Na ordem sugerida,
+  os quatro modos do núcleo cabem até no pior caso (US$ 2,55 acumulado); só a Moda e a repetição podem ficar de fora
+  (no pior caso, cerca de 2 dos 4 estilos de Moda). A alternativa é um teto de US$ 4,12.
+- **Lara e Léo**: fora de `piloto.VOZES`; incluí-los custa US$ 0,0064.
+- Sequência progressiva com critério de continuação em cada etapa, e as decisões do fundador, no fim do documento.

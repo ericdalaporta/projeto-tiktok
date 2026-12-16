@@ -265,7 +265,8 @@ export function PlanEditor({
           )}
         </div>
 
-        <DialogFooter className="gap-2">
+        {/* fica sempre à vista em telas baixas (1366×768): o conteúdo rola por trás */}
+        <DialogFooter className="sticky bottom-0 z-10 -mx-6 -mb-6 gap-2 border-t border-border bg-[var(--card-surface)] px-6 py-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
           {ask ? (
             <div className="flex w-full flex-wrap items-center justify-end gap-2" data-testid="plan-discard-ask">
               <span className="mr-auto text-[13px] font-medium">{t("planning.discardAsk")}</span>

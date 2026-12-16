@@ -581,6 +581,8 @@ async def produzir_piloto(itens: list[dict], cookies: dict) -> None:
 # não tem link clicável.
 _LINK_NO_POST = re.compile(r"\blinks?\b", re.I)
 _TAG = re.compile(r"^#[0-9A-Za-zÀ-ÖØ-öø-ÿ_]{1,30}$")
+# hashtag de loja do TikTok: o vídeo não tem produto vinculado (carrinho fora do escopo, Missão 10)
+_TAG_DE_LOJA = re.compile(r"^#tiktok_?shop", re.I)
 HASHTAGS_MIN, HASHTAGS_MAX = 3, 6
 
 
@@ -611,7 +613,8 @@ def _legenda_do_post(v: dict) -> None:
     texto = _sem_chamada_de_carrinho((r.get("legenda_post") or "").replace(linha_ia, " ").strip())
     texto = " ".join(texto.split()) or (nome + "." if nome else "")
     r["legenda_post"] = f"{texto}\n\n{linha_ia}".strip()[:2000]
-    proprias = hashtags_validas(r.get("hashtags") or [], HASHTAGS_MAX - len(fixas))
+    proprias = [h for h in hashtags_validas(r.get("hashtags") or [], 12) if not _TAG_DE_LOJA.match(h)]
+    proprias = proprias[:HASHTAGS_MAX - len(fixas)]
     tags = hashtags_validas(proprias + list(fixas))
     if len(tags) < HASHTAGS_MIN and nome:          # poucas: as palavras principais do nome (relevantes, nada inventado)
         palavras = sorted(dict.fromkeys(w.lower() for w in re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]{4,}", nome)), key=len,

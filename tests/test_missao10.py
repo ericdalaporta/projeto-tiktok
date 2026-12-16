@@ -414,6 +414,14 @@ class ChamadaSemCarrinho(unittest.TestCase):
         self.assertEqual(v["roteiro"]["legenda_post"], "Carrinho de bebê dobrável e leve.\n\nVídeo criado com IA.")
         self.assertEqual(v["roteiro"]["hashtags"], ["#bebe", "#passeio", "#achadinhos"])
 
+    def test_hashtag_de_loja_sugerida_pela_ia_sai(self):
+        v = {"produto": {"nome": "Garrafa térmica"}, "idioma": "pt-BR",
+             "roteiro": {"legenda_post": "Garrafa azul.", "cenas": [],
+                         "hashtags": ["#TikTokShop", "#tiktok_shop_brasil", "#tiktokshopfinds", "#garrafa", "#termica"]}}
+        comercial._legenda_do_post(v)
+        self.assertEqual(v["roteiro"]["hashtags"], ["#garrafa", "#termica", "#achadinhos"])
+        self.assertEqual(v["roteiro"]["hashtags_sugeridas"], ["#garrafa", "#termica", "#achadinhos"])
+
 
 # ── Fase E: importar por link (sem rede real) e Produtos em alta ─────────────────────────────────
 import gzip  # noqa: E402
@@ -849,6 +857,45 @@ class ProdutosEmAlta(Comum):
         self.assertIn("importe o produto pelo link", r["motivo"])
         self.assertEqual(self.c.post("/api/c/radar/garrafa-termica/foto").status_code, 403)
         self.assertEqual(self.c.get("/api/c/radar/garrafa-termica/imagem.png").status_code, 404)
+
+
+
+# ── G. Finanças: só documentação; nenhum valor de orçamento, teto ou preço muda ──────────────────
+from decimal import Decimal  # noqa: E402
+
+import economia  # noqa: E402
+import piloto  # noqa: E402
+import planos  # noqa: E402
+
+
+class ConciliacaoSemMudarValores(unittest.TestCase):
+    """A Missão 10 só documenta a divergência de câmbio (economia 6% × piloto 3,5%): os números ficam iguais."""
+
+    def test_nome_novo_e_o_antigo_valem_o_mesmo(self):
+        self.assertEqual(piloto.IOF_CARTAO, Decimal("0.035"))
+        self.assertIs(piloto.SPREAD_CARTAO, piloto.IOF_CARTAO)
+        self.assertEqual(economia.CAMBIO_EXTRA, Decimal("0.06"))
+        self.assertEqual(piloto.estimativa()["iof"], "0.035")
+
+    def test_orcamentos_do_piloto_em_dolar_inalterados(self):
+        o = {x["nome"].split()[0]: x for x in piloto.orcamentos()}
+        self.assertEqual((o["Mínimo"]["esperado_usd"], o["Mínimo"]["teto_usd"]), ("0.5148", "0.9650"))
+        self.assertEqual((o["Equilibrado"]["esperado_usd"], o["Equilibrado"]["teto_usd"]), ("1.9304", "4.1120"))
+        self.assertEqual((o["Ampliado"]["esperado_usd"], o["Ampliado"]["teto_usd"]), ("3.1288", "7.4881"))
+        self.assertEqual(piloto.DEPOSITO_MINIMO_USD, Decimal("10"))
+        self.assertEqual(piloto.ALVO_USD, Decimal("3.50"))
+
+    @unittest.skipUnless(piloto.COTACAO_REF == Decimal("5.40"), "cotação do ambiente diferente da de referência")
+    def test_valores_em_reais_do_piloto_inalterados(self):
+        est = piloto.estimativa()
+        self.assertEqual(est["deposito_minimo_brl"], "55.89")
+        o = {x["nome"].split()[0]: x for x in piloto.orcamentos()}
+        self.assertEqual((o["Equilibrado"]["esperado_brl"], o["Equilibrado"]["teto_brl"]), ("10.79", "22.99"))
+
+    def test_planos_e_precos_inalterados(self):
+        ess = planos.PADRAO["essencial"]
+        self.assertEqual((ess["orcamento_video_usd"], ess["custo_alvo_brl"]), ("0.20", "0.75"))
+        self.assertEqual(economia.COTACAO, Decimal("5.40"))
 
 
 if __name__ == "__main__":

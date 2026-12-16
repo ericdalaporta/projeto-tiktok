@@ -331,6 +331,9 @@ def passos(pagina) -> None:
         tid("plan-from-video").click()
         tid("plan-editor").wait_for()
         pagina.wait_for_function("() => document.querySelector('[data-testid=plan-text]').value.length > 0", timeout=10000)
+        # a IA falsa sugere #tiktokshop: sem produto vinculado, a hashtag de loja sai da sugestão (Missão 10)
+        tags = tid("plan-tags").input_value().lower()
+        assert "#achadinhos" in tags and "tiktokshop" not in tags, tags
         tid("plan-text").fill("Garrafa térmica azul, gelada o dia todo.\n\nVídeo criado com IA.")
         tid("plan-save").click()
         tid("plan-editor").wait_for(state="detached")

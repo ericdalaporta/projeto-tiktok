@@ -1107,7 +1107,7 @@ Responda só com JSON:
     }}
   ],
   "legenda_post": "descrição do post: 1 a 3 frases curtas (o que é, um detalhe que se vê, um fechamento leve), sem preço, números, promessas, carrinho, link ou mensagem privada",
-  "hashtags": ["3 a 6 hashtags específicas do produto e da categoria, minúsculas, sem espaço nem marca de outros"]
+  "hashtags": ["3 a 6 hashtags específicas do produto e da categoria, minúsculas, sem espaço nem marca de outros, sem #tiktokshop"]
 }}
 "quadro": "produto" usa a foto do próprio produto como primeiro quadro (bom para mostrar detalhes);
 "cena" cria um primeiro quadro com o produto num ambiente (bom para uso real, mãos, pessoas)."""
