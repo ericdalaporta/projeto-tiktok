@@ -129,7 +129,7 @@ export function PlanDetail({
         </div>
 
         {sharing && canShare && (
-          <SharePanel src={v.video!} filename={v.arquivo ?? "video.mp4"} text={text} cartWarning={!!v.chamada_carrinho} realPerson={!!v.pessoa_real} />
+          <SharePanel key={v.video} src={v.video!} filename={v.arquivo ?? "video.mp4"} text={text} cartWarning={!!v.chamada_carrinho} realPerson={!!v.pessoa_real} />
         )}
 
         {actions.length > 0 && (

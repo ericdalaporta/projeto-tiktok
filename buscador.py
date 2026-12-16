@@ -24,6 +24,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 import zlib
 from dataclasses import dataclass
@@ -96,16 +97,40 @@ class Transporte:
     def resolver(self, host: str) -> list[str]:
         return [str(i[4][0]) for i in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
 
-    def abrir(self, ip: str, host: str, caminho: str, cabecalhos: dict, tempo: float) -> RespostaHTTP:
+    def abrir(self, ip: str, host: str, caminho: str, cabecalhos: dict, tempo: float,
+              prazo: Optional[float] = None) -> RespostaHTTP:
+        """`tempo` limita cada espera do socket; `prazo` (relógio monotônico) é o fim da importação inteira: um vigia
+        derruba a conexão nessa hora, mesmo que o site mande um byte a cada poucos segundos (cabeçalho ou corpo)."""
         con = _ConexaoFixa(ip, host, tempo)
+        vigia = None
+        if prazo is not None:
+            vigia = threading.Timer(max(0.0, prazo - time.monotonic()), _derrubar, (con,))
+            vigia.daemon = True
+            vigia.start()
         try:
             con.request("GET", caminho, headers=cabecalhos)
             resposta = con.getresponse()
         except BaseException:
+            if vigia is not None:
+                vigia.cancel()
             con.close()
             raise
         resposta._cenara_conexao = con          # type: ignore[attr-defined]  # fechada junto com a resposta
+        resposta._cenara_vigia = vigia          # type: ignore[attr-defined]
         return resposta
+
+
+def _derrubar(con) -> None:
+    """Fim do prazo: interrompe a leitura em andamento (o recv volta com erro) e fecha a conexão."""
+    try:
+        if getattr(con, "sock", None) is not None:
+            con.sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    try:
+        con.close()
+    except Exception:                                      # noqa: BLE001
+        pass
 
 
 def endereco_publico(texto: str) -> bool:
@@ -180,6 +205,9 @@ def _tipo(cabecalho: str) -> tuple[str, str]:
 
 
 def _fechar(r: RespostaHTTP) -> None:
+    vigia = getattr(r, "_cenara_vigia", None)
+    if vigia is not None:
+        vigia.cancel()
     for alvo in (r, getattr(r, "_cenara_conexao", None)):
         try:
             if alvo is not None:
@@ -223,14 +251,18 @@ class Sessao:
                "Accept": "text/html,application/xhtml+xml,image/webp,image/png,image/jpeg;q=0.9,*/*;q=0.5",
                "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.6,es;q=0.5"}
         try:
+            if isinstance(self.t, Transporte):             # a rede de verdade: com o vigia do prazo total
+                return self.t.abrir(ip, host, caminho, cab, min(TEMPO_CONEXAO, self._restante()), prazo=self.fim)
             return self.t.abrir(ip, host, caminho, cab, min(TEMPO_CONEXAO, self._restante()))
         except Recusado:
             raise
         except (socket.timeout, TimeoutError):
             raise Recusado("tempo", "O site demorou demais para responder. Tente de novo.") from None
         except ssl.SSLError:
+            self._restante()                               # o vigia derrubou a conexão no fim do prazo: "tempo"
             raise Recusado("certificado", "O certificado de segurança do site não confere.") from None
         except (OSError, http.client.HTTPException):
+            self._restante()
             raise Recusado("rede", "Não foi possível abrir o site agora. Tente de novo.") from None
 
     def _ler(self, r: RespostaHTTP, maximo: int) -> bytes:
@@ -259,6 +291,7 @@ class Sessao:
             except (socket.timeout, TimeoutError):
                 raise Recusado("tempo", "O site demorou demais para responder. Tente de novo.") from None
             except (OSError, http.client.HTTPException, zlib.error, ValueError):
+                self._restante()                           # o vigia derrubou a conexão no fim do prazo: "tempo"
                 raise Recusado("rede", "A resposta do site veio incompleta. Tente de novo.") from None
             if not lido:
                 break

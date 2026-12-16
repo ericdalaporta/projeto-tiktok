@@ -32,7 +32,12 @@ export async function fetchVideoFile(url: string, filename: string): Promise<Fet
   if (!res.ok) return "failed";
   const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (!type.startsWith("video/")) return "failed";
-  const blob = await res.blob();
+  let blob: Blob;
+  try {
+    blob = await res.blob();                       // a conexão pode cair no meio do arquivo
+  } catch {
+    return "failed";
+  }
   if (!blob.size) return "failed";
   return new File([blob], filename, { type: type === "video/quicktime" ? type : "video/mp4" });
 }

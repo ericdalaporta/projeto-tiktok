@@ -126,7 +126,10 @@ if ($precisa) {
                 if ($LASTEXITCODE -ne 0) { Falhar "npm ci falhou. Rode 'npm ci' na pasta frontend para ver o erro." }
             }
             Contar "Compilando o painel..."
+            # avisos do vite saem no stderr; no PowerShell 5.1 com 'Stop' eles viram erro fatal: vale só o código de saída
+            $ErrorActionPreference = 'Continue'
             $saida = & npm.cmd run build 2>&1
+            $ErrorActionPreference = 'Stop'
             if ($LASTEXITCODE -ne 0) { $saida | Select-Object -Last 15 | ForEach-Object { Write-Host "    $_" }; Falhar "a compilação do painel falhou (acima)." }
         } finally { Pop-Location }
     }

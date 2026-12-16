@@ -101,10 +101,13 @@ export function PlanEditor({
   const selected = ready.find((a) => a.id === f.video);
   const thumb = selected?.capa || selected?.foto || plan?.video_info.capa || plan?.video_info.foto || "";
 
+  const timeChanged = !plan || f.date !== start.date || f.time !== start.time;
+
   function validate(): string {
     if (!f.video) return t("planning.errors.video");
     if (!iso) return t("planning.errors.when");
-    if (new Date(iso).getTime() < Date.now() - 60_000) return t("planning.errors.past");
+    // a hora que já passou só é recusada se mudou: corrigir o texto na hora de publicar continua possível
+    if (timeChanged && new Date(iso).getTime() < Date.now() - 60_000) return t("planning.errors.past");
     if (tags.length > TAGS_MAX) return t("planning.errors.tooManyTags", { max: TAGS_MAX });
     if (length > TEXT_MAX) return t("planning.errors.tooLong", { max: TEXT_MAX });
     return "";
@@ -113,7 +116,10 @@ export function PlanEditor({
   const save = useMutation({
     mutationFn: () => {
       const body = { video: f.video, quando: iso, fuso: timeZone(), legenda: f.legenda.trim(), hashtags: tags };
-      return plan ? api.editPlan(plan.id, body) : api.createPlan({ ...body, chave: key.current });
+      if (!plan) return api.createPlan({ ...body, chave: key.current });
+      // editar: a hora só vai se mudou (corrigir o texto de um plano cuja hora passou continua possível)
+      const { quando, fuso, ...texto } = body;
+      return api.editPlan(plan.id, timeChanged ? body : texto);
     },
     onSuccess: (p) => {
       key.current = newKey("plano");

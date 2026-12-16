@@ -37,12 +37,15 @@ export function useStartFromProduct() {
     });
   };
 
-  const fromImport = (r: ImportResult) =>
+  const fromImport = (r: ImportResult) => {
+    // o que não veio (foto recusada, nome não encontrado): o cliente fica sabendo antes de conferir os campos
+    for (const aviso of (r.avisos ?? []).slice(0, 3)) toast.warning(aviso);
     void nav("/criar", {
       state: {
         start: { ...EMPTY_DRAFT, nome: r.nome, preco: r.preco, caracteristicas: r.caracteristicas, foto: r.foto, origem: r.origem.url, origem_nome: r.origem.site },
       } satisfies StartState,
     });
+  };
 
   return { busy, fromDemo, fromImport };
 }

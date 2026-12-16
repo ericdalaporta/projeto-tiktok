@@ -12,7 +12,7 @@ Gasto real autorizado: **R$ 0,00**. Nada de inferência paga, publicação real,
 | D. Sem carrinho, CTA contextual, compartilhar robusto | feito | `a86b73a` |
 | E. Produtos em alta + importar por link | feito | `3be238e` |
 | F. Visual + G. finanças | feito | (este) |
-| Revisão, testes, docs, push | pendente | |
+| Revisão, testes, docs, push | feito | (este) |
 
 Linha de base (HEAD `4ce1959`, antes de qualquer mudança): backend 488 OK, tsc OK, vitest 64/64, e2e 17/17.
 
@@ -222,3 +222,33 @@ Documento completo: `docs/FINANCAS_PILOTO.md`. Nenhum limite, preço, franquia, 
   (no pior caso, cerca de 2 dos 4 estilos de Moda). A alternativa é um teto de US$ 4,12.
 - **Lara e Léo**: fora de `piloto.VOZES`; incluí-los custa US$ 0,0064.
 - Sequência progressiva com critério de continuação em cada etapa, e as decisões do fundador, no fim do documento.
+
+## Revisão independente (só leitura) e correções
+
+Um revisor independente leu todo o diff da missão (`4ce1959..32ce5d3`) sem alterar nada. Sem achado crítico. Confirmou:
+- a proteção do buscador (nenhum caminho até endereço interno, nenhuma credencial vazando);
+- o isolamento entre clientes (planos, rascunhos, importação, foto do radar);
+- que nada da missão reserva gasto, usa a franquia ou chama provedor;
+- que `piloto.py` só mudou de nome;
+- que "confirmado" é inalcançável;
+- que não há "modelo", custo ou provedor nos textos do cliente.
+
+| # | Gravidade | Achado | Correção |
+|---|---|---|---|
+| H1 | Alta | Página com marcação malformada de propósito (`"<a"` repetido) deixava o `html.parser` horas no processador e travava o servidor | `importar._trechos`: uma passada linear recorta só `<meta>`, `<title>` e o JSON-LD, cada um com tamanho limitado; o parser nunca vê a página inteira (0,05 s no pior caso testado) |
+| M1 | Média | O prazo de 15 s só era conferido entre blocos de 64 KB: um site que manda 1 byte a cada 4,9 s prendia uma thread por dias | Vigia (`threading.Timer`) derruba a conexão no fim do prazo total, no cabeçalho ou no corpo; o erro vira "tempo" |
+| M2 | Média | Abrir Publicações cancelava os planos se o vídeo não abrisse por um instante (arquivo sendo salvo no Windows, outra sessão no modo hospedado) | Só cancela quando o arquivo do vídeo não existe mais; senão o plano aparece com o vídeo indisponível e nada muda |
+| M3 | Média | Falsos positivos do detector de carrinho: "o bebê está no carrinho", "carrinho amarelo" (brinquedo), "controle do carrinho", "yellow basket", "cesta amarela" | Cor sozinha só no laranja; "está no carrinho" só com o produto/link como sujeito ou no começo da frase; sem "do carrinho" |
+| M4 | Média | Chamadas que escapavam: "Coloque no carrinho", "Put it in your cart", "Clique no link", "Tap the cart" | Verbos e padrões novos em pt, en e es |
+| M5 | Média | Trocar a versão do vídeo e compartilhar mandava o arquivo da versão anterior | `SharePanel` recomeça a cada vídeo (`key`) |
+| L1 | Baixa | A conexão caindo no meio do arquivo virava rejeição solta, sem mensagem | Tratada como falha, com mensagem |
+| L2 | Baixa | Plano cuja hora passou não deixava corrigir só o texto | A hora só vai e só é conferida se mudou (tela e servidor) |
+| L3 | Baixa | Avisos da importação ("a página não tem foto") não chegavam ao cliente | Aparecem como aviso ao abrir a criação |
+| L4 | Baixa | Edição concorrente devolvia sucesso sem salvar | 409 "Este plano mudou enquanto você editava" |
+
+L5 (texto importado que tenta mandar na IA) fica como está: os campos são editáveis, vão entre os marcadores de dados e
+o filtro de carrinho na saída pega o caso citado. Recomendação do revisor anotada: atualizar o Python (3.12.10) quando
+houver janela, pelas correções do `html.parser` (CVE-2025-6069). O recorte acima já protege sem depender disso.
+
+Cada correção tem teste. Verificação final: backend 542 OK, `tsc -b` limpo, vitest 91/91, build OK, e2e cliente
+19/19, prévia 12/12. Vídeo de referência intacto.

@@ -447,7 +447,7 @@ export default function VideoPage() {
               <PostSuggestion ad={ad} onPlan={() => setPlanning(true)} />
               <VideoPlans ad={ad} />
               <div id="publicar" className="scroll-mt-8 space-y-5">
-                <SharePanel src={src} filename={ad.arquivo} text={postText(ad)} cartWarning={!!ad.chamada_carrinho} realPerson={realPerson} />
+                <SharePanel key={src} src={src} filename={ad.arquivo} text={postText(ad)} cartWarning={!!ad.chamada_carrinho} realPerson={realPerson} />
               </div>
               <CaptionStylePicker ad={ad} />
               <RatingForm ad={ad} problems={account.data?.problemas ?? {}} />

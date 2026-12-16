@@ -135,6 +135,19 @@ class Planejamento(Comum):
                  "chave": extra.pop("chave", uuid.uuid4().hex), **extra}
         return (c or self.c).post("/api/c/planos-publicacao", json=corpo)
 
+    def test_hora_que_passou_ainda_deixa_corrigir_o_texto(self):
+        # revisão da Missão 10: o editor sempre mandava a hora, e a hora passada era recusada
+        vid = self.video_pronto()
+        p = self.planejar(vid).json()
+        passado = daqui(hours=-2)
+        with planejamento._tx() as con:
+            con.execute("UPDATE planos_publicacao SET quando = ? WHERE id = ?", (int(passado.timestamp()), p["id"]))
+        r = self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"legenda": "Texto novo.", "quando": iso(passado)})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("Texto novo.", r.json()["legenda"])
+        r = self.c.patch(f"/api/c/planos-publicacao/{p['id']}", json={"quando": iso(daqui(hours=-1))})
+        self.assertEqual(r.status_code, 400)                       # mudar PARA o passado continua recusado
+
     def tabelas_de_envio(self) -> tuple:
         with publicacao._tx() as con:
             pubs = con.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0]
@@ -285,6 +298,17 @@ class Planejamento(Comum):
         planos = {p["video"]: p for p in self.c.get("/api/c/planos-publicacao").json()["planos"]}
         self.assertEqual(planos[vid2]["estado"], "cancelado")
 
+    def test_falha_passageira_ao_ler_o_video_nao_cancela_o_plano(self):
+        # revisão da Missão 10: arquivo sendo salvo (Windows) ou outra sessão no modo hospedado davam 404 → cancelado
+        vid = self.video_pronto()
+        p = self.planejar(vid).json()
+        from providers import ProviderError
+        with patch.object(criador, "carregar", side_effect=ProviderError("Vídeo não encontrado.", 404)):
+            planos = self.c.get("/api/c/planos-publicacao").json()["planos"]
+        self.assertEqual([(x["id"], x["estado"]) for x in planos], [(p["id"], "planejado")])
+        self.assertFalse(planos[0]["video_info"]["existe"])
+        self.assertEqual(self.c.get("/api/c/planos-publicacao").json()["planos"][0]["estado"], "planejado")
+
     def test_pessoa_real_pode_planejar_e_o_envio_automatico_continua_bloqueado(self):
         vid = self.video_pronto(pessoa="/files/pessoa.png")
         p = self.planejar(vid).json()
@@ -302,6 +326,19 @@ class Planejamento(Comum):
 class ChamadaSemCarrinho(unittest.TestCase):
     """Fase D: a narração não depende do carrinho laranja. Sem inferência: só o pedido montado, a conferência e a
     correção locais, o roteiro simulado e os textos fixos."""
+
+    def test_revisao_frase_de_produto_fica_e_chamada_disfarcada_sai(self):
+        # revisão da Missão 10: falsos positivos (carrinho de bebê, brinquedo, cesta) e chamadas que escapavam
+        produto = ["O bebê está no carrinho, seguro e confortável.", "Esse carrinho amarelo de corrida é demais.",
+                   "Pega o controle do carrinho e acelera.", "This yellow basket holds all your laundry.",
+                   "A cesta amarela organiza tudo.", "El carrito amarillo de juguete.", "Carrinho de bebê dobrável."]
+        chamada = ["Coloque no carrinho agora!", "Put it in your cart today.", "Clique no link e garanta o seu.",
+                   "Tap the cart below", "Toque no carrinho amarelo.", "Já está no carrinho laranja!",
+                   "Ele está aqui no carrinho.", "Agrégalo al carrito.", "Tap the orange cart."]
+        for f in produto:
+            self.assertEqual(direcao.chamada_proibida(f), "", f)
+        for f in chamada:
+            self.assertNotEqual(direcao.chamada_proibida(f), "", f)
 
     IDIOMAS = ("pt-BR", "en", "es")
     MODOS = ("auto", "pov_unboxing", "pov_review", "ugc_review", "cinematico", "demonstracao")
@@ -508,6 +545,50 @@ class SemRedeReal(unittest.TestCase):
 
 
 class BuscadorSeguro(SemRedeReal):
+    def test_site_que_pinga_um_byte_por_vez_para_no_prazo_total(self):
+        # revisão da Missão 10: cada recv tinha 5 s, mas o prazo de 15 s só era conferido entre blocos de 64 KB
+        import threading
+        derrubado = threading.Event()
+
+        class Sock:
+            def shutdown(self, _como):
+                derrubado.set()
+
+        class Resp:
+            status = 200
+
+            def getheader(self, nome, padrao=None):
+                return {"Content-Type": "text/html"}.get(nome, padrao)
+
+            def read(self, _n=-1):                     # um site lento: só "responde" quando a conexão cai
+                if derrubado.wait(30):
+                    raise OSError("conexão derrubada")
+                return b""
+
+            def close(self):
+                pass
+
+        class Con:
+            def __init__(self, *_a):
+                self.sock = Sock()
+
+            def request(self, *_a, **_k):
+                pass
+
+            def getresponse(self):
+                return Resp()
+
+            def close(self):
+                derrubado.set()
+
+        rede = buscador.Transporte()
+        inicio = time.monotonic()
+        with patch.object(buscador, "_ConexaoFixa", Con), patch.object(rede, "resolver", lambda _h: [PUBLICO]):
+            with self.assertRaises(buscador.Recusado) as ctx:
+                buscador.Sessao(rede, prazo=0.5).buscar("https://loja-lenta.com.br/p", lambda _t: True, 1000, robots=False)
+        self.assertEqual(ctx.exception.motivo, "tempo")
+        self.assertLess(time.monotonic() - inicio, 5)
+
     def test_links_recusados_antes_de_qualquer_rede(self):
         casos = {
             "http://loja.com.br/p": "esquema", "ftp://loja.com.br/p": "esquema", "javascript:alert(1)": "esquema",
@@ -688,6 +769,20 @@ PAGINA = """<!doctype html><html><head><title>Loja &amp; Cia | Garrafa</title>
 
 
 class MetadadosNaoConfiaveis(unittest.TestCase):
+    def test_marcacao_malformada_de_proposito_nao_trava_o_servidor(self):
+        # revisão da Missão 10: "<a" repetido deixava o html.parser horas no processador (pior que quadrático)
+        for corpo in ("<a" * 750_000, "<meta" * 300_000, "<script" * 210_000, "<title>" + "<a" * 700_000):
+            inicio = time.monotonic()
+            importar.ler_pagina(corpo.encode(), "utf-8", "https://loja.example/p")
+            self.assertLess(time.monotonic() - inicio, 5, corpo[:10])
+        # e a página normal continua lida, com JSON-LD no corpo e title/meta em maiúsculas
+        pagina = ('<HTML><HEAD><TITLE>Garrafa</TITLE><META PROPERTY="og:image" CONTENT="https://loja.example/g.jpg">'
+                  '</HEAD><body><a<a<a><script type="application/ld+json">{"@type":"Product","name":"Garrafa azul",'
+                  '"offers":{"price":"59.90","priceCurrency":"BRL"}}</script></body></HTML>')
+        r = importar.ler_pagina(pagina.encode(), "utf-8", "https://loja.example/p")
+        self.assertEqual((r["nome"], r["preco"]), ("Garrafa azul", "R$ 59,90"))
+        self.assertEqual(r["fotos"], ["https://loja.example/g.jpg"])
+
     def test_preco_em_qualquer_formato_vira_reais_e_lixo_vira_vazio(self):
         casos = {"1299.9": "R$ 1.299,90", "49,90": "R$ 49,90", "1.299,90": "R$ 1.299,90", "1,299.90": "R$ 1.299,90",
                  "R$ 1.299": "R$ 1.299,00", "1 299,90": "R$ 1.299,90", "59.9": "R$ 59,90", "abc": "", "0": "",

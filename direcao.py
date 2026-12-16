@@ -617,6 +617,7 @@ _CHAMADA_PROIBIDA = re.compile("|".join((
     # link, perfil e mensagem privada
     r"\blinks?\b[^.!?]{0,15}\b(bio|perfil|profile|descricao|description|descripcion|comentarios?|comments?)\b",
     r"\blink (aqui|abaixo|here|below|aqui abajo|abajo)\b",
+    r"\b(clique|clica|cliquem|toque|toca|toquem|acesse|acessa|tap|click|haz clic|dale clic) (no|o|on the|the|en el|el) link\b",
     r"\b(chama|chame|chamem|manda|mande|me chama)\b[^.!?]{0,12}\b(direct|dm|privado|inbox|whats\w*|zap)\b",
     r"\b(no|pelo|via|por) (direct|privado|inbox|md|dm)\b",
     r"\bwhats\s?app\b",
@@ -624,20 +625,25 @@ _CHAMADA_PROIBIDA = re.compile("|".join((
     r"\b(mandame|enviame|escribeme)\b[^.!?]{0,10}\b(md|dm|mensaje|privado|whats\w*)\b",
     # carrinho e cesta da loja (pt)
     r"\b(toque|toca|toquem|clique|clica|cliquem|confira|confere|garanta|garante|compre|compra|pegue|pega|adicione|"
-    r"adiciona|aproveite|corre|corra|encontre|encontra|link)\b[^.!?]{0,30}\b(no|ao|pelo|pro|do) carrinh(o|inho)\b",
-    r"\b(esta|ta) (aqui |bem aqui |logo aqui )?no carrinh(o|inho)\b",
-    r"\bcarrinh(o|inho) (laranja|amarelo|deste video|desse video|do video|da (tiktok )?shop|do tiktok|da loja)\b",
-    r"\bcesta (laranja|amarela|deste video|do video)\b",
+    r"adiciona|aproveite|corre|corra|encontre|encontra|coloca|coloque|bota|bote|joga|jogue|poe|ponha|link)\b"
+    r"[^.!?]{0,30}\b(no|ao|pelo|pro) carrinh(o|inho)\b",
+    # "está no carrinho" só com o produto ou o link como sujeito ("o bebê está no carrinho" é um carrinho de bebê)
+    r"(^|[.!?]\s*|\b(ele|ela|isso|tudo|ja|o link|o produto|esse produto|este produto) )(esta|ta) (aqui |bem aqui |logo aqui )?"
+    r"no carrinh(o|inho)\b",
+    # a cor sozinha só no laranja (o carrinho da loja); "carrinho amarelo" é brinquedo, "cesta amarela" é cesta
+    r"\bcarrinh(o|inho) (laranja|deste video|desse video|do video|da (tiktok )?shop|do tiktok|da loja)\b",
+    r"\bcesta (laranja|deste video|do video)\b",
     r"\btiktok ?shop\b",
     # cart e basket (en)
-    r"\b(tap|click|hit|check|grab|get|add|shop|buy|find|snag|order)\b[^.!?]{0,30}\b(in|to|from|into|at|via|on) "
-    r"(the |this |your |my )?(shopping )?cart\b",
-    r"\b(video'?s|orange|yellow|tiktok) (shopping )?(cart|basket)\b",
+    r"\b(tap|click|hit|check|grab|get|add|shop|buy|find|snag|order|put|place|pop|throw|toss)\b[^.!?]{0,30}"
+    r"\b(in|to|from|into|at|via|on) (the |this |your |my )?(shopping )?cart\b",
+    r"\b(tap|click|hit) (on )?(the |that )?(orange |shopping )?cart\b",
+    r"\b(video'?s|orange|tiktok) (shopping )?cart\b|\b(video'?s|tiktok) basket\b",
     # carrito, cesta e canasta (es)
     r"\b(toca|tocalo|toque|haz clic|dale clic|miralo|consiguelo|consigue|compralo|agregalo|agrega|anadelo|anade|"
     r"encuentralo|encuentra|pidelo)\b[^.!?]{0,30}\b(en el|al|del|en tu|a tu) carrito\b",
-    r"\bcarrito (naranja|amarillo|de(l| este| ese) video|de tiktok)\b",
-    r"\b(cesta|canasta) (naranja|amarilla|de(l| este) video)\b",
+    r"\bcarrito (naranja|de(l| este| ese) video|de tiktok)\b",
+    r"\b(cesta|canasta) de(l| este) video\b",
 )))
 # o texto curto que só aponta para o carrinho ("No carrinho.", "In the cart", "En el carrito")
 _SO_CARRINHO = re.compile(r"^\W*(no|pelo|ao|in the|in this video'?s|en el|al) (carrinh(o|inho)|cart|carrito)\W*$")

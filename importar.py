@@ -178,6 +178,44 @@ def _imagens(v: object) -> list[str]:
     return []
 
 
+_INICIO_TAG = re.compile(r"<(meta|title|script)\b", re.I)
+
+
+def _trechos(texto: str) -> str:
+    """Recorta, em uma passada linear, só <meta ...>, <title>…</title> e <script ld+json>…</script>, cada pedaço com
+    tamanho limitado. O html.parser é muito lento (pior que quadrático) com marcação malformada feita de propósito
+    (ex.: "<a" repetido): ele só recebe esses pedaços, nunca a página inteira (revisão da Missão 10)."""
+    partes: list[str] = []
+    metas = scripts = 0
+    titulo = False
+    for m in _INICIO_TAG.finditer(texto):
+        ini, tag = m.start(), m.group(1).lower()
+        fim_tag = texto.find(">", m.end(), m.end() + 4000)
+        if fim_tag < 0:
+            continue
+        if tag == "meta" and metas < 400:
+            metas += 1
+            partes.append(texto[ini:fim_tag + 1])
+        elif tag == "title" and not titulo:
+            fim = _achar(texto, "</title", fim_tag, 2000)
+            if fim > 0:
+                titulo = True
+                partes.append(texto[ini:fim] + "</title>")
+        elif tag == "script" and scripts < MAX_JSONLD and "ld+json" in texto[ini:fim_tag].lower():
+            fim = _achar(texto, "</script", fim_tag, MAX_JSONLD_BYTES)
+            if fim > 0:
+                scripts += 1
+                partes.append(texto[ini:fim] + "</script>")
+    return "\n".join(partes)
+
+
+def _achar(texto: str, alvo: str, de: int, ate: int) -> int:
+    """Posição de `alvo` (sem diferenciar maiúsculas) entre `de` e `de + ate`, ou -1. Só olha a janela limitada."""
+    janela = texto[de:de + ate + len(alvo)]
+    i = janela.lower().find(alvo)
+    return de + i if i >= 0 else -1
+
+
 def ler_pagina(corpo: bytes, charset: str, url_final: str) -> dict:
     """Os dados de produto de uma página (todos limpos) e os links candidatos à foto, na ordem de preferência."""
     try:
@@ -186,7 +224,7 @@ def ler_pagina(corpo: bytes, charset: str, url_final: str) -> dict:
         texto = corpo.decode("utf-8", "replace")
     leitor = _Leitor()
     try:
-        leitor.feed(texto)
+        leitor.feed(_trechos(texto))                       # só as tags úteis: o parser nunca vê a página inteira
         leitor.close()
     except Exception:                                    # noqa: BLE001 — HTML quebrado: fica o que deu para ler
         pass

@@ -134,6 +134,11 @@ describe("levar para o TikTok: compartilhar, baixar, copiar", () => {
     expect(await fetchVideoFile("/x", "a.mp4")).toBe("failed");
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("rede"));
     expect(await fetchVideoFile("/x", "a.mp4")).toBe("failed");
+    // a conexão cai no meio do arquivo (revisão da Missão 10): falha tratada, sem rejeição solta
+    const caiu = new Response("x", { status: 200, headers: { "Content-Type": "video/mp4" } });
+    vi.spyOn(caiu, "blob").mockRejectedValue(new TypeError("conexão perdida"));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(caiu);
+    expect(await fetchVideoFile("/x", "a.mp4")).toBe("failed");
   });
 
   it("toque perdido durante o download: pede um segundo toque em 'Compartilhar agora'", async () => {

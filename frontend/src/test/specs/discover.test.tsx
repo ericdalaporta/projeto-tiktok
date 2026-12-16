@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { HomePage } from "@/features/home/HomePage";
 import CreatePage from "@/features/create/CreatePage";
 import RadarPage from "@/features/radar/RadarPage";
@@ -160,11 +161,12 @@ describe("descobrir", () => {
           release = () =>
             ok({
               nome: "Garrafa térmica azul", preco: "R$ 1.299,90", caracteristicas: "Marca: X\nAço inox.", foto: "/files/importada.png",
-              origem: { url: "https://loja.com.br/garrafa", site: "loja.com.br" }, avisos: [], demonstracao: false,
+              origem: { url: "https://loja.com.br/garrafa", site: "loja.com.br" }, avisos: ["A página não tem foto do produto."], demonstracao: false,
             });
         }),
     });
     const user = userEvent.setup();
+    const aviso = vi.spyOn(toast, "warning");
     const { router } = renderRoute([{ path: "/radar", element: <RadarPage /> }, { path: "/criar", element: <CreatePage /> }], "/radar");
     // cliente real: a lista de exemplo não aparece, mas importar funciona
     expect(await screen.findByTestId("radar-unavailable")).toHaveTextContent("licenciada");
@@ -183,6 +185,7 @@ describe("descobrir", () => {
     expect(screen.getByTestId("upload-photo").querySelector("img")).toHaveAttribute("src", "/files/importada.png");
     expect(screen.getByTestId("import-origin")).toHaveTextContent("Importado de loja.com.br");
     expect(screen.queryByTestId("demo-photo-notice")).toBeNull();
+    expect(aviso).toHaveBeenCalledWith("A página não tem foto do produto.");   // o que não veio, o cliente vê
   });
 
   it("importar: o motivo do servidor aparece (TikTok, endereço privado) e a página continua", async () => {

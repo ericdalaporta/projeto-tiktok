@@ -118,6 +118,15 @@ def _quando(valor, agora: int) -> int:
     return s
 
 
+def _mesma_hora(valor, atual: int) -> bool:
+    """O pedido repete a hora já marcada (editar só o texto de um plano cuja hora passou não é "hora no passado")."""
+    try:
+        d = datetime.fromisoformat(str(valor or "").replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return d.tzinfo is not None and int(d.timestamp()) // 60 == int(atual) // 60
+
+
 def _fuso(valor) -> str:
     f = str(valor or "UTC")[:64]
     return f if _FUSO.match(f) else "UTC"
@@ -139,6 +148,16 @@ def _texto(legenda, tags: list[str]) -> str:
     if publicacao._utf16(completo) > TEXTO_MAX:
         raise financeiro.Recusa(400, f"A descrição com as hashtags passa de {TEXTO_MAX} caracteres.")
     return texto
+
+
+def _apagado(vid: str) -> bool:
+    """O arquivo do vídeo não existe mais. Falha passageira de leitura (arquivo sendo salvo no Windows, outra sessão
+    no modo hospedado) NÃO conta: o plano aparece com o vídeo indisponível e nada muda (revisão da Missão 10)."""
+    import criador
+    try:
+        return not criador._arquivo(vid).exists()
+    except Exception:                                   # noqa: BLE001 — identificador inválido: não há vídeo
+        return True
 
 
 # ── o vídeo do plano ──────────────────────────────────────────────────────────────────────
@@ -257,7 +276,7 @@ def editar(cid: str, pid: str, body: dict, agora: Optional[float] = None) -> dic
     novo["legenda"] = _texto(novo["legenda"], tags)
     novo["hashtags"] = json.dumps(tags, ensure_ascii=False)
     novo["video"] = a["id"]
-    if "quando" in body:
+    if "quando" in body and not _mesma_hora(body["quando"], r["quando"]):   # hora igual: nada a conferir
         novo["quando"] = _quando(body["quando"], t)
     if "fuso" in body:
         novo["fuso"] = _fuso(body["fuso"])
@@ -265,10 +284,12 @@ def editar(cid: str, pid: str, body: dict, agora: Optional[float] = None) -> dic
         novo["estado"], novo["motivo"] = "planejado", ""
     try:
         with _tx() as con:
-            con.execute("UPDATE planos_publicacao SET video = ?, legenda = ?, hashtags = ?, quando = ?, fuso = ?, "
+            cur = con.execute("UPDATE planos_publicacao SET video = ?, legenda = ?, hashtags = ?, quando = ?, fuso = ?, "
                         "estado = ?, motivo = ?, atualizado = ? WHERE id = ? AND cliente = ? AND estado = ?",
                         (novo["video"], novo["legenda"], novo["hashtags"], novo["quando"], novo["fuso"], novo["estado"],
                          novo["motivo"], t, pid, cid, r["estado"]))
+            if cur.rowcount != 1:                      # a situação mudou no meio (outra aba): nada foi salvo
+                raise financeiro.Recusa(409, "Este plano mudou enquanto você editava. Abra de novo e confira.")
             r2 = _linha(con, cid, pid)
     except sqlite3.IntegrityError:
         raise _conflito() from None
@@ -324,7 +345,7 @@ def listar(cid: str, video: str = "", agora: Optional[float] = None) -> list[dic
         if r["video"] not in videos:
             videos[r["video"]] = _video(cid, r["video"])
         a = videos[r["video"]]
-        if a is None and r["estado"] in ("planejado", "aguardando_tiktok", "falhou"):
+        if a is None and r["estado"] in ("planejado", "aguardando_tiktok", "falhou") and _apagado(r["video"]):
             ao_apagar_video(cid, r["video"], t)        # vídeo sumiu por outro caminho: conserta na leitura
             r = {**r, "estado": "cancelado", "motivo": "O vídeo foi excluído."}
         out.append(_publico(r, a, t))
